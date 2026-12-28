@@ -1,16 +1,17 @@
 [package]
 name = "rcubes"
-description = "Building blocks for desktop programs with iced"
+description = "Building blocks for desktop programs with iced: buttons, fields, menus, dialogs, messages, colour themes, all usable with the keyboard"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-readme.workspace = true
-keywords.workspace = true
-categories.workspace = true
-publish.workspace = true
+documentation = "https://docs.rs/rcubes"
+readme = "../../README.md"
+keywords = ["iced", "gui", "widgets", "desktop", "accessibility"]
+categories = ["gui", "accessibility"]
+publish = ["crates-io"]
 
 [dependencies]
 iced_core.workspace = true

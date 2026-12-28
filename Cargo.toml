@@ -9,10 +9,6 @@ rust-version = "1.101"
 authors = ["Alexander Herling"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/degoya/rcubes"
-readme = "README.md"
-keywords = ["iced", "gui", "widgets", "desktop"]
-categories = ["gui"]
-publish = false
 
 # Each dependency stands here once, the crates take it with `workspace = true`.
 [workspace.dependencies]

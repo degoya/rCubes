@@ -4,6 +4,10 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
+The first version, for iced 0.14.
+
 ### Added
 
 - Colours by role with four looks: light, dark and two of high contrast.

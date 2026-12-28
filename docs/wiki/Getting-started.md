@@ -1,19 +1,27 @@
 # Getting started
 
-rCubes needs iced 0.14 and Rust 1.101 or later. It is not on crates.io yet, so take it from GitHub.
+rCubes needs iced 0.14 and Rust 1.101 or later.
 
 ## Add it
 
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = { git = "https://github.com/degoya/rcubes" }
+rcubes = "0.1"
 
 [dev-dependencies]
-rcubes-test = { git = "https://github.com/degoya/rcubes" }
+rcubes-test = "0.1"
 ```
 
-`Cargo.lock` keeps the commit that you started with. `cargo update rcubes rcubes-test` takes the newest one. This is a first version, and its interface will still change: read the [changelog](https://github.com/degoya/rcubes/blob/main/CHANGELOG.md) before.
+This is a first version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number, the [changelog](https://github.com/degoya/rcubes/blob/main/CHANGELOG.md) names it.
+
+The newest state, before it is a version, comes from GitHub:
+
+```toml
+rcubes = { git = "https://github.com/degoya/rcubes" }
+```
+
+`Cargo.lock` keeps the commit that you started with. `cargo update rcubes` takes the newest one.
 
 ## The smallest program
 

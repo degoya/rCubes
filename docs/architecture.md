@@ -6,7 +6,7 @@ What the parts are and why. Change this file together with the structure.
 | --- | --- |
 | `crates/rcubes` | the building blocks |
 | `crates/rcubes-test` | tools for tests, also for the programs; knows iced but not `rcubes` |
-| `crates/gallery` | shows every block in every state; the test pictures come from the same pages. Never published |
+| `crates/gallery` | shows every block in every state; the test pictures come from the same pages. It is no package on crates.io |
 
 | Module of `rcubes` | Task |
 | --- | --- |
