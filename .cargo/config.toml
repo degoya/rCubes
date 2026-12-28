@@ -1,0 +1,13 @@
+# A new version waits before Cargo takes it: most stolen libraries are found in the first days. It also holds
+# for `cargo add` and `cargo update`. The repair of a known hole need not wait.
+[registry]
+global-min-publish-age = "3 days"
+
+# On Windows the C runtime is part of the program, so nothing has to be installed first. The main
+# thread gets 8 MiB of stack: a debug build of the interface needs more than the usual 1 MiB.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/STACK:8388608"]
+
+# The same for the threads of the tests.
+[env]
+RUST_MIN_STACK = "8388608"

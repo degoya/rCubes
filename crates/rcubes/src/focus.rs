@@ -1,0 +1,69 @@
+//! Where the keyboard is, and the ways that lead it on.
+//!
+//! iced gives the keyboard only to its text fields. Here every other control becomes a stop too:
+//!
+//! - [`Stop`] goes round a control. It draws the ring, takes the keys that Windows gives such a
+//!   control, and says what it is (`access`).
+//! - [`Window`] goes round the content of each window. It leads Tab, Shift+Tab and the letters.
+//! - [`Area`] goes round a dialog. While it is there the focus stays inside; afterwards the focus is
+//!   back where it was.
+//! - [`Marked`] reads the letter out of a text such as `"&Save"`, [`Label`] draws it.
+//!
+//! The arrows go between the buttons of a [row](crate::layout::Buttons).
+//!
+//! A key that was used is captured, so `iced::event::listen` tells the program and it does not act
+//! a second time. The ring lies 4 outside of the control: leave that much room in what clips.
+//!
+//! What lies in an overlay of iced, such as an open [popover](crate::float::Popover), is walked too,
+//! after all that lies below it.
+
+mod above;
+mod area;
+mod arrows;
+mod caret;
+mod guard;
+mod label;
+mod letters;
+mod stop;
+#[cfg(test)]
+mod tests;
+mod walk;
+mod window;
+
+pub use area::Area;
+pub(crate) use area::Edge;
+pub(crate) use guard::PAUSE;
+pub use label::Label;
+pub use letters::{Marked, assign};
+pub(crate) use letters::{complete, pressed, small};
+pub(crate) use stop::Focused;
+pub use stop::Stop;
+pub(crate) use stop::has_focus;
+#[cfg(test)]
+pub(crate) use window::name as name_of;
+pub(crate) use window::tab;
+pub use window::{Window, within};
+
+/// The options before and after the chosen one, for the arrows of [`Stop::choice`]. When none is
+/// chosen, the first comes next.
+pub fn neighbours<'a, T: PartialEq>(
+    options: &'a [T],
+    chosen: Option<&T>,
+) -> (Option<&'a T>, Option<&'a T>) {
+    let at = chosen.and_then(|chosen| options.iter().position(|option| option == chosen));
+    match at {
+        Some(at) => (
+            at.checked_sub(1).and_then(|before| options.get(before)),
+            options.get(at + 1),
+        ),
+        None => (None, options.first()),
+    }
+}
+
+/// Which control something is while the view is built anew: its id, else its label.
+pub(crate) fn key(name: impl std::hash::Hash) -> u64 {
+    use std::hash::{DefaultHasher, Hasher};
+    let mut hasher = DefaultHasher::new();
+    name.hash(&mut hasher);
+    hasher.finish()
+}

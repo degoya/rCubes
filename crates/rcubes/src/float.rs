@@ -1,0 +1,42 @@
+//! What opens above the rest of a window: words that explain, any content, menus and lists.
+//!
+//! - [`Tooltip`] explains what the pointer or the focus is on, and shows the whole words of a
+//!   shortened text.
+//! - [`Popover`] opens any content at a control and keeps the focus inside.
+//! - [`Menu`] opens entries at a button, or with a right click at the pointer.
+//! - [`Select`] shows the chosen one of a list and opens the list.
+//!
+//! All of them stand at their control, turn to its other side where the window ends, and stay
+//! inside the window. They move nothing and leave the shape of the view as it is, open or closed.
+//! While something is open the pointer reaches nothing below it. The window needs a
+//! [`focus::Window`](crate::focus::Window), or the focus does not go into a popover.
+
+mod item;
+mod keys;
+mod menu;
+mod open;
+pub(crate) mod paint;
+mod place;
+mod popover;
+mod select;
+mod state;
+#[cfg(test)]
+mod tests;
+mod tooltip;
+
+pub use item::{Entry, Item};
+pub use menu::Menu;
+pub use popover::Popover;
+pub use select::Select;
+pub use tooltip::Tooltip;
+
+use iced_core::{Event, mouse, touch};
+
+/// Whether a button or a finger goes down. iced keeps the pointer where the last finger was.
+fn is_press(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. })
+    )
+}

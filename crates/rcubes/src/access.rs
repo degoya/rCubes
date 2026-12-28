@@ -1,0 +1,157 @@
+//! What a control is, for whoever cannot see it: its role, its label and its state.
+//!
+//! Every [`focus::Stop`](crate::focus::Stop) and [`focus::Area`](crate::focus::Area) reports it.
+//! [`tree`] collects the reports of a window, today for tests, later for a screen reader.
+
+use std::any::Any;
+
+use iced_core::widget::operation::{Outcome, Scrollable};
+use iced_core::widget::{Id, Operation};
+use iced_core::{Rectangle, Vector};
+
+/// What kind of control it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Role {
+    /// Does something when it is pressed.
+    Button,
+    /// On or off, one of its own.
+    Checkbox,
+    /// One of several, of which one is chosen.
+    Radio,
+    /// On or off, at once.
+    Switch,
+    /// A value on a line.
+    Slider,
+    /// Takes text.
+    Field,
+    /// Shows the chosen one of a list.
+    Select,
+    /// The entries that a button or a right click brings.
+    Menu,
+    /// An entry of a menu.
+    MenuItem,
+    /// The entries of a select.
+    List,
+    /// An entry of such a list.
+    ListItem,
+    /// Shows one page of several.
+    Tab,
+    /// A row of a list or a table.
+    Row,
+    /// Names what follows it.
+    Heading,
+    /// Asks something and keeps the focus until it is answered.
+    Dialog,
+    /// Says something and is not there to be used: a message, a count.
+    Status,
+    /// How far something is.
+    Progress,
+    /// Words that explain what the pointer or the focus is on.
+    Tooltip,
+}
+
+/// How it is now. `None` is for what the control cannot be.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct State {
+    /// On, or chosen.
+    pub checked: Option<bool>,
+    /// Neither on nor off, because only a part of what it stands for is on.
+    pub mixed: bool,
+    /// Whether what belongs to it is open.
+    pub expanded: Option<bool>,
+    /// It cannot be used now.
+    pub disabled: bool,
+    /// What it holds is wrong. The description says why.
+    pub invalid: bool,
+    /// What it holds, in words.
+    pub value: Option<String>,
+}
+
+/// All there is to say about a control.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Info {
+    /// What it is.
+    pub role: Role,
+    /// Its name, in the language of the program.
+    pub label: String,
+    /// More words, where the name is not enough.
+    pub description: Option<String>,
+    /// How it is.
+    pub state: State,
+}
+
+/// A control as [`tree`] found it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node {
+    /// What it says about itself.
+    pub info: Info,
+    /// Its id, when it has one.
+    pub id: Option<Id>,
+    /// Its place in the window, also when it is scrolled out of sight.
+    pub bounds: Rectangle,
+    /// Whether the keys go to it.
+    pub focused: bool,
+}
+
+/// Tells an operation about a control. A widget that is no stop calls it in its `operate`.
+pub fn report(
+    operation: &mut dyn Operation,
+    id: Option<&Id>,
+    bounds: Rectangle,
+    info: &Info,
+    focused: bool,
+) {
+    let mut node = Node {
+        info: info.clone(),
+        id: id.cloned(),
+        bounds,
+        focused,
+    };
+    operation.custom(id, bounds, &mut node);
+}
+
+/// Collects all controls in the order of the view.
+pub fn tree() -> impl Operation<Vec<Node>> {
+    Tree::default()
+}
+
+#[derive(Default)]
+struct Tree {
+    nodes: Vec<Node>,
+    /// How far the content is scrolled. The view reports places without that.
+    moved: Vector,
+    /// The same for the scrollable whose content comes next.
+    next: Option<Vector>,
+}
+
+impl Operation<Vec<Node>> for Tree {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation<Vec<Node>>)) {
+        let moved = self.moved;
+        self.moved = moved + self.next.take().unwrap_or(Vector::ZERO);
+        visit(self);
+        self.moved = moved;
+    }
+
+    fn scrollable(
+        &mut self,
+        _: Option<&Id>,
+        _: Rectangle,
+        _: Rectangle,
+        moved: Vector,
+        _: &mut dyn Scrollable,
+    ) {
+        self.next = Some(moved);
+    }
+
+    fn custom(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Any) {
+        if let Some(node) = state.downcast_ref::<Node>() {
+            let mut node = node.clone();
+            node.bounds = node.bounds - self.moved;
+            self.nodes.push(node);
+        }
+    }
+
+    fn finish(&self) -> Outcome<Vec<Node>> {
+        Outcome::Some(self.nodes.clone())
+    }
+}

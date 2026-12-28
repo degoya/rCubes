@@ -1,0 +1,44 @@
+# What `cargo deny` accepts of the libraries. A new licence or an exception needs a
+# reason in a comment here.
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+]
+all-features = true
+
+[advisories]
+# Libraries without a maintainer only count when this project names them itself.
+unmaintained = "workspace"
+yanked = "deny"
+
+[licenses]
+# The check knows only what a library declares: wayland-protocols-plasma (Linux) says MIT and brings
+# descriptions under LGPL-2.1-or-later.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+# The licence of the project itself is not the question here.
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

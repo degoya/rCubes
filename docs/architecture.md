@@ -1,0 +1,96 @@
+# Architecture
+
+What the parts are and why. Change this file together with the structure.
+
+| Crate | What it does |
+| --- | --- |
+| `crates/rcubes` | the building blocks |
+| `crates/rcubes-test` | tools for tests, also for the programs; knows iced but not `rcubes` |
+| `crates/gallery` | shows every block in every state; the test pictures come from the same pages. Never published |
+
+| Module of `rcubes` | Task |
+| --- | --- |
+| `theme` | colours by role, contrast, measures, density, the way to iced's theme and back |
+| `icon` | the icons that every program needs |
+| `text` | sizes, shortened text, names that hide something |
+| `input` | buttons, fields for text and numbers with their label, slider, checkbox, radio buttons, switch, colour picker |
+| `focus` | Tab, the ring, arrows, letters, several windows |
+| `access` | label, role and state of every block |
+| `notice` | bar of messages, toasts, progress, empty view, count, parts that fold |
+| `float` | what opens above the rest: tooltip, popover, menu, select |
+| `layout` | dialogs, rows of buttons, pages of settings |
+
+## Rules for every block
+
+1. **The program keeps the state.** A block draws and reports. Only what nobody would save stays inside: focus, a drag that is going on, what the pointer is over.
+2. **No texts in the library.** The program gives them in, in its languages. A block that needs words has a parameter for each.
+3. **Everything works with the keyboard**, and the focus can be seen. Colour is never the only sign.
+4. **Label, role and state** belong to every block from the start (`access`).
+5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
+6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
+7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. `rcubes-test` is for tests and brings its own renderer and font.
+9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
+10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
+
+## The keyboard
+
+`focus::Window` goes round the content of each window, `focus::Area` round each dialog, `focus::Stop` round each control. The window looks at its stops with an operation of its own, so nothing reaches another window; an operation that a program starts reaches one window with `focus::within`. An area of a dialog lies over the rest in the view, not in an overlay of iced, and what is below stays in the view.
+
+A stop is known by its `id`, and without one by its label. When either changes, it counts as another control and loses the focus, so nobody presses "Delete" with the second Space that was meant for "Save". A control whose words change while it stays the same, such as "Play" and "Pause", needs an `id`.
+
+A toast stands beside the work: Tab and its letter reach it, but it never takes the focus, and when it goes with the focus, the window gives the focus back to where it came from (`Edge::Aside`). Its queue and its clock are the program's; the view only tells when the pointer or the focus is on it and when its time is over.
+
+The arrows go between the buttons of one row (`layout::Buttons`). The window leads them before the content sees the key, because a button has no use for an arrow; every other control keeps its own.
+
+A field of iced puts its caret at the end whenever it gets the focus. So the window notes the caret when a dialog or a popover takes the focus, and puts it back afterwards.
+
+## Dialogs and settings
+
+- **`layout::over` puts the dialogs over the page**, inside of `focus::Window`. The page is always the first layer of a `stack`, so it keeps its state. The dimmed ground takes the pointer. The dialog takes every key that nothing in it used, so neither the page nor the program acts on it; only Tab goes on, to the window. For 0.4 seconds after it opens it takes no click: the second click of a double click on "Delete …" would answer a question that nobody has read. A test that clicks in a dialog has to wait for that long.
+- **Escape** comes before the content, because a field of iced would only give up the focus. An open list or menu inside still gets it first.
+- **A row of buttons knows the places**, the program only says what each button is for.
+- **A page of settings is a list** of entries made of the blocks of `input` and `float`. The page reads names, explanations and values from the list for the search and the letters. The program keeps the values and what was typed. What somebody typed into a setting is never looked through.
+- **Entries come and go**, by the search or because one depends on another. Each keeps its state by its group and its name.
+
+## What opens above the rest
+
+A dialog covers the window, so it lies in a `stack` of the view. A tooltip, a popover, a menu and a list stand at a control that may be deep inside of something that scrolls and clips. In the view they would be cut off there, or the program would have to know their place. So `float` uses the overlay of iced: it has the whole window, its own layer and the first look at every event.
+
+- **The stops are found all the same.** iced gives its operations first to the view and then to the overlay. `focus::Window` does the same when it looks for stops, so a popover is a `focus::Area` like a dialog: the focus goes in, stays, and comes back. `focus::within` reaches it too.
+- **A menu takes no focus.** It has all keys while it is open, and the focus stays on its control. Its entries report themselves to `access`.
+- **The shape stays.** What is open is no child of the layout, open or closed. A popover has one more tree of state behind the one of its control.
+- **Below it the pointer reaches nothing**, because the overlay also answers for what lies beside it. A right click beside a menu closes it and goes on, so another menu opens there.
+- **What a popover opens stays inside of it.** iced asks only the topmost overlay for the pointer, and a tooltip says nowhere; then what lies below the popover had the pointer.
+- **Who keeps what is open:** the program for menus and popovers, because their content depends on it. A select keeps it itself, and so does a menu with its submenus: nobody would save that.
+- **A click belongs to the entry that it went down on.** When the entries change, the rows scroll or a submenu changes in between, it does nothing.
+
+## A colour while somebody picks it
+
+Grey has no hue and black no saturation, and a half typed value is no colour. So the program keeps a `PickedColor` instead of a bare `Rgb`: the place in the area and on the line, and the text. All parts of the picker show this one value, so they cannot differ. What is saved is its `rgb`.
+
+Slider, area and line of the hue are the same widget (`input/drag.rs`) with another face, so drag, keys and the one end for each change have one set of rules. iced has gradients of eight colours at most and the graphics card mixes them in a curve, so the area is put together of narrow columns with exact colours at short distances (`input/color/paint.rs`).
+
+## Tests
+
+Behaviour is tested with `rcubes_test::Rig`: real events in, messages out. Every page of the gallery goes through all tools of `rcubes-test` (`crates/gallery/src/checks.rs`), a new page by itself. A program takes `rcubes-test` as a dev-dependency and does the same with its own windows:
+
+| Tool | What it finds | What it does not see |
+| --- | --- | --- |
+| `rig.misfits(&theme)`, `rig.misfits_in(&theme, &windows)` | text that is squeezed, cut off, outside the window or below other text, also after scrolling; the second for several windows at 100, 150 and 200 percent. The program calls it for each language | a long value or placeholder in a field, text editors, text in pictures or covered by one, letters that no font has. Text below an opaque area is taken for covered on purpose, as by a menu |
+| `rig.restless()` | a window that still asks for frames 2 seconds after the last event | what a subscription does |
+| `pictures::compare(folder, &pictures)` | every dot that changed, a missing picture, one that no test draws | whether it was right before |
+| `lint::check(folder, &rules)` | controls without the keyboard, fields without a label, fixed colours, with file and line | controls under other names or behind macros |
+
+- Each tool returns lines of text, and the test asserts that there are none.
+- A larger scale of the screen is a smaller window for the layout: 1280 dots at 200 percent are 640 points.
+- `misfits` reads what the renderer was told to draw, with the real letters and lines. So a text that shortens itself is right without further words.
+- The tests have no fonts of the machine, only Fira Sans. A program gives its own with `rcubes_test::load_font`.
+- `RCUBES_PICTURES=renew cargo test --locked -p gallery` writes the pictures in `crates/gallery/pictures` anew. Look at them before the commit. Without it, the new picture and one with the changed dots in red lie in `pictures` in cargo's build folder.
+- An exception for `lint` stands beside the code with its reason: `// no-keyboard: …`, `// no-label: …`, `// fixed-colour: …`. The names of the wrappers that count are given in `Rules`.
+
+A test of colours goes over `Colors::ALL`.
+
+## Versions
+
+Semantic versions. iced is part of the interface of the library, so another iced is always a breaking version: before 1.0 the second number, after it the first. 1.0 comes after the first change of iced that went well.

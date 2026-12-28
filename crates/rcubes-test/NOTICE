@@ -1,0 +1,13 @@
+rCubes
+Copyright (c) 2026 Alexander Herling
+
+Licensed under MIT or Apache-2.0, at your choice.
+
+Some blocks were first written for rCommander (GPL-3.0-or-later). Their owner,
+Alexander Herling, gives them here under the licences above, too.
+
+This library contains:
+
+Fluent UI System Icons (crates/rcubes/resources/icons.ttf, a selection)
+  Copyright (c) 2020 Microsoft Corporation, MIT License.
+  The text is crates/rcubes/resources/icons.LICENSE.txt.

@@ -1,0 +1,84 @@
+# rCubes
+
+Building blocks for desktop programs with [iced](https://iced.rs): buttons, fields, a slider, a colour picker, menus, dialogs, messages and pages of settings. Everything works with the keyboard, and every text keeps enough contrast, only disabled ones are paler. A second package has tools that test your windows without a screen.
+
+![The gallery in dark colours: buttons and text fields](crates/gallery/pictures/window-dark.png)
+
+![The gallery in light colours: a colour picker](crates/gallery/pictures/window-light.png)
+
+The pictures come from the gallery, which shows every block in four looks and four languages:
+
+```sh
+cargo run --locked -p gallery
+```
+
+## The smallest program
+
+```toml
+[dependencies]
+iced = { version = "0.14", features = ["advanced"] }
+rcubes = "0.1"
+```
+
+```rust
+//! A button that counts, in a dark window.
+
+use iced::widget::{center, column, text};
+use iced::{Element, Theme};
+use rcubes::focus::Window;
+use rcubes::input::{Kind, button};
+use rcubes::theme::{Colors, space};
+
+fn main() -> iced::Result {
+    iced::application(u32::default, update, view)
+        .title("Counter")
+        .theme(|_: &u32| -> Theme { Colors::DARK.theme("Dark") })
+        .font(rcubes::icon::FONT)
+        .run()
+}
+
+fn update(count: &mut u32, (): ()) {
+    *count += 1;
+}
+
+fn view(count: &u32) -> Element<'_, ()> {
+    let add = button("Add one", Some(())).kind(Kind::Main);
+    let page = column![text(format!("Counter: {count}")), add].spacing(space::MEDIUM);
+    Window::new(center(page)).into()
+}
+```
+
+Tab, Space and Enter already work here, and the ring shows where the focus is. `cargo run --locked -p gallery --example smallest` starts it.
+
+On Windows a debug build of a larger window can need more than the usual 1 MiB of stack. [.cargo/config.toml](.cargo/config.toml) shows how this repository gives it 8.
+
+## What to know first
+
+- **Your program keeps the state.** A block draws and reports, nothing more.
+- **There are no texts in the library.** Your program gives them in, in its languages.
+- **Colours go by role**, ten of them. Light, dark and two looks of high contrast are ready, and your own are checked for contrast.
+- **No `unsafe` and no C code** in these packages. `rcubes` switches on only `advanced` of iced, so your program alone chooses how it draws.
+- **`rcubes-test`** finds text that nobody can read, controls that the keyboard does not reach, windows that draw at rest, and changed pictures.
+
+[docs/architecture.md](docs/architecture.md) has the rules behind this, [docs/design.md](docs/design.md) how the blocks look.
+
+## State
+
+| rCubes | iced | Rust |
+| --- | --- | --- |
+| 0.1 | 0.14 | 1.101 |
+
+This is a first version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number. Lists, tables, trees and tabs are not there yet.
+
+What nobody has checked:
+
+- **Windows:** the code compiles for it, but no person has worked with it there.
+- **macOS:** the same. Nobody has seen a window there.
+- **Screen readers:** iced cannot talk to them yet. Every block already knows its label, role and state.
+- **Touch screens:** only tested with simulated fingers.
+
+## Licence
+
+MIT or Apache-2.0, at your choice: [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE). [NOTICE](NOTICE) names what comes from others.
+
+Questions and faults are welcome as issues. [CONTRIBUTING.md](CONTRIBUTING.md) says how a change gets in, [SECURITY.md](SECURITY.md) how to report a weakness.

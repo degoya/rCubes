@@ -1,0 +1,25 @@
+[package]
+name = "rcubes"
+description = "Building blocks for desktop programs with iced"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced_core.workspace = true
+iced_runtime.workspace = true
+iced_widget.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+rcubes-test.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+//! Colours by role, and the measures that the blocks share.
+//!
+//! A program makes its iced theme with [`Colors::theme`]. Every block asks that theme for its
+//! roles with [`Colors::of`], so nothing is global and two windows can look different.
+
+mod bridge;
+mod colors;
+mod measures;
+
+pub use colors::{Colors, EDGE, Rgb, Role, TEXT, Weak};
+pub use measures::{Density, RADIUS, RADIUS_LARGE, RING_GAP, RING_WIDTH, space};

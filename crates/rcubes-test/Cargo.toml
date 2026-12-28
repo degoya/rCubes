@@ -1,0 +1,25 @@
+[package]
+name = "rcubes-test"
+description = "Tools that test the windows of programs with iced, without a screen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced_core.workspace = true
+iced_futures.workspace = true
+iced_renderer = { workspace = true, features = ["fira-sans", "tiny-skia"] }
+iced_runtime.workspace = true
+iced_tiny_skia.workspace = true
+iced_widget.workspace = true
+png.workspace = true
+
+[lints]
+workspace = true

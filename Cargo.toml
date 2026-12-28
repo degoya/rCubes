@@ -1,0 +1,58 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+authors = ["Alexander Herling"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/degoya/rcubes"
+readme = "README.md"
+keywords = ["iced", "gui", "widgets", "desktop"]
+categories = ["gui"]
+publish = false
+
+# Each dependency stands here once, the crates take it with `workspace = true`.
+[workspace.dependencies]
+rcubes = { path = "crates/rcubes" }
+rcubes-test = { path = "crates/rcubes-test" }
+# The parts of iced without its default features: the program alone chooses how it draws.
+iced_core = { version = "0.14", features = ["advanced"] }
+iced_futures = { version = "0.14", features = ["thread-pool"] }
+iced_renderer = "0.14"
+iced_runtime = "0.14"
+# Only for the tools: what was really drawn stands in its layers. Without a kind of window it does not build.
+iced_tiny_skia = { version = "0.14", default-features = false, features = ["x11"] }
+iced_widget = { version = "0.14", default-features = false, features = ["advanced"] }
+# Where one character as a person sees it ends. Pure Rust, and iced needs it anyway.
+unicode-segmentation = "1.14"
+# Reads and writes the test pictures. Pure Rust, from the makers of `image`.
+png = "0.18"
+# For the gallery: the usual features without `linux-theme-detection`. It has its own choice of looks and never
+# follows the system.
+iced = { version = "0.14", default-features = false, features = [
+    "advanced",
+    "crisp",
+    "thread-pool",
+    "tiny-skia",
+    "wayland",
+    "web-colors",
+    "wgpu",
+    "x11",
+] }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+allow_attributes_without_reason = "warn"
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+
+[profile.dev]
+debug = "line-tables-only"

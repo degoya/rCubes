@@ -1,0 +1,19 @@
+[package]
+name = "gallery"
+description = "Shows every building block in every state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+iced.workspace = true
+rcubes.workspace = true
+
+[dev-dependencies]
+rcubes-test.workspace = true
+
+[lints]
+workspace = true
