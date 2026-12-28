@@ -1,6 +1,7 @@
 use iced_widget::column;
 
 use super::*;
+use crate::focus::HELD;
 
 #[derive(Default)]
 struct App {
@@ -113,12 +114,12 @@ fn the_controls_inside_work_with_keys_and_letters() {
     let mut rig = open();
     rig.named(Named::Space);
     assert_eq!(rig.app.clicks, 1);
-    typed(&mut rig, "i", Modifiers::ALT);
+    typed(&mut rig, "i", HELD);
     assert_eq!(rig.app.clicks, 2);
-    typed(&mut rig, "n", Modifiers::ALT);
+    typed(&mut rig, "n", HELD);
     assert_eq!(focused(&mut rig), "Name");
     rig.write("An");
-    typed(&mut rig, "n", Modifiers::ALT);
+    typed(&mut rig, "n", HELD);
     assert_eq!(rig.app.name, "An", "the letter with Alt is no text");
     rig.named(Named::Escape);
     assert!(!rig.app.open, "one Escape is enough, also from a field");

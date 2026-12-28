@@ -232,7 +232,6 @@ where
 
 #[cfg(test)]
 mod tests {
-    use iced_core::keyboard::Modifiers;
     use iced_runtime::Task;
     use rcubes_test::Rig;
 
@@ -247,7 +246,7 @@ mod tests {
         }
         let mut rig = Rig::new((), view, |(), ()| Task::none(), (width, 60.0));
         let (size, before) = rig.picture(&Theme::Light, 1.0);
-        let alt = keyboard::Event::ModifiersChanged(Modifiers::ALT);
+        let alt = keyboard::Event::ModifiersChanged(letters::HELD);
         rig.send(Event::Keyboard(alt));
         let (_, after) = rig.picture(&Theme::Light, 1.0);
         let rows = before.chunks(size.width as usize * 4);

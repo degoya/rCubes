@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::float::Select;
+use crate::focus::HELD;
 use crate::input::{Numbers, Separators, number, switch};
 use crate::theme::Colors;
 
@@ -210,11 +211,6 @@ fn every_entry_gets_its_own_letter() {
         letters: true,
         ..Kept::default()
     });
-    let held = if cfg!(target_os = "macos") {
-        Modifiers::ALT | Modifiers::CTRL
-    } else {
-        Modifiers::ALT
-    };
     // Search, Colours, Sounds, Server, Reset
     for (letter, label) in [
         ("s", "Search"),
@@ -223,7 +219,7 @@ fn every_entry_gets_its_own_letter() {
         ("e", "Server"),
         ("r", "Reset"),
     ] {
-        rig.press(Key::Character(letter.into()), held);
+        rig.press(Key::Character(letter.into()), HELD);
         assert_eq!(focused(&mut rig), label);
     }
     assert!(rig.app.sound && rig.app.reset, "a letter also presses");

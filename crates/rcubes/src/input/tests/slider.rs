@@ -10,7 +10,7 @@ use rcubes_test::{Element, Rig};
 use super::super::{field, slider};
 use super::nodes;
 use crate::access::{Node, Role};
-use crate::focus::{Marked, Window};
+use crate::focus::{HELD, Marked, Window};
 
 struct App {
     value: f64,
@@ -198,7 +198,7 @@ fn the_keys_move_it_and_end_once() {
     let mut rig = rig(App::default());
     rig.named(Named::ArrowRight);
     assert!(rig.app.changes.is_empty(), "it has no focus");
-    rig.press(Key::Character("v".into()), Modifiers::ALT);
+    rig.press(Key::Character("v".into()), HELD);
     assert!(volume(&mut rig).focused);
     for (key, wanted) in [
         (Named::ArrowUp, 45.0),
@@ -280,7 +280,7 @@ fn the_program_decides_the_value() {
         Task::none()
     };
     let mut rig = Rig::new(App::default(), view, refuse, (300.0, 200.0));
-    rig.press(Key::Character("v".into()), Modifiers::ALT);
+    rig.press(Key::Character("v".into()), HELD);
     rig.named(Named::ArrowUp);
     rig.named(Named::ArrowUp);
     assert_eq!(rig.app.changes, [45.0, 45.0]);
@@ -333,7 +333,7 @@ fn a_value_that_is_no_number_is_drawn_and_can_be_put_right() {
             ..App::default()
         });
         let _ = rig.picture(&Theme::Light, 1.0);
-        rig.press(Key::Character("v".into()), Modifiers::ALT);
+        rig.press(Key::Character("v".into()), HELD);
         let key = if value > 0.0 {
             Named::ArrowDown
         } else {

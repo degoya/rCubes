@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use iced_core::keyboard::{Key, Modifiers, key::Named};
+use iced_core::keyboard::{Key, key::Named};
 use iced_core::window::RedrawRequest;
 use iced_core::{Event as Input, Length, Point, mouse};
 use iced_runtime::Task;
@@ -10,7 +10,7 @@ use rcubes_test::{Element, Rig};
 use super::toast::Does;
 use super::*;
 use crate::access::{self, Node};
-use crate::focus::{Marked, Stop, Window};
+use crate::focus::{HELD, Marked, Stop, Window};
 use crate::theme::Density;
 
 #[derive(Default)]
@@ -127,12 +127,7 @@ fn work(rig: &mut Rig<App, Message>) {
 }
 
 fn alt_u(rig: &mut Rig<App, Message>) {
-    let held = if cfg!(target_os = "macos") {
-        Modifiers::ALT | Modifiers::CTRL
-    } else {
-        Modifiers::ALT
-    };
-    rig.press(Key::Character("u".into()), held);
+    rig.press(Key::Character("u".into()), HELD);
 }
 
 const SECOND: Duration = Duration::from_secs(1);

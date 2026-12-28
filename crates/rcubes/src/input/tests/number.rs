@@ -1,4 +1,4 @@
-use iced_core::keyboard::{Key, Modifiers, key::Named};
+use iced_core::keyboard::{Key, key::Named};
 use iced_core::{Point, Theme};
 use iced_runtime::Task;
 use iced_widget::column;
@@ -7,7 +7,7 @@ use rcubes_test::{Element, Rig};
 use super::super::{NumberError, Numbers, Separators, field, number};
 use super::nodes;
 use crate::access::{Node, Role};
-use crate::focus::{Marked, Window};
+use crate::focus::{HELD, Marked, Window};
 
 const LIMIT: Numbers = Numbers::new(Separators::GERMAN).units(&["GB"]);
 
@@ -78,7 +78,7 @@ fn the_arrows_go_one_step() {
     let mut rig = rig("2,5", false);
     rig.named(Named::ArrowUp);
     assert_eq!(rig.app.text, "2,5", "it has no focus");
-    rig.press(Key::Character("s".into()), Modifiers::ALT);
+    rig.press(Key::Character("s".into()), HELD);
     rig.named(Named::ArrowUp);
     assert_eq!(rig.app.text, "3");
     for _ in 0..9 {
@@ -106,7 +106,7 @@ fn the_buttons_go_one_step() {
 #[test]
 fn what_is_half_typed_stays() {
     let mut rig = rig("", false);
-    rig.press(Key::Character("s".into()), Modifiers::ALT);
+    rig.press(Key::Character("s".into()), HELD);
     let mut texts = Vec::new();
     for letter in ["1", ",", "x"] {
         rig.write(letter);
@@ -128,7 +128,7 @@ fn a_disabled_one_does_nothing() {
     for at in buttons(&mut rig) {
         rig.click(at);
     }
-    rig.press(Key::Character("s".into()), Modifiers::ALT);
+    rig.press(Key::Character("s".into()), HELD);
     rig.named(Named::ArrowUp);
     assert_eq!(rig.app.text, "5");
 }

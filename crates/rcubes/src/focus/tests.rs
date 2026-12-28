@@ -7,7 +7,7 @@ use iced_widget::{button, checkbox, column, opaque, row, scrollable, space, stac
 use key::Named;
 use rcubes_test::{Element, Rig};
 
-use super::{Area, Label, Marked, Stop, Window, neighbours};
+use super::{Area, HELD, Label, Marked, Stop, Window, neighbours};
 use crate::access::{self, Node, Role};
 
 mod questions;
@@ -155,15 +155,7 @@ fn walk(rig: &mut Rig<App, Message>, times: usize, modifiers: Modifiers) -> Vec<
 }
 
 fn alt(rig: &mut Rig<App, Message>, letter: &str) {
-    rig.press(Key::Character(letter.into()), held());
-}
-
-fn held() -> Modifiers {
-    if cfg!(target_os = "macos") {
-        Modifiers::ALT | Modifiers::CTRL
-    } else {
-        Modifiers::ALT
-    }
+    rig.press(Key::Character(letter.into()), HELD);
 }
 
 fn down(key: Key, physical_key: key::Physical, modifiers: Modifiers, repeat: bool) -> Event {
@@ -279,7 +271,7 @@ fn the_ring_and_the_underline_are_drawn() {
     let after = rig.picture(&theme, 1.0).1;
     assert_eq!(differ(&plain, &after), 0);
     let hold = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
-    rig.send(hold(held()));
+    rig.send(hold(HELD));
     let lined = rig.picture(&theme, 1.0).1;
     assert!(differ(&after, &lined) > 5);
     rig.send(Event::Window(window::Event::Unfocused));
@@ -308,9 +300,9 @@ fn other_keyboards_and_altgr() {
     let mut rig = rig(App::default());
     let cyrillic = Key::Character("ы".into());
     let place = key::Physical::Code(key::Code::KeyS);
-    rig.send(down(cyrillic.clone(), place, held(), false));
+    rig.send(down(cyrillic.clone(), place, HELD, false));
     assert_eq!(rig.app.saved, 1);
-    rig.send(down(cyrillic, place, held(), true));
+    rig.send(down(cyrillic, place, HELD, true));
     assert_eq!(rig.app.saved, 1, "held for long");
     let altgr = if cfg!(target_os = "macos") {
         Modifiers::ALT
@@ -340,7 +332,7 @@ fn one_letter_for_two_takes_turns() {
     }
     // The letter that is on the key counts before the place of the key.
     let place = key::Physical::Code(key::Code::KeyD);
-    rig.send(down(Key::Character("я".into()), place, held(), false));
+    rig.send(down(Key::Character("я".into()), place, HELD, false));
     assert_eq!((rig.app.saved, focused(&mut rig)), (1, "Я".into()));
 }
 

@@ -148,6 +148,14 @@ pub(super) fn held(modifiers: Modifiers) -> bool {
     held_on(cfg!(target_os = "macos"), modifiers)
 }
 
+/// What the tests press together with a letter.
+#[cfg(test)]
+pub(crate) const HELD: Modifiers = if cfg!(target_os = "macos") {
+    Modifiers::ALT.union(Modifiers::CTRL)
+} else {
+    Modifiers::ALT
+};
+
 fn held_on(mac: bool, modifiers: Modifiers) -> bool {
     modifiers.alt() && modifiers.control() == mac && !modifiers.logo()
 }

@@ -1,4 +1,4 @@
-use iced_core::keyboard::{Key, Modifiers, key::Named};
+use iced_core::keyboard::{Key, key::Named};
 use iced_core::widget::operation::{Outcome, black_box, focusable::focus};
 use iced_core::widget::{Id, Operation};
 use iced_core::{Color, Point, Rectangle, Theme};
@@ -8,7 +8,7 @@ use rcubes_test::{Element, Rig};
 
 use super::{Check, Kind, button, checkbox, field, icon_button, radio, switch};
 use crate::access::{self, Node, Role};
-use crate::focus::{Marked, Window};
+use crate::focus::{HELD, Marked, Window};
 use crate::icon::Icon;
 use crate::theme::{Colors, Density};
 
@@ -117,7 +117,7 @@ fn focused(rig: &mut Rig<App, Message>) -> Option<String> {
 }
 
 fn letter(rig: &mut Rig<App, Message>, letter: &str) {
-    rig.press(Key::Character(letter.into()), Modifiers::ALT);
+    rig.press(Key::Character(letter.into()), HELD);
 }
 
 #[test]

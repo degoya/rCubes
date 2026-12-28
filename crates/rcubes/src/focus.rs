@@ -34,6 +34,8 @@ pub use area::Area;
 pub(crate) use area::Edge;
 pub(crate) use guard::PAUSE;
 pub use label::Label;
+#[cfg(test)]
+pub(crate) use letters::HELD;
 pub use letters::{Marked, assign};
 pub(crate) use letters::{complete, pressed, small};
 pub(crate) use stop::Focused;
