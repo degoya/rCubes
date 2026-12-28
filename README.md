@@ -6,6 +6,8 @@ Building blocks for desktop programs with [iced](https://iced.rs): buttons, fiel
 
 ![The gallery in light colours: a colour picker](crates/gallery/pictures/window-light.png)
 
+**[The wiki](https://github.com/degoya/rcubes/wiki) shows and explains every block.**
+
 The pictures come from the gallery, which shows every block in four looks and four languages:
 
 ```sh
@@ -17,7 +19,7 @@ cargo run --locked -p gallery
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = "0.1"
+rcubes = { git = "https://github.com/degoya/rcubes" }
 ```
 
 ```rust

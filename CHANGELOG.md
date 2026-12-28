@@ -8,7 +8,7 @@ What changes for users, newest first.
 
 - Colours by role with four looks: light, dark and two of high contrast.
 - `Rig`, a window without a screen for tests.
-- The gallery shows every block.
+- The gallery shows every block, and the wiki explains each one with pictures and an example that is built and tested.
 - Sizes of text that follow the size of the body, and the colour of explanations.
 - Text that shortens itself at its end, middle or start or after some lines, and tells its whole words.
 - Names that hide something, such as a turned ending, show it.

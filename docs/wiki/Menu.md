@@ -1,0 +1,99 @@
+# Menu
+
+Things to do, at a button or with a right click.
+
+| Light | Dark |
+| --- | --- |
+| ![An open menu with icons, keys, a disabled entry and a ticked one, beside it an open submenu, in light colours](pictures/menu-light.png) | ![The same menus in dark colours](pictures/menu-dark.png) |
+
+```rust
+use rcubes::Element;
+use rcubes::float::{Entry, Item, Menu};
+use rcubes::icon::Icon;
+use rcubes::input;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Open,
+    Close,
+    Copy,
+    Move(&'static str),
+    Hidden(bool),
+}
+
+fn items(hidden: bool) -> Vec<Item<Message>> {
+    let copy = Entry::new("&Copy", Some(Message::Copy));
+    let to = |folder| Entry::new(folder, Some(Message::Move(folder))).into();
+    vec![
+        copy.icon(Icon::Copy).shortcut("Ctrl+C").into(),
+        // Without a message it is disabled.
+        Entry::new("&Paste", None).icon(Icon::Paste).into(),
+        Entry::submenu("&Move to", vec![to("Archive"), to("Pictures")]).into(),
+        Item::Line,
+        Item::Heading("View".to_owned()),
+        Entry::new("&Hidden files", Some(Message::Hidden(!hidden)))
+            .checked(hidden)
+            .into(),
+    ]
+}
+
+/// A button that opens the menu.
+fn edit(open: bool, hidden: bool) -> Element<'static, Message> {
+    let edit = input::button("Edit", Some(Message::Open)).stop().expanded(open);
+    Menu::new(edit, "Edit", open.then(|| items(hidden)), Message::Close).into()
+}
+```
+
+`Menu::context` belongs to a thing and opens where the pointer is:
+
+```rust
+/// The same menu at the pointer, for a row of a list.
+fn row_of_a_list(open: bool, hidden: bool) -> Element<'static, Message> {
+    let items = open.then(|| items(hidden));
+    let row = input::button("Minutes.docx", Some(Message::Copy));
+    Menu::context(row, "Edit", items, Message::Open, Message::Close).into()
+}
+```
+
+| Light | Dark |
+| --- | --- |
+| ![The menu stands at the pointer over a row, in light colours](pictures/menu-context-light.png) | ![The same in dark colours](pictures/menu-context-dark.png) |
+
+Opened with the pointer it marks no entry and underlines no letter until a key is pressed. The letters work all the same.
+
+## Settings
+
+| Call | What it does |
+| --- | --- |
+| `Menu::new(button, label, items, on_close)` | A menu at a button. `items` are the entries while it is open, `None` closes it. The label names the menu, nobody sees it. |
+| `Menu::context(content, label, items, on_open, on_close)` | A menu at the pointer. `on_open` comes with a right click, and with the menu key or Shift+F10 while the focus is inside. |
+| `.density(Density)` | The height of the entries, see [Distances and density](Distances-and-density.md) |
+
+An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries that follow, or an `Item::Line`. Lines at the edge and double ones are left out. An `Entry` becomes an item with `into`:
+
+| Call | What it does |
+| --- | --- |
+| `Entry::new(words, message)` | Closes the menu and sends the message. `None` disables it. |
+| `Entry::submenu(words, items)` | Opens more entries beside it. Without anything to choose in it, it is disabled. |
+| `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
+| `.shortcut(keys)` | Shows the keys that do the same. The program itself has to listen for them. |
+| `.checked(bool)` | A tick before the words when it is on, and room for one when it is off |
+
+## Keyboard
+
+| Key | What happens |
+| --- | --- |
+| Up, Down | go to the next entry that can be used, round the end |
+| Home, End, Page up, Page down | go to the first or the last one |
+| Enter, Space | choose the entry |
+| Right, Left | go into a submenu and back |
+| A letter | chooses the entry that has it. `"&Copy"` marks one; every other entry gets one that is free. |
+| Escape, the menu key, Shift+F10 | close all of it |
+
+## Take care
+
+- `on_close` comes with Escape, with a click beside the menu and before the message of an entry, so your `update` gets both. A right click beside it also reaches what lies below.
+- An `&` in the words marks a letter and is not shown. For words that somebody typed, such as the name of a file, write `&&` for each `&`.
+- A menu that is longer than its room scrolls with the wheel and the keys, not by a finger. Keep it short.
+- A finger cannot open `Menu::context`, there is no long press. Give the same entries a button, too.
+- Name the thing that is lost: "Delete 3 files". An entry has no colour for danger.

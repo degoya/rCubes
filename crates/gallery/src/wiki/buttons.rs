@@ -1,0 +1,70 @@
+use iced::widget::row;
+use rcubes::Element;
+use rcubes::icon::Icon;
+use rcubes::input::{self, Kind};
+use rcubes::theme::space;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Save,
+    Copy,
+    Help,
+    Delete,
+    Refresh,
+}
+
+fn view(changed: &bool) -> Element<'_, Message> {
+    row![
+        // Without a message it is disabled.
+        input::button("Save", changed.then_some(Message::Save))
+            .kind(Kind::Main)
+            .icon(Icon::Save),
+        input::button("Copy", Some(Message::Copy)),
+        input::button("Explain", Some(Message::Help)).kind(Kind::Quiet),
+        input::button("Delete", Some(Message::Delete)).kind(Kind::Danger),
+        input::icon_button(Icon::Refresh, "Refresh", Some(Message::Refresh)),
+    ]
+    .spacing(space::SMALL)
+    .into()
+}
+
+// Below: only for the picture and the test.
+
+use iced::Task;
+use iced::keyboard::key::Named;
+use rcubes_test::Rig;
+
+use super::{Shoot, framed};
+
+fn open(changed: bool) -> Rig<(bool, Vec<Message>), Message> {
+    Rig::new(
+        (changed, Vec::new()),
+        |(changed, _)| framed(view(changed)),
+        |(_, sent), message| {
+            sent.push(message);
+            Task::none()
+        },
+        (440.0, 60.0),
+    )
+}
+
+pub fn pictures(shoot: &mut Shoot) {
+    shoot.take("buttons", || {
+        let mut rig = open(true);
+        rig.named(Named::Tab);
+        rig
+    });
+    shoot.take("buttons-disabled", || open(false));
+}
+
+#[test]
+fn space_and_enter_press_it_and_a_disabled_one_is_passed_over() {
+    let mut rig = open(true);
+    rig.named(Named::Tab);
+    rig.named(Named::Space);
+    assert_eq!(rig.app.1, [Message::Save]);
+    let mut rig = open(false);
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.1, [Message::Copy]);
+}

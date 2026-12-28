@@ -1,0 +1,134 @@
+use rcubes::Element;
+use rcubes::float::{Entry, Item, Menu};
+use rcubes::icon::Icon;
+use rcubes::input;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Message {
+    Open,
+    Close,
+    Copy,
+    Move(&'static str),
+    Hidden(bool),
+}
+
+fn items(hidden: bool) -> Vec<Item<Message>> {
+    let copy = Entry::new("&Copy", Some(Message::Copy));
+    let to = |folder| Entry::new(folder, Some(Message::Move(folder))).into();
+    vec![
+        copy.icon(Icon::Copy).shortcut("Ctrl+C").into(),
+        // Without a message it is disabled.
+        Entry::new("&Paste", None).icon(Icon::Paste).into(),
+        Entry::submenu("&Move to", vec![to("Archive"), to("Pictures")]).into(),
+        Item::Line,
+        Item::Heading("View".to_owned()),
+        Entry::new("&Hidden files", Some(Message::Hidden(!hidden)))
+            .checked(hidden)
+            .into(),
+    ]
+}
+
+/// A button that opens the menu.
+fn edit(open: bool, hidden: bool) -> Element<'static, Message> {
+    let edit = input::button("Edit", Some(Message::Open)).stop().expanded(open);
+    Menu::new(edit, "Edit", open.then(|| items(hidden)), Message::Close).into()
+}
+
+/// The same menu at the pointer, for a row of a list.
+fn row_of_a_list(open: bool, hidden: bool) -> Element<'static, Message> {
+    let items = open.then(|| items(hidden));
+    let row = input::button("Minutes.docx", Some(Message::Copy));
+    Menu::context(row, "Edit", items, Message::Open, Message::Close).into()
+}
+
+// Below: only for the picture and the test.
+
+use iced::keyboard::key::Named;
+use iced::mouse::Button;
+use iced::{Point, Task};
+use rcubes_test::Rig;
+
+use super::{Shoot, framed};
+
+struct App {
+    is_context: bool,
+    open: bool,
+    hidden: bool,
+    sent: Vec<Message>,
+}
+
+fn view(app: &App) -> Element<'_, Message> {
+    framed(if app.is_context {
+        row_of_a_list(app.open, app.hidden)
+    } else {
+        edit(app.open, app.hidden)
+    })
+}
+
+fn update(app: &mut App, message: Message) -> Task<Message> {
+    match message {
+        Message::Open => app.open = true,
+        Message::Close => app.open = false,
+        Message::Hidden(on) => app.hidden = on,
+        Message::Copy | Message::Move(_) => {}
+    }
+    app.sent.push(message);
+    Task::none()
+}
+
+fn open(is_context: bool, size: (f32, f32)) -> Rig<App, Message> {
+    let app = App {
+        is_context,
+        open: false,
+        hidden: true,
+        sent: Vec::new(),
+    };
+    let mut rig = Rig::new(app, view, update, size);
+    if is_context {
+        rig.hold(Point::new(70.0, 34.0), Button::Right);
+        rig.let_go(Button::Right);
+    } else {
+        rig.named(Named::Tab);
+        rig.named(Named::Enter);
+    }
+    rig
+}
+
+pub fn pictures(shoot: &mut Shoot) {
+    shoot.take("menu", || {
+        let mut rig = open(false, (400.0, 230.0));
+        rig.named(Named::ArrowDown);
+        rig.named(Named::ArrowRight);
+        rig
+    });
+    shoot.take("menu-context", || {
+        let mut rig = open(true, (300.0, 220.0));
+        let copy = rig.find("Copy");
+        rig.point(copy);
+        rig
+    });
+}
+
+#[test]
+fn the_keys_choose_and_the_menu_closes_first() {
+    let mut rig = open(false, (400.0, 230.0));
+    rig.named(Named::ArrowDown);
+    rig.named(Named::ArrowRight);
+    rig.named(Named::Enter);
+    let sent = [Message::Open, Message::Close, Message::Move("Archive")];
+    assert_eq!(rig.app.sent, sent);
+    assert!(!rig.app.open);
+    rig.named(Named::Enter);
+    rig.write("h");
+    assert!(!rig.app.hidden, "the letter chooses");
+}
+
+#[test]
+fn a_right_click_opens_it_at_the_pointer() {
+    let mut rig = open(true, (300.0, 220.0));
+    assert!(rig.app.open);
+    let copy = rig.find("Copy");
+    rig.click(copy);
+    let sent = [Message::Open, Message::Close, Message::Copy];
+    assert_eq!(rig.app.sent, sent);
+}

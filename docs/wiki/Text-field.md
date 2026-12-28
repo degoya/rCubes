@@ -1,0 +1,115 @@
+# Text field
+
+A text field takes one line of text. Its label stands above it and stays while somebody types.
+
+| Light | Dark |
+| --- | --- |
+| ![A field for a name with the focus, a cross to empty it and an explanation below, and an empty field for mail with a pale example](pictures/text-field-light.png) | ![The same in dark colours](pictures/text-field-dark.png) |
+
+```rust
+use iced::Task;
+use iced::widget::column;
+use iced::widget::operation::focus;
+use rcubes::Element;
+use rcubes::input;
+use rcubes::theme::space;
+
+#[derive(Default)]
+struct Letter {
+    name: String,
+    mail: String,
+    wrong: bool,
+}
+
+#[derive(Debug, Clone)]
+enum Message {
+    Name(String),
+    Clear,
+    Mail(String),
+    Done,
+}
+
+fn view(letter: &Letter) -> Element<'_, Message> {
+    let wrong = letter.wrong.then_some("An @ is missing.");
+    column![
+        input::field("Name", &letter.name)
+            .id("name")
+            .help("It stands above the letter.")
+            .clear("Empty the name", Message::Clear)
+            .on_input(Message::Name),
+        input::field("Mail", &letter.mail)
+            .placeholder("mia@example.org")
+            .error(wrong)
+            .on_input(Message::Mail)
+            .on_submit(Message::Done),
+    ]
+    .spacing(space::LARGE)
+    .into()
+}
+```
+
+The program keeps the text and gives it in again:
+
+```rust
+fn update(letter: &mut Letter, message: Message) -> Task<Message> {
+    match message {
+        Message::Name(name) => letter.name = name,
+        Message::Clear => {
+            letter.name.clear();
+            // The button is gone, so the field gets the focus back.
+            return focus("name");
+        }
+        Message::Mail(mail) => (letter.mail, letter.wrong) = (mail, false),
+        Message::Done => letter.wrong = !letter.mail.contains('@'),
+    }
+    Task::none()
+}
+```
+
+What is wrong stands right below the field and goes with the next letter:
+
+| Light | Dark |
+| --- | --- |
+| ![The field for mail has a red edge and says with an icon: An @ is missing.](pictures/text-field-error-light.png) | ![The same in dark colours](pictures/text-field-error-dark.png) |
+
+A password, a unit, and a field that is disabled:
+
+| Light | Dark |
+| --- | --- |
+| ![Dots instead of a password, a narrow field with cm behind it, and a disabled field with a dotted edge](pictures/text-field-more-light.png) | ![The same in dark colours](pictures/text-field-more-dark.png) |
+
+## Settings
+
+| Call | What it does |
+| --- | --- |
+| `field(label, text)` | A `Field` under its label |
+| `.on_input(message)` | What is sent with the whole text after each change. Without it the field is disabled. |
+| `.on_submit(message)` | What Enter sends |
+| `.placeholder(example)` | An example while the field is empty |
+| `.help(words)` | An explanation below the field |
+| `.error(words)` | What is wrong, or `None`. It colours the edge and stands below the field, before the explanation. |
+| `.unit(words)` | Stands behind the field |
+| `.clear(name, message)` | A cross in the field while there is something in it. The program empties the text and gives the focus back. |
+| `.secret()` | Dots instead of the text |
+| `.id(Id)` | The name for `focus` of iced |
+| `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
+| `.width(Length)` | The width with the unit. Without a call it takes all the room there is. |
+
+## Keyboard
+
+| Key | What happens |
+| --- | --- |
+| Tab, Shift+Tab | go to the next and the previous one; the cross is a stop of its own after its field |
+| Enter | sends what `.on_submit(message)` says |
+| Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V, on a Mac Cmd | select everything, copy, cut, paste; a secret text is neither copied nor cut |
+| Escape | takes the focus away; in a dialog or a popover it closes that instead |
+| Alt and a letter, on a Mac Ctrl+Option | leads to the field, when the label marks a letter: `Marked::parse("&Name")`, see [Keyboard and focus](Keyboard-and-focus.md) |
+
+## Take care
+
+- A field does not tell the program that somebody has left it. Check the text with each letter, with Enter, or when the page is saved.
+- Say in `.error(words)` how to put it right. Do not call half a text wrong while somebody still types.
+- What somebody must know belongs into `.help(words)`. A placeholder goes with the first letter.
+- `.clear(name, message)` does not empty anything itself. Without the `focus` in the example the focus is lost, because the cross is gone.
+- The name of the cross is for the keyboard and for tests, nobody sees it.
+- There is no undo in the field and no menu for the right mouse button. The fields of iced have none either. For several lines take `text_editor` of iced.
