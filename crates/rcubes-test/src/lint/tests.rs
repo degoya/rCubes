@@ -110,7 +110,7 @@ fn a_folder_is_read_with_file_and_line() {
     let found = check(&folder, &RULES);
     let nowhere = check(&folder.join("none"), &RULES);
     fs::remove_dir_all(&folder).expect("removed");
-    let start = format!("{}:2: ", folder.join("page/view.rs").display());
+    let start = format!("{}:2: ", folder.join("page").join("view.rs").display());
     assert!(
         found.len() == 1 && found[0].starts_with(&start),
         "{found:?}"
