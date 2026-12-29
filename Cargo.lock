@@ -759,6 +759,7 @@ name = "gallery"
 version = "0.3.0"
 dependencies = [
  "iced",
+ "png",
  "rcubes",
  "rcubes-test",
 ]

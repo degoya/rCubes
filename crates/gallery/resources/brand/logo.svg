@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="925" height="360" viewBox="0 0 925 360" role="img" aria-labelledby="rcubes-title rcubes-desc">
+  <title id="rcubes-title">rCubes – logo</title>
+  <desc id="rcubes-desc">Three isometric cubes in turquoise and mint beside the word rCubes.</desc>
+  <g id="cubes" aria-hidden="true" transform="translate(20 20) scale(0.625)">
+    <rect x="32" y="32" width="448" height="448" rx="86.4" fill="#0F172A" stroke="#2DD4BF" stroke-width="16"/>
+    <g transform="translate(256 100)">
+      <path d="M0 0 68 39v78L0 156l-68-39V39Z" fill="#2DD4BF"/>
+      <path d="M0 0 68 39 0 78l-68-39Z" fill="#D8FFFA"/>
+      <path d="M0 78 68 39v78L0 156Z" fill="#15988F"/>
+    </g>
+    <g transform="translate(174 248)">
+      <path d="M0 0 68 39v78L0 156l-68-39V39Z" fill="#2DD4BF"/>
+      <path d="M0 0 68 39 0 78l-68-39Z" fill="#D8FFFA"/>
+      <path d="M0 78 68 39v78L0 156Z" fill="#15988F"/>
+    </g>
+    <g transform="translate(338 248)">
+      <path d="M0 0 68 39v78L0 156l-68-39V39Z" fill="#2DD4BF"/>
+      <path d="M0 0 68 39 0 78l-68-39Z" fill="#D8FFFA"/>
+      <path d="M0 78 68 39v78L0 156Z" fill="#15988F"/>
+    </g>
+  </g>
+  <text x="382" y="226" fill="#0F172A" font-family="Inter, Avenir Next, Segoe UI, Arial, sans-serif" font-size="138" font-weight="750" letter-spacing="-4"><tspan fill="#14B8A6">r</tspan><tspan>Cubes</tspan></text>
+</svg>

@@ -1,5 +1,10 @@
 # rCubes
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/logo-dark.png">
+  <img src="https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/logo.png" alt="rCubes" width="480">
+</picture>
+
 Building blocks for desktop programs with [iced](https://iced.rs): lists and tables with a hundred thousand rows, trees, tabs, a ribbon, buttons, fields, a month to choose a day in, sliders, a knob, a colour picker, menus, a command palette, dialogs, messages and pages of settings. Everything works with the keyboard, and every text keeps enough contrast, only disabled ones are paler. A second package has tools that test your windows without a screen.
 
 ![The gallery in dark colours: buttons and text fields](https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/pictures/window-dark.png)

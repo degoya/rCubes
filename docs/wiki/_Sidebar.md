@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/logo-dark.png">
+  <img src="https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/logo.png" alt="rCubes" width="200">
+</picture>
+
 - [Home](Home.md)
 - [Getting started](Getting-started.md)
 

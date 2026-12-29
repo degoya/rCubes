@@ -2,6 +2,13 @@
 //!
 //! The program keeps the state and gives in all texts, in its languages. The blocks draw and report.
 
+#![doc(
+    html_logo_url = "https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/icon.png"
+)]
+#![doc(
+    html_favicon_url = "https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/icon-128.png"
+)]
+
 #[macro_use]
 mod pass_on;
 

@@ -1,6 +1,7 @@
 //! Shows every building block in every state.
 
 mod app;
+mod brand;
 #[cfg(test)]
 mod checks;
 mod looks;

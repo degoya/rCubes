@@ -4,6 +4,10 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+### Added
+
+- A logo and an icon: in the README, the wiki and the documentation, and at the window of the gallery.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

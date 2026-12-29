@@ -1,7 +1,7 @@
 //! The window of the gallery: one page per part of the library, in every look and language.
 
 use iced::widget::{Column, button, column, container, pick_list, row, scrollable};
-use iced::{Element, Fill, Length, Task, Theme};
+use iced::{Element, Fill, Length, Task, Theme, window};
 use rcubes::access::Role;
 use rcubes::focus::{Stop, Window, neighbours};
 use rcubes::layout::over;
@@ -124,5 +124,9 @@ pub fn run() -> iced::Result {
         .title("rCubes")
         .theme(App::theme)
         .font(rcubes::icon::FONT)
+        .window(window::Settings {
+            icon: crate::brand::window_icon(),
+            ..window::Settings::default()
+        })
         .run()
 }
