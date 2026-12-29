@@ -6,6 +6,13 @@ Licensed under MIT or Apache-2.0, at your choice.
 Some blocks were first written for rCommander (GPL-3.0-or-later). Their owner,
 Alexander Herling, gives them here under the licences above, too.
 
+The name rCubes and its logo and icon (crates/gallery/resources/brand/) belong
+to rCubes and are not under the licences above. Copyright (c) 2026 Alexander
+Herling. You may show them unchanged to refer to rCubes, for example in an
+article or in the list of libraries that your program uses. Please do not use
+them for a program or a library of your own, or in a way that looks as if
+rCubes stood behind it.
+
 This library contains:
 
 Fluent UI System Icons (crates/rcubes/resources/icons.ttf, a selection)

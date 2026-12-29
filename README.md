@@ -89,6 +89,6 @@ What nobody has checked:
 
 ## Licence
 
-MIT or Apache-2.0, at your choice: [LICENSE-MIT](https://github.com/degoya/rcubes/blob/main/LICENSE-MIT), [LICENSE-APACHE](https://github.com/degoya/rcubes/blob/main/LICENSE-APACHE). [NOTICE](https://github.com/degoya/rcubes/blob/main/NOTICE) names what comes from others.
+MIT or Apache-2.0, at your choice: [LICENSE-MIT](https://github.com/degoya/rcubes/blob/main/LICENSE-MIT), [LICENSE-APACHE](https://github.com/degoya/rcubes/blob/main/LICENSE-APACHE). [NOTICE](https://github.com/degoya/rcubes/blob/main/NOTICE) names what comes from others. The name, the logo and the icon of rCubes are not under these licences, `NOTICE` says how you may use them.
 
 Questions and faults are welcome as issues. [CONTRIBUTING.md](https://github.com/degoya/rcubes/blob/main/CONTRIBUTING.md) says how a change gets in, [SECURITY.md](https://github.com/degoya/rcubes/blob/main/SECURITY.md) how to report a weakness.
