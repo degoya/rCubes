@@ -19,6 +19,10 @@ pub struct RowStatus {
     pub hovered: bool,
     /// Every second one, counted through the whole list, so that a stripe stays with its row.
     pub odd: bool,
+    /// It is the heading of a [section](crate::sections) that is held to be moved.
+    pub held: bool,
+    /// It is a heading, and the hand that holds one is on it.
+    pub goal: bool,
 }
 
 /// The colours of a row.
@@ -144,6 +148,7 @@ pub struct List {
     pub(crate) sideways: bool,
     pub(crate) edge: Padding,
     pub(crate) on_release: bool,
+    pub(crate) opens_held: bool,
     pub(crate) drag: Drag,
     pub(crate) focus: Focus,
 }
@@ -284,6 +289,7 @@ impl List {
             sideways: false,
             edge: Padding::ZERO,
             on_release: false,
+            opens_held: false,
             drag: Drag::default(),
             focus: Focus::default(),
         }
@@ -381,6 +387,14 @@ impl List {
     #[must_use]
     pub fn on_release(mut self) -> Self {
         self.on_release = true;
+        self
+    }
+
+    /// A double click opens a row also while Ctrl or Shift is held, after its second click has chosen
+    /// as any other. Without it these are two clicks.
+    #[must_use]
+    pub fn opens_held(mut self) -> Self {
+        self.opens_held = true;
         self
     }
 

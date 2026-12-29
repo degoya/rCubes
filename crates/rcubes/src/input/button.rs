@@ -156,7 +156,7 @@ impl<Message> Button<Message> {
     }
 
     /// The button without the stop, for what has the keyboard already.
-    pub(super) fn face<'a, R>(self) -> Element<'a, Message, R>
+    pub(crate) fn face<'a, R>(self) -> Element<'a, Message, R>
     where
         Message: Clone + 'a,
         R: Renderer<Font = Font> + 'a,

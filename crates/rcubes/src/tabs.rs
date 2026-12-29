@@ -30,6 +30,10 @@ pub struct Tab<'a, Key, Message, R = iced_widget::Renderer> {
     long: Option<String>,
     closes: bool,
     paint: Option<look::Paint<TabStatus, TabStyle>>,
+    /// Exactly so wide, with this room at each side of the title.
+    fixed_to: Option<(f32, f32)>,
+    /// The keys that lead to it one after the other, for a screen reader.
+    letters: Option<String>,
 }
 
 impl<'a, Key, Message, R> Tab<'a, Key, Message, R> {
@@ -44,7 +48,23 @@ impl<'a, Key, Message, R> Tab<'a, Key, Message, R> {
             long: None,
             closes: true,
             paint: None,
+            fixed_to: None,
+            letters: None,
         }
+    }
+
+    /// Exactly so wide, with this room at each side of its title, which is shortened to what is left.
+    #[cfg(feature = "ribbon")]
+    pub(crate) fn cut_to(mut self, width: f32, side: f32) -> Self {
+        self.fixed_to = Some((width, side));
+        self
+    }
+
+    /// The keys that lead to it one after the other, in words. Only a screen reader says them.
+    #[cfg(feature = "ribbon")]
+    pub(crate) fn letters(mut self, letters: Option<String>) -> Self {
+        self.letters = letters;
+        self
     }
 
     /// A picture before the title.
@@ -118,6 +138,8 @@ pub struct Tabs<'a, Key, Message, R = iced_widget::Renderer> {
     on_move: Option<Send<'a, (Key, usize), Message>>,
     on_menu: Option<Send<'a, Key, Message>>,
     more: Option<More<Message>>,
+    /// All stay in one line, and those without room end at the edge.
+    ends: bool,
     width: Length,
     density: Density,
     look: Option<look::Tabs>,
@@ -140,6 +162,7 @@ impl<'a, Key, Message, R> Tabs<'a, Key, Message, R> {
             on_move: None,
             on_menu: None,
             more: None,
+            ends: false,
             width: Length::Fill,
             density: Density::default(),
             look: None,
@@ -204,6 +227,13 @@ impl<'a, Key, Message, R> Tabs<'a, Key, Message, R> {
             words: words.into(),
             on_press: Some(on_press),
         });
+        self
+    }
+
+    /// Keeps the tabs in one line that ends at the edge, whatever has room, without a list.
+    #[cfg(feature = "ribbon")]
+    pub(crate) fn ends(mut self) -> Self {
+        self.ends = true;
         self
     }
 

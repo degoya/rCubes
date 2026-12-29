@@ -1,5 +1,6 @@
 //! The letters that reach a control with Alt, as Windows has them.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use iced_core::Event;
@@ -72,13 +73,13 @@ impl Marked {
     }
 
     /// The first letter of a word that is still free, else any letter.
-    fn free(&self, taken: &[char]) -> Option<usize> {
+    fn free(&self, taken: &Taken) -> Option<usize> {
         let mut inside = false;
         let mut other = None;
         for (at, char) in self.text.chars().enumerate() {
             let starts = !inside;
             inside = char.is_alphanumeric();
-            if !inside || small(char).is_none_or(|char| taken.contains(&char)) {
+            if !inside || small(char).is_none_or(|char| !taken.is_free(char)) {
                 continue;
             }
             if starts {
@@ -99,52 +100,99 @@ pub fn assign(texts: &[&str]) -> Vec<Marked> {
     all
 }
 
+/// What became of each small letter. None becomes free again, so a text that finds no other one now
+/// never will.
+struct Taken {
+    /// Looked up for each letter of each text, so without a hash.
+    latin: [Letter; 128],
+    others: HashMap<char, Letter>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+enum Letter {
+    #[default]
+    Free,
+    /// This text has it and may give it up for another one.
+    Holds(usize),
+    /// It stays where it is.
+    Gone,
+}
+
+impl Taken {
+    fn get(&self, letter: char) -> Letter {
+        let latin = self.latin.get(letter as usize).copied();
+        latin.unwrap_or_else(|| self.others.get(&letter).copied().unwrap_or_default())
+    }
+
+    fn set(&mut self, letter: char, to: Letter) {
+        match self.latin.get_mut(letter as usize) {
+            Some(place) => *place = to,
+            None => {
+                self.others.insert(letter, to);
+            }
+        }
+    }
+
+    fn is_free(&self, letter: char) -> bool {
+        matches!(self.get(letter), Letter::Free)
+    }
+}
+
 /// [`assign`] for texts whose marks are read already.
 pub(crate) fn complete(all: &mut [&mut Marked]) {
-    let mut taken = Vec::with_capacity(all.len());
+    let mut taken = Taken {
+        latin: [Letter::Free; 128],
+        others: HashMap::new(),
+    };
     for one in all.iter_mut() {
         match one.letter {
-            Some(letter) if !taken.contains(&letter) => taken.push(letter),
+            Some(letter) if taken.is_free(letter) => taken.set(letter, Letter::Gone),
             _ => one.set(None),
         }
     }
-    // Those whose letter was chosen here, so that it may change.
-    let mut chosen = Vec::new();
     for at in 0..all.len() {
         if all[at].letter.is_some() {
             continue;
         }
-        let free = all[at].free(&taken);
-        if free.is_some() {
-            all[at].set(free);
-            taken.extend(all[at].letter);
+        if let Some(free) = all[at].free(&taken) {
+            all[at].set(Some(free));
+            if let Some(letter) = all[at].letter {
+                taken.set(letter, Letter::Holds(at));
+            }
         } else {
-            make_room(all, at, &chosen, &mut taken);
+            make_room(all, at, &mut taken);
         }
-        chosen.push(at);
     }
 }
 
-fn make_room(all: &mut [&mut Marked], at: usize, chosen: &[usize], taken: &mut Vec<char>) {
-    let wanted: Vec<_> = all[at].text.chars().map(small).collect();
-    for (place, letter) in wanted.into_iter().enumerate() {
-        let holder = chosen
-            .iter()
-            .find(|holder| letter.is_some() && all[**holder].letter == letter);
-        if let Some(holder) = holder
-            && let Some(instead) = all[*holder].free(taken)
-        {
-            all[*holder].set(Some(instead));
-            taken.extend(all[*holder].letter);
-            all[at].set(Some(place));
-            return;
+/// An earlier text gives its letter to this one, for which none is free.
+fn make_room(all: &mut [&mut Marked], at: usize, taken: &mut Taken) {
+    let letters = all[at].text.chars().map(small).enumerate();
+    let found = letters.into_iter().find_map(|(place, letter)| {
+        let letter = letter?;
+        let Letter::Holds(holder) = taken.get(letter) else {
+            return None;
+        };
+        let instead = all[holder].free(taken);
+        if instead.is_none() {
+            taken.set(letter, Letter::Gone);
         }
+        Some((place, letter, holder, instead?))
+    });
+    if let Some((place, letter, holder, instead)) = found {
+        all[holder].set(Some(instead));
+        if let Some(other) = all[holder].letter {
+            taken.set(other, Letter::Holds(holder));
+        }
+        all[at].set(Some(place));
+        // Nothing was free for this one, so it keeps the letter.
+        taken.set(letter, Letter::Gone);
     }
 }
 
 /// Whether the keys are held that go with a letter: Alt, and on a Mac Control and Option, because
 /// Option alone writes there. AltGr is Control and Alt on Windows, and it writes too.
-pub(super) fn held(modifiers: Modifiers) -> bool {
+pub(crate) fn held(modifiers: Modifiers) -> bool {
     held_on(crate::MAC, modifiers)
 }
 
@@ -244,6 +292,128 @@ mod tests {
     fn a_marked_letter_stays_and_a_second_one_changes() {
         let got = letters(&["Search", "&Save", "&Send", ""]);
         assert_eq!(got, [Some('e'), Some('s'), Some('n'), None]);
+    }
+
+    /// How the letters were chosen before 0.3: right, but with a look at every text before.
+    mod before {
+        use super::super::{Marked, small};
+
+        /// The first letter of a word that is still free, else any letter.
+        fn free(one: &Marked, taken: &[char]) -> Option<usize> {
+            let mut inside = false;
+            let mut other = None;
+            for (at, char) in one.text.chars().enumerate() {
+                let starts = !inside;
+                inside = char.is_alphanumeric();
+                if !inside || small(char).is_none_or(|char| taken.contains(&char)) {
+                    continue;
+                }
+                if starts {
+                    return Some(at);
+                }
+                other = other.or(Some(at));
+            }
+            other
+        }
+
+        pub fn complete(all: &mut [&mut Marked]) {
+            let mut taken = Vec::with_capacity(all.len());
+            for one in all.iter_mut() {
+                match one.letter {
+                    Some(letter) if !taken.contains(&letter) => taken.push(letter),
+                    _ => one.set(None),
+                }
+            }
+            // Those whose letter was chosen here, so that it may change.
+            let mut chosen = Vec::new();
+            for at in 0..all.len() {
+                if all[at].letter.is_some() {
+                    continue;
+                }
+                let free = free(all[at], &taken);
+                if free.is_some() {
+                    all[at].set(free);
+                    taken.extend(all[at].letter);
+                } else {
+                    make_room(all, at, &chosen, &mut taken);
+                }
+                chosen.push(at);
+            }
+        }
+
+        fn make_room(all: &mut [&mut Marked], at: usize, chosen: &[usize], taken: &mut Vec<char>) {
+            let wanted: Vec<_> = all[at].text.chars().map(small).collect();
+            for (place, letter) in wanted.into_iter().enumerate() {
+                let holder = chosen
+                    .iter()
+                    .find(|holder| letter.is_some() && all[**holder].letter == letter);
+                if let Some(holder) = holder
+                    && let Some(instead) = free(all[*holder], taken)
+                {
+                    all[*holder].set(Some(instead));
+                    taken.extend(all[*holder].letter);
+                    all[at].set(Some(place));
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Numbers that only seem to be random, the same in each run.
+    struct Dice(u64);
+
+    impl Dice {
+        fn below(&mut self, end: usize) -> usize {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            usize::try_from(self.0 >> 40).unwrap() % end
+        }
+    }
+
+    #[test]
+    fn the_letters_are_the_same_as_before() {
+        let signs: Vec<char> = "aAbBcdeEfghijklmnopqrstuvwxyz0189äÄßİıΣσς中文 -/."
+            .chars()
+            .collect();
+        let mut dice = Dice(7);
+        let mut ran_out = 0;
+        for _ in 0..20_000 {
+            // Of few signs the letters run out soon, and earlier texts have to give way.
+            let few = 1 + dice.below(signs.len());
+            let first = dice.below(signs.len());
+            let texts: Vec<String> = (0..dice.below(40))
+                .map(|_| {
+                    let mut text = String::new();
+                    for _ in 0..dice.below(9) {
+                        if dice.below(12) == 0 {
+                            text.push('&');
+                        }
+                        text.push(signs[(first + dice.below(few)) % signs.len()]);
+                    }
+                    text
+                })
+                .collect();
+            let texts: Vec<_> = texts.iter().map(String::as_str).collect();
+            let mut old: Vec<_> = texts.iter().map(|text| Marked::parse(text)).collect();
+            before::complete(&mut old.iter_mut().collect::<Vec<_>>());
+            let new = assign(&texts);
+            assert_eq!(new, old, "{texts:?}");
+            ran_out += usize::from(new.iter().any(|one| one.letter.is_none()));
+        }
+        assert!(ran_out > 1000, "only {ran_out} times too few letters");
+    }
+
+    #[test]
+    fn many_names_have_the_same_letters_as_before() {
+        for start in ["Font", "&Colour", "", "Straße"] {
+            let texts: Vec<_> = (0..1500).map(|at| format!("{start} {at}")).collect();
+            let texts: Vec<_> = texts.iter().map(String::as_str).collect();
+            let mut old: Vec<_> = texts.iter().map(|text| Marked::parse(text)).collect();
+            before::complete(&mut old.iter_mut().collect::<Vec<_>>());
+            assert_eq!(assign(&texts), old);
+        }
     }
 
     #[test]

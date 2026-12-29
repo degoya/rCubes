@@ -7,6 +7,8 @@ mod pass_on;
 
 pub mod access;
 mod clock;
+pub mod date;
+pub mod dock;
 pub mod float;
 pub mod focus;
 pub mod icon;
@@ -16,7 +18,11 @@ pub mod list;
 pub mod look;
 pub mod notice;
 pub mod palette;
+pub mod path;
+#[cfg(feature = "ribbon")]
+pub mod ribbon;
 mod search;
+pub mod sections;
 pub mod shortcut;
 pub mod split;
 pub mod table;
@@ -24,6 +30,7 @@ pub mod tabs;
 pub mod text;
 pub mod theme;
 pub mod tiles;
+pub mod time;
 pub mod tree;
 
 /// Whether the keys and signs are those of a Mac. `rcubes_as_mac` is only for the tests of rCubes, which

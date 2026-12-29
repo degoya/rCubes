@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use iced::widget::text;
 use rcubes::Element;
 use rcubes::list::{Arrows, Chosen, Event, Group, Keys, List};
+use rcubes::theme::row_height;
 
 struct Mail {
     id: u64,
@@ -89,6 +90,30 @@ fn grouped(inbox: &Inbox, today: usize) -> Element<'_, Event<u64>> {
 
 A click on a heading sends `Event::Fold` with its number. A group with `len: 0` is folded; the rows that it hides are then not among the keys. Put a button into the heading, or the keyboard cannot fold it.
 
+## Room between the rows
+
+| As usual | With 12 more |
+| --- | --- |
+| ![Rows of 24 for a text of 13](pictures/list-usual-light.png) | ![The same rows, each 12 higher, with the text in the middle](pictures/list-roomy-light.png) |
+| ![The usual rows in dark colours](pictures/list-usual-dark.png) | ![The higher rows in dark colours](pictures/list-roomy-dark.png) |
+
+```rust
+/// The user chooses how much higher than usual the rows are, from 0 to 12.
+fn roomy(inbox: &Inbox, more: u8) -> Element<'_, Event<u64>> {
+    let subject = |row: usize| inbox.mails[row].subject;
+    let name = move |row| subject(row).to_owned();
+    let row = move |row| text(subject(row)).size(13).into();
+    List::new("Inbox", inbox.keys(), &inbox.chosen, name, row)
+        .heights(row_height(13.0) + f32::from(more.min(12)))
+        .on_event(|event| event)
+        .into()
+}
+```
+
+There is no gap between two rows: each one becomes higher, so a click always hits one. How far a page and the wheel go, the bar and where a menu opens follow by themselves. A heading and the head of a [Table](Table.md) keep their height. Let the user choose the number with a [number field](Number-field.md), and give it to all your lists.
+
+`row_height` gives the usual height for the size of a text, see [Distances and density](Distances-and-density.md).
+
 ## Settings
 
 | Call | What it does |
@@ -115,7 +140,7 @@ A click on a heading sends `Event::Fold` with its number. A group with `len: 0` 
 | `Event::Go` | A key leads to a row |
 | `Event::Toggle` | Ctrl+Space |
 | `Event::All` | Ctrl+A |
-| `Event::Open` | A double click or Enter |
+| `Event::Open` | A double click or Enter. With `look::List::opens_held` also a double click while Ctrl or Shift is held |
 | `Event::Menu` | A right click or the menu key. The row is chosen by then. |
 | `Event::Fold` | A click on a heading |
 | `Event::Turn` | Only in a [Tree](Tree.md) |

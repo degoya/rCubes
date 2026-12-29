@@ -8,6 +8,10 @@ It is an export of a private repository where the work is done. Each version com
 
 For anything larger than a small repair, please open an issue first.
 
+## If your program needs a block that is missing
+
+Please open an issue, too, before you build it for yourself. Say what it is for, how it should look and behave with mouse and keyboard, and whether you wait for it; a sketch helps. It belongs here when it needs to know nothing about your program and could serve another one. What only makes sense in your program stays there. When a block here does nearly what you need, we would rather extend it than have a second one.
+
 ## Before you open a pull request
 
 ```sh

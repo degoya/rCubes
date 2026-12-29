@@ -280,6 +280,7 @@ where
             focused: false,
             hovered: tree.state.downcast_ref::<Hand>().over && !self.info.state.disabled,
             odd: self.at % 2 == 1,
+            ..RowStatus::default()
         };
         let row = self.look.rows.style(theme, status);
         row.draw(renderer, bounds);

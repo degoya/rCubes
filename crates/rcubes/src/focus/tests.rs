@@ -10,6 +10,7 @@ use rcubes_test::{Element, Rig};
 use super::{Area, HELD, Label, Marked, Stop, Window, neighbours};
 use crate::access::{self, Node, Role};
 
+mod held;
 mod questions;
 
 const SIZES: [&str; 3] = ["Small", "Middle", "Large"];

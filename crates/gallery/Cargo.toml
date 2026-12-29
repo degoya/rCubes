@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 iced.workspace = true
-rcubes = { workspace = true, features = ["knob"] }
+rcubes = { workspace = true, features = ["knob", "ribbon"] }
 
 [dev-dependencies]
 rcubes-test.workspace = true

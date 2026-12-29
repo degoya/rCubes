@@ -1,15 +1,16 @@
 use iced_core::keyboard::{Key, key::Named};
 use iced_core::widget::operation::{Outcome, black_box, focusable::focus};
 use iced_core::widget::{Id, Operation};
-use iced_core::{Color, Point, Rectangle, Theme};
+use iced_core::{Color, Length, Point, Rectangle, Theme};
 use iced_runtime::Task;
-use iced_widget::{button::Status, column, container, text_input};
+use iced_widget::{button::Status, column, container, row, text_input};
 use rcubes_test::{Element, Rig};
 
 use super::{Check, Kind, button, checkbox, field, icon_button, radio, switch};
 use crate::access::{self, Node, Role};
 use crate::focus::{HELD, Marked, Window};
 use crate::icon::Icon;
+use crate::look;
 use crate::theme::{Colors, Density};
 
 mod color;
@@ -286,6 +287,137 @@ fn a_password_is_not_told() {
     assert_eq!(nodes[0].info.state.value, None);
 }
 
+/// Two boxes in a window 200 wide: one as wide as the window, one without words.
+fn boxes(own: bool) -> Rig<u32, ()> {
+    fn row(own: bool, words: &'static str) -> super::Tick<()> {
+        let tick = checkbox(words, false, Some(()));
+        if own {
+            tick.look(look::Tick::checkbox(iced_widget::checkbox::primary))
+        } else {
+            tick
+        }
+    }
+    fn with<const OWN: bool>(_: &u32) -> Element<'_, ()> {
+        column![
+            row(OWN, "Jazz").width(Length::Fill),
+            row(OWN, "").name("Choose Blues"),
+            row(OWN, "").name("Choose all").width(Length::Fill),
+        ]
+        .into()
+    }
+    let view = if own { with::<true> } else { with::<false> };
+    let update = |clicks: &mut u32, ()| {
+        *clicks += 1;
+        Task::none()
+    };
+    Rig::new(0, view, update, (200.0, 200.0))
+}
+
+#[test]
+fn a_box_without_words_has_a_name_all_the_same() {
+    for own in [false, true] {
+        let mut rig = boxes(own);
+        let names = nodes(&mut rig).into_iter().map(|node| node.info.label);
+        let names: Vec<_> = names.collect();
+        assert_eq!(names, ["Jazz", "Choose Blues", "Choose all"], "{own}");
+    }
+}
+
+#[test]
+fn a_box_as_wide_as_its_row_takes_a_click_everywhere() {
+    for own in [false, true] {
+        let mut rig = boxes(own);
+        let places: Vec<_> = nodes(&mut rig).iter().map(|node| node.bounds).collect();
+        assert!(places[1].width < 40.0, "{own}: {places:?}");
+        for (at, clicks) in [(0, 1), (2, 2)] {
+            assert!((places[at].width - 200.0).abs() < 0.01, "{own}: {places:?}");
+            rig.click(Point::new(190.0, places[at].center_y()));
+            assert_eq!(rig.app, clicks, "{own}");
+        }
+    }
+}
+
+/// The other states of a wide one: a switch, a box that is partly on, one that is disabled and one
+/// whose letter is in its words while its name says more.
+#[test]
+fn a_wide_one_acts_as_a_narrow_one_in_every_state() {
+    fn with<const OWN: bool>(_: &Vec<u32>) -> Element<'_, u32> {
+        let ticks = [
+            switch("", true, Some(0)).name("Fast"),
+            checkbox("", Check::Mixed, Some(1)).name("All"),
+            checkbox("Blues", true, None),
+            checkbox(Marked::parse("&Jazz"), false, Some(3)).name("Choose Jazz"),
+        ];
+        let ticks = ticks.map(|tick| {
+            let look = if tick.is_switch {
+                look::Tick::switch(iced_widget::toggler::default)
+            } else {
+                look::Tick::checkbox(iced_widget::checkbox::primary)
+            };
+            let tick = tick.width(Length::Fill);
+            if OWN { tick.look(look) } else { tick }.into()
+        });
+        Window::new(column(ticks)).into()
+    }
+    for view in [with::<false>, with::<true>] {
+        let update = |clicked: &mut Vec<u32>, which| {
+            clicked.push(which);
+            Task::none()
+        };
+        let mut rig = Rig::new(Vec::new(), view, update, (200.0, 200.0));
+        let nodes = nodes(&mut rig);
+        let labels: Vec<_> = nodes.iter().map(|node| &node.info.label[..]).collect();
+        assert_eq!(labels, ["Fast", "All", "Blues", "Choose Jazz"]);
+        assert!(nodes[1].info.state.mixed && nodes[2].info.state.disabled);
+        for node in &nodes {
+            assert!((node.bounds.width - 200.0).abs() < 0.01);
+            rig.click(Point::new(190.0, node.bounds.center_y()));
+        }
+        assert_eq!(rig.app, [0, 1, 3]);
+        rig.press(Key::Character("j".into()), HELD);
+        assert_eq!(rig.app, [0, 1, 3, 3]);
+    }
+}
+
+#[test]
+fn a_wide_box_in_a_row_switches_and_leaves_the_row_alone() {
+    use crate::list::{Chosen, Keys, List};
+    #[derive(Debug, Clone, PartialEq)]
+    enum Did {
+        Tick,
+        Row,
+    }
+    #[derive(Default)]
+    struct App(Chosen<u64>, Vec<Did>);
+    fn view(app: &App) -> Element<'_, Did> {
+        let row = |_| {
+            let tick = checkbox("", false, Some(Did::Tick)).name("Choose Jazz");
+            row![tick.width(100), "Jazz"].into()
+        };
+        List::new(
+            "Songs",
+            Keys::from(&[7][..]),
+            &app.0,
+            |_| "Jazz".to_owned(),
+            row,
+        )
+        .on_event(|_| Did::Row)
+        .into()
+    }
+    let update = |app: &mut App, did| {
+        app.1.push(did);
+        Task::none()
+    };
+    let mut rig = Rig::new(App::default(), view, update, (200.0, 100.0));
+    let nodes = nodes(&mut rig);
+    let tick = nodes.iter().find(|node| node.info.role == Role::Checkbox);
+    let place = tick.expect("the box").bounds;
+    rig.click(Point::new(place.x + 90.0, place.center_y()));
+    assert_eq!(rig.app.1, [Did::Tick]);
+    rig.click(Point::new(place.x + 120.0, place.center_y()));
+    assert!(rig.app.1.contains(&Did::Row));
+}
+
 /// Places of what presses, in a window of this width.
 fn places(density: Density, width: f32, words: &'static str) -> Vec<Rectangle> {
     struct Look(Density, &'static str);
@@ -436,4 +568,32 @@ fn every_state_can_be_read() {
             }
         }
     }
+}
+
+/// A word is marked with a double click, and before the button comes up the text gets shorter.
+#[test]
+fn a_text_that_gets_shorter_under_the_pointer_is_no_trouble() {
+    let marked = || {
+        let mut rig = rig(App {
+            name: "a letter".into(),
+            ..App::default()
+        });
+        let at = Point::new(50.0, 126.0);
+        rig.click(at);
+        rig.hold(at, iced_core::mouse::Button::Left);
+        (rig, at)
+    };
+    let (mut rig, at) = marked();
+    rig.write("b");
+    rig.point(at + iced_core::Vector::new(2.0, 0.0));
+    assert_eq!(rig.app.name, "a b");
+    // What is written next goes behind it, because nothing is marked.
+    rig.write("c");
+    assert_eq!(rig.app.name, "a bc");
+    // The program does it.
+    let (mut rig, at) = marked();
+    rig.app.name.clear();
+    rig.point(at + iced_core::Vector::new(2.0, 0.0));
+    rig.write("c");
+    assert_eq!(rig.app.name, "c");
 }

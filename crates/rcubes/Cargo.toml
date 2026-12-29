@@ -16,6 +16,8 @@ publish = ["crates-io"]
 [features]
 # The knob. It is drawn with the canvas of iced, which a program without one need not build.
 knob = ["iced_widget/canvas"]
+# The ribbon. It needs nothing more, but it is much code for a program without one.
+ribbon = []
 
 [package.metadata.docs.rs]
 all-features = true

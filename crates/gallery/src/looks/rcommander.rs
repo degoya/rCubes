@@ -425,7 +425,52 @@ pub fn page_tabs(tokens: Tokens) -> look::Tabs {
         .ring_round_all()
 }
 
+/// Below the panel or the column that has the keyboard.
+fn active_shadow(tokens: Tokens) -> Shadow {
+    Shadow {
+        // fixed-colour: a shadow is black in every look
+        color: Color::BLACK.scale_alpha(if tokens.dark { 0.35 } else { 0.1 }),
+        offset: Vector::new(0.0, 2.0),
+        blur_radius: 8.0,
+    }
+}
+
+/// The columns beside its two lists. That of the keyboard has the edge of the panel that has it.
+pub fn columns(tokens: Tokens) -> look::Dock {
+    look::Dock::new(move |_, status| {
+        let edge = Border::default().rounded(6).width(1);
+        container::Style {
+            background: Some(tokens.surface.into()),
+            border: edge.color(if status.focused {
+                tokens.accent
+            } else {
+                tokens.stroke
+            }),
+            shadow: if status.focused {
+                active_shadow(tokens)
+            } else {
+                Shadow::default()
+            },
+            text_color: Some(tokens.text),
+            snap: true,
+        }
+    })
+    .gap(SPACING)
+    .padding(3)
+    .inset(1.0)
+    .border(divider())
+}
+
 /// The room between its two lists. Only the pointer shows that it can be dragged.
 pub fn divider() -> look::Split {
     look::Split::new(|_, _| None).gap(8.0).focus(Focus::Program)
+}
+
+#[test]
+fn the_shadow_of_the_active_column_is_softer_than_that_of_a_dialog() {
+    for (tokens, strength) in [(LIGHT, 0.1), (DARK, 0.35)] {
+        let soft = active_shadow(tokens).color;
+        assert_eq!((soft.r, soft.a), (0.0, strength));
+        assert!(soft.a < card(tokens).shadow.color.a);
+    }
 }

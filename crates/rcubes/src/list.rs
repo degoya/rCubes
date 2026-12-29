@@ -52,7 +52,7 @@ mod widget;
 
 pub(crate) use bar::{Extent, Hit};
 pub use block::List;
-pub(crate) use block::{Restyle, Tiled};
+pub(crate) use block::{Pressed, Restyle, Tiled};
 pub use chosen::{Arrows, Chosen, Keys};
 pub use event::{Event, Scrolled, Sight};
 pub use place::Place;

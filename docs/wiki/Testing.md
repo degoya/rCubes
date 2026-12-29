@@ -115,6 +115,8 @@ fn the_source_keeps_the_rules() {
 | `.named(Named::Tab)`, `.press(key, modifiers)`, `.write("words")` | keys |
 | `.find("words")` | the middle of a text in sight, for `.click(point)`. It needs the whole text, and the test fails when it is not there. |
 | `.click(point)`, `.point(point)`, `.wheel(point, lines)` | the mouse |
+| `.weight(&theme, "words")` | how bold a text is drawn: 400 for the usual, 700 for bold |
+| `.interaction()` | what the pointer looks like where it is, such as a hand |
 | `.texts()` | all texts in sight with their places |
 | `.result(tree())` | what every control says about itself |
 | `.picture(&theme, scale)` | the size and the dots of the window. With a name they are a `Picture` for `pictures::compare`. |

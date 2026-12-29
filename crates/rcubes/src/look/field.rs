@@ -4,6 +4,8 @@ use iced_core::{Font, Length, Padding, Pixels, Theme};
 use iced_widget::text_input::{Status, Style};
 
 use super::{Focus, Paint};
+use crate::input::usual_field;
+use crate::theme::space;
 
 /// Where the label of a field stands.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,6 +30,7 @@ pub struct Field {
     pub(crate) font: Option<Font>,
     pub(crate) place: Place,
     pub(crate) label: Option<Pixels>,
+    pub(crate) label_font: Option<Font>,
     pub(crate) letters: bool,
     pub(crate) centred: bool,
     pub(crate) focus: Focus,
@@ -35,6 +38,18 @@ pub struct Field {
 }
 
 impl Field {
+    /// That of `rcubes` without a label above, for a field that stands in something else.
+    /// Without a height it is as high as its text and its padding.
+    pub(crate) fn inside(height: Option<f32>) -> Self {
+        let field = Self::new(usual_field)
+            .padding([2.0, space::SMALL])
+            .place(Place::Hidden);
+        match height {
+            Some(height) => field.line((height - 4.0).max(0.0)),
+            None => field,
+        }
+    }
+
     /// Painted like this, with the padding of iced's own field.
     pub fn new(style: impl Fn(&Theme, Status) -> Style + 'static) -> Self {
         Self {
@@ -44,6 +59,7 @@ impl Field {
             font: None,
             place: Place::Above(4.0),
             label: None,
+            label_font: None,
             letters: false,
             centred: false,
             focus: Focus::default(),
@@ -66,7 +82,8 @@ impl Field {
     }
 
     /// How high its line is, whatever the size of the text.
-    pub(crate) fn line(mut self, height: f32) -> Self {
+    #[must_use]
+    pub fn line(mut self, height: f32) -> Self {
         self.line = Some(height);
         self
     }
@@ -89,6 +106,13 @@ impl Field {
     #[must_use]
     pub fn label(mut self, size: impl Into<Pixels>) -> Self {
         self.label = Some(size.into());
+        self
+    }
+
+    /// The font of the label, else that of the program.
+    #[must_use]
+    pub fn label_font(mut self, font: Font) -> Self {
+        self.label_font = Some(font);
         self
     }
 

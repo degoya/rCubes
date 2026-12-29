@@ -34,6 +34,15 @@ pub struct Menu<'a, Message, Renderer = iced_widget::Renderer> {
     on_open: Option<Message>,
     on_close: Message,
     look: look::Menu,
+    page: usize,
+    field: Option<Field<Message>>,
+}
+
+/// The field that a menu stands at. It keeps the keyboard and all letters.
+pub(crate) struct Field<Message> {
+    typed: String,
+    /// What Enter and Tab send after something was typed, in place of the entry.
+    pub on_submit: Option<Message>,
 }
 
 impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
@@ -52,6 +61,8 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
             on_open: None,
             on_close,
             look: look::Menu::usual(Density::default()),
+            page: 0,
+            field: None,
         }
     }
 
@@ -72,10 +83,29 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
         }
     }
 
+    /// The content is a field where somebody types this. The arrows go through the menu.
+    #[cfg(feature = "ribbon")]
+    pub(crate) fn below_field(mut self, typed: String, on_submit: Option<Message>) -> Self {
+        self.field = Some(Field { typed, on_submit });
+        self
+    }
+
     /// How high the entries are.
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
         self.look.row = density.row();
+        self
+    }
+
+    /// For entries that come in turns, such as those that are there at once and those that had to be
+    /// loaded. With another number the open menu begins anew without closing: scrolled to the start,
+    /// for the keyboard on its first entry, and without the submenus that were open. A key that is
+    /// still held from before chooses nothing in it.
+    ///
+    /// With the same number the menu stays where it is when its entries change.
+    #[must_use]
+    pub fn page(mut self, page: usize) -> Self {
+        self.page = page;
         self
     }
 
@@ -84,6 +114,17 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
     pub fn look(mut self, look: look::Menu) -> Self {
         self.look = look;
         self
+    }
+}
+
+impl<Message, Renderer> Menu<'_, Message, Renderer> {
+    fn turn(&self, state: &mut State, items: &[Item<Message>]) {
+        let is_new = state.turn(self.page, items);
+        match &self.field {
+            Some(field) if is_new => state.below(items, &field.typed),
+            Some(field) => state.types(items, &field.typed),
+            None => {}
+        }
     }
 }
 
@@ -152,17 +193,18 @@ where
         let mut state = State::default();
         // Without the keyboard nothing is marked for it.
         state.pointer = !self.look.keyboard;
+        state.at_ticked = self.look.at_ticked;
         if let Some(items) = &self.items {
-            state.begin(items, None);
+            self.turn(&mut state, items);
         }
         tree::State::new(state)
     }
 
     fn diff(&self, tree: &mut Tree) {
         let state = tree.state.downcast_mut::<State>();
+        state.at_ticked = self.look.at_ticked;
         match &self.items {
-            Some(items) if state.open => state.follow(items),
-            Some(items) => state.begin(items, None),
+            Some(items) => self.turn(state, items),
             None => state.close(),
         }
         tree.diff_children(std::slice::from_ref(&self.content));
@@ -180,6 +222,11 @@ where
         viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
+        if state.closed.swallows(event) {
+            shell.capture_event();
+            return;
+        }
+        state.down.follow(event);
         let (child, content) = (&mut tree.children[0], self.content.as_widget_mut());
         let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
         let press = is_press(event);
@@ -258,12 +305,14 @@ where
                 items,
                 state,
                 on_close: Some(&self.on_close),
+                field: self.field.as_ref(),
                 shape: Shape {
                     label: &self.label,
                     look: &self.look,
                     wide: false,
                     most: None,
                     typed: None,
+                    again: false,
                     roles: (Role::Menu, Role::MenuItem),
                 },
             }))),

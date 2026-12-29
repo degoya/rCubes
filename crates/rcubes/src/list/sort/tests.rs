@@ -950,6 +950,23 @@ fn a_press_of_the_mouse_ends_what_a_finger_holds() {
 }
 
 #[test]
+fn a_click_whose_end_was_not_heard_takes_no_row_after_a_finger_has() {
+    let mut rig = two(8);
+    // A page around the list may keep the release for itself while another finger is on it.
+    rig.hold(at(5, 0.5), Button::Left);
+    held(&mut rig, at(1, 0.5));
+    rig.named(Named::Escape);
+    rig.hold(at(3, 0.5), Button::Right);
+    let heard = rig.app.heard.iter();
+    let takes = heard.filter(|event| matches!(event, Event::Take { .. }));
+    assert_eq!(takes.count(), 1, "{:?}", rig.app.heard);
+    assert!(matches!(
+        rig.app.heard.last(),
+        Some(Event::Menu { key: 3, .. })
+    ));
+}
+
+#[test]
 fn the_place_is_right_when_the_page_was_scrolled_meanwhile() {
     fn page(app: &App) -> Element<'_, Message> {
         let below = iced_widget::space().height(400);

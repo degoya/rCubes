@@ -23,6 +23,8 @@ use crate::text::{Cut, shorten};
 const SLIP: f32 = 5.0;
 /// A finger that rests so long on a row takes it.
 const REST: Duration = Duration::from_millis(500);
+/// A handle, see `Pressed`, is held a little shorter, whatever holds it.
+const HOLD: Duration = Duration::from_millis(400);
 /// How near to an edge the list scrolls, and how many dots in a second at the very edge.
 const EDGE: f32 = 56.0;
 const SPEED: f32 = 900.0;
@@ -111,7 +113,7 @@ pub(super) struct Sort<Key> {
     /// Where it was picked up, until the hand has moved from there: at an edge the list would else scroll it
     /// away from under a hand that only holds it.
     still: Option<Point>,
-    /// Since when a finger rests on a row.
+    /// Since when a finger rests on a row, or a handle is held.
     pub rests: Option<Instant>,
     /// Where the finger is that holds something, because the pointer may be at another one.
     at: Option<mouse::Cursor>,
@@ -264,6 +266,62 @@ where
         self.plan().gap_at(places.inside(at.y), line)
     }
 
+    /// The handle at a place, which another one can be let go on.
+    fn goal(&self, places: &Places, cursor: mouse::Cursor) -> Option<usize> {
+        let at = cursor.position_over(places.rows)?;
+        self.row_at(places, at).filter(|row| self.is_handle(*row))
+    }
+
+    /// Whether a row is in the hand, and whether it is the handle that the hand is on.
+    pub(super) fn in_hand(
+        &self,
+        state: &State<Key>,
+        places: &Places,
+        cursor: mouse::Cursor,
+    ) -> (Option<usize>, Option<usize>) {
+        let carried = state.sort.carried.as_ref();
+        carried
+            .filter(|_| self.pressed.is_some())
+            .map_or((None, None), |carried| {
+                (Some(carried.ends.0), self.goal(places, cursor))
+            })
+    }
+
+    /// Tells that a handle takes the place of another one: moved down it stands behind that one, moved up
+    /// before it.
+    fn let_go_on(
+        &self,
+        state: &mut State<Key>,
+        carried: Carried<Key>,
+        goal: usize,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let own = carried.ends.0;
+        let Some(other) = self.keys.get(goal).filter(|_| goal != own) else {
+            return;
+        };
+        state.top = None;
+        let place = if goal > own {
+            Place::After(other)
+        } else {
+            Place::Before(other)
+        };
+        let keys = carried.keys;
+        self.tell(Event::Move { keys, place }, shell);
+    }
+
+    /// The handle that a key leads another one to.
+    fn next_handle(&self, own: usize, to_edge: bool, down: bool) -> Option<usize> {
+        let is = |row: &usize| *row != own && self.is_handle(*row);
+        let (mut above, mut below) = (0..own, own + 1..self.keys.len());
+        match (to_edge, down) {
+            (true, false) => above.find(is),
+            (false, false) => above.rfind(is),
+            (false, true) => below.find(is),
+            (true, true) => below.rfind(is),
+        }
+    }
+
     fn place(&self, gap: Gap) -> Option<Place<Key>> {
         let group = self.plan().groups[gap.group];
         if gap.row < group.start + group.len {
@@ -311,6 +369,11 @@ where
                 state.touch = None;
                 self.end(state, shell);
             }
+        }
+        let is_stuck = |carried: &Carried<Key>| !self.is_handle(carried.ends.0);
+        if self.pressed.is_some() && state.sort.carried.as_ref().is_some_and(is_stuck) {
+            state.touch = None;
+            self.end(state, shell);
         }
     }
 
@@ -395,6 +458,12 @@ where
             return false;
         };
         self.end(state, shell);
+        if self.pressed.is_some() {
+            if let Some(goal) = self.goal(places, cursor) {
+                self.let_go_on(state, carried, goal, shell);
+            }
+            return cursor.is_over(places.rows);
+        }
         let gap = self.gap(places, cursor).filter(|_| self.moves.sorts);
         if let Some(gap) = gap {
             self.bring(state, carried, gap, shell);
@@ -443,6 +512,7 @@ where
                     shell.request_redraw();
                 } else if let Some(press) = &state.press
                     && press.drags
+                    && self.pressed.is_none()
                     && self.drags()
                     && let Some(at) = cursor.land().position()
                     && at.distance(press.from) > SLIP
@@ -491,6 +561,16 @@ where
                 self.end(state, shell);
                 true
             }
+            // What is held to be let go on something is given up outside of the window.
+            Input::Mouse(mouse::Event::CursorLeft)
+                if self.pressed.is_some() && state.touch.is_none() =>
+            {
+                state.press = None;
+                if holds {
+                    self.end(state, shell);
+                }
+                false
+            }
             Input::Window(window::Event::Unfocused) => {
                 state.press = None;
                 if holds {
@@ -507,6 +587,20 @@ where
         }
     }
 
+    /// The row that is picked up when it is held for long enough.
+    fn held_down(&self, state: &State<Key>) -> Option<Key> {
+        let key = match (&state.touch, &state.press) {
+            (Some(touch), _) if !touch.scrolls => match &touch.on {
+                Some(Slot::Row(_, key)) => key,
+                _ => return None,
+            },
+            (None, Some(press)) if self.pressed.is_some() => &press.key,
+            _ => return None,
+        };
+        let is_handle = || self.keys.find(key).is_some_and(|row| self.is_handle(row));
+        (self.pressed.is_none() || is_handle()).then(|| key.clone())
+    }
+
     fn tick(
         &self,
         state: &mut State<Key>,
@@ -518,18 +612,17 @@ where
         if std::mem::take(&mut state.sort.ends) && self.is_full() {
             self.tell(Event::LetGo, shell);
         }
-        if let Some(touch) = &state.touch
-            && !touch.scrolls
-            && state.sort.carried.is_none()
+        if state.sort.carried.is_none()
             && self.drags()
-            && let Some(Slot::Row(_, key)) = &touch.on
+            && let Some(key) = self.held_down(state)
         {
-            let until = *state.sort.rests.get_or_insert(now) + REST;
+            let rest = if self.pressed.is_some() { HOLD } else { REST };
+            let until = *state.sort.rests.get_or_insert(now) + rest;
             if now < until {
                 shell.request_redraw_at(until);
             } else {
-                let key = key.clone();
-                if !self.chosen.contains(&key) {
+                state.press = None;
+                if self.pressed.is_none() && !self.chosen.contains(&key) {
                     let (ctrl, shift) = (false, false);
                     let key = key.clone();
                     self.tell(Event::Click { key, ctrl, shift }, shell);
@@ -600,6 +693,23 @@ where
             let Some(carried) = self.carry(self.all_chosen()) else {
                 return false;
             };
+            if let Some(on_step) = &self.on_step {
+                state.top = None;
+                shell.publish(on_step(!down, to_edge));
+                state.followed = None;
+                return true;
+            }
+            if self.pressed.is_some() {
+                let own = carried.ends.0;
+                if !self.is_handle(own) {
+                    return false;
+                }
+                if let Some(goal) = self.next_handle(own, to_edge, down) {
+                    self.let_go_on(state, carried, goal, shell);
+                    state.followed = None;
+                }
+                return true;
+            }
             let gap = match (to_edge, down) {
                 (true, false) => plan.start(),
                 (true, true) => plan.end(),
@@ -671,6 +781,11 @@ where
         let own = state.sort.carried.is_some();
         if !own && self.guest().is_none() {
             return None;
+        }
+        if self.pressed.is_some() {
+            // Elsewhere it is as if nothing was held.
+            let goal = self.goal(places, cursor);
+            return goal.map(|_| mouse::Interaction::Grabbing);
         }
         let takes = if own {
             self.moves.sorts && self.gap(places, cursor).is_some()
@@ -771,6 +886,10 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        if self.pressed.is_some() {
+            // The handles show it themselves.
+            return;
+        }
         let cut = state.sort.cut.is_some() && self.cut().is_some();
         if state.sort.carried.is_none() && !cut && self.guest().is_none() {
             return;

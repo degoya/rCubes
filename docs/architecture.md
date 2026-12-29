@@ -14,6 +14,8 @@ What the parts are and why. Change this file together with the structure.
 | `icon` | the icons that every program needs |
 | `text` | sizes, shortened text, names that hide something |
 | `input` | buttons, fields for text and numbers with their label, slider, knob, checkbox, radio buttons, switch, colour picker |
+| `date` | a day: a month to choose it in, a field to type it, and the little that both need to know about dates |
+| `time` | a time of day: a field to type it with a list to choose it from, reading and writing with 24 or 12 hours |
 | `focus` | Tab, the ring, arrows, letters, several windows |
 | `access` | label, role and state of every block |
 | `notice` | bar of messages, toasts, progress, empty view, count, parts that fold |
@@ -24,8 +26,12 @@ What the parts are and why. Change this file together with the structure.
 | `palette` | finds one of many things over the window |
 | `tree` | a list whose rows stand in each other |
 | `tiles` | a list with several rows beside each other |
+| `path` | where one is: the steps from the root to what is open, and what reads them from a path |
 | `tabs` | titles of pages in a row, with the list of all where they have no room |
+| `ribbon` | tabs with groups of commands that give way in a narrow window |
 | `split` | two parts with a border between them that moves |
+| `sections` | rows below headings that fold and move: the places of a side bar, and facts |
+| `dock` | columns beside the main part of a window, which come, go and give way |
 | `shortcut` | a shortcut as text, in words and in signs; recording one |
 | `look` | how a block looks and behaves where a program has a look of its own, one value for each block, with the style functions of iced. Without one nothing of it runs |
 
@@ -38,7 +44,7 @@ What the parts are and why. Change this file together with the structure.
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
 6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
 7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
-8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `knob` brings the canvas. `rcubes-test` is for tests and brings its own renderer and font.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `knob` brings the canvas. So is a large block that most programs do without, such as `ribbon`. `rcubes-test` is for tests and brings its own renderer and font.
 9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
 10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
 
@@ -49,6 +55,8 @@ What the parts are and why. Change this file together with the structure.
 A stop is known by its `id`, and without one by its label. When either changes, it counts as another control and loses the focus, so nobody presses "Delete" with the second Space that was meant for "Save". A control whose words change while it stays the same, such as "Play" and "Pause", needs an `id`.
 
 A toast stands beside the work: Tab and its letter reach it, but it never takes the focus, and when it goes with the focus, the window gives the focus back to where it came from (`Edge::Aside`). Its queue and its clock are the program's; the view only tells when the pointer or the focus is on it and when its time is over.
+
+A column beside the main part of a window is aside, too (`Edge::Docked`). Escape leads out of it, and `Edge::Main` says where the focus goes when it was never in the main part. When nothing there takes it, nothing has the focus, and the keys are the program's. A place is remembered by its number without the stops in columns, so it stays when a column goes. While a column stands, the focus stays in it, also when the control that had it became another one; the next one there takes it. One that gave the focus up by itself does not get it back. A column knows from the window when an area that was opened from it has the focus (`walk::Holds`), because what lies in an overlay cannot say where it came from.
 
 The arrows go between the buttons of one row (`layout::Buttons`). The window leads them before the content sees the key, because a button has no use for an arrow; every other control keeps its own.
 
@@ -64,8 +72,11 @@ A field of iced puts its caret at the end whenever it gets the focus. So the win
 - **A table is a list below a head**, both from one description of the columns and one calculation of the widths. So a title cannot stand beside its cells.
 - **A list says where rows go, and the program moves them.** What is dragged within a list is known only to the list, like a thumb that is held. What goes from one list to another is kept by the program (`Hand`), because no list knows of another one. A place is named by the row beside it and never by a number, which would be wrong as soon as a filter hides something.
 - **A tree and tiles are lists.** A tree gives each row an indent and a sign, tiles give each line several rows. So choice, scrolling, finger and letters are the same code. The program flattens its tree, because only it knows what is in a folder that is not loaded.
+- **Sections are a list, too.** Headings and rows are lines of one list, so arrows, letters, finger and scrolling are the same code. A heading is let go on another heading and not in a gap, because the rows between them are no place for it.
 - **Tabs are one widget**, not a row of buttons: only what measures all of them knows which have room, and a drag goes over all. A tab is known by its key. What does not fit is laid out and not drawn, so its state stays.
+- **A path bar is one widget**, too, because only what measures all steps knows which have to go. Where `…` leads is known only then, so the hint and `access` ask the row for it. It knows no paths: a step is a name and a key, and `path::local` and the others make them from text.
 - **A border is a share or a fixed size**, whatever the program gives in, and comes back in the same kind. A window that is too small moves it only on the screen. So nothing is lost, and the program hears only what a person did.
+- **Which columns stand only the layout knows**, because it knows the width. So a dock decides there, a column without room loses its state and gets no event, and the program hears of it with the next frame. The message that ends a move is kept in the state, because the view after it may no longer have the column. The five parts of a dock keep their places, so nothing happens to the main part. The border of a column is a `Split` without parts that lies over it.
 - **While a shortcut is recorded, all keys belong to the recording.** It tells the window so with the operation that finds the stops, because the window sees Alt with a letter and the arrows before its content does. A dialog and a popover ask the same way before they take Escape, also for a tab, a border, a column or a row that is held (`focus::Wants`). Who has which shortcut only the program knows.
 - **Entries come and go**, by the search or because one depends on another. Each keeps its state by its group and its name.
 
@@ -89,11 +100,41 @@ Grey has no hue and black no saturation, and a half typed value is no colour. So
 
 Slider, area and line of the hue are the same widget (`input/drag.rs`) with another face, so drag, keys and the one end for each change have one set of rules. iced has gradients of eight colours at most and the graphics card mixes them in a curve, so the area is put together of narrow columns with exact colours at short distances (`input/color/paint.rs`).
 
+## Dates
+
+Year, month and day, weekday, length of a month, number of the week and going on by days and months: that is all a month to choose from needs, about a hundred lines (`date/day.rs`). So there is no crate for dates. A program has one already, and another one in the interface of this library would bind both.
+
+The names come as `Words`, a trait, because a month needs six of them and one for each day. The month is no feature: it needs nothing of iced beside `advanced`, so a program without one has only a few files more to build.
+
+The month below a field has all keys, as a list of a select has. It is the panel of a popover (`float/popover.rs`) that closes itself, and no `Area`, so it also works without a `focus::Window`.
+
+A time below a field is one of a list, so it is the list of a select (`float/open.rs`) and no panel. The field, its button and the keys are the same for both (`input/opens.rs`). The times are made when the list opens and not with each view: a page may have many fields, and with a step of a minute a list has 1440.
+
 ## The knob
 
 An arc and a cap that is lit from above need the canvas of iced, and that brings a library for shapes. So the knob is the feature `knob`, and a program without it builds nothing of both. It is a widget of its own (`input/knob/turn.rs`) and not a `Canvas`, because a stop inside of it has its focus, label and state as every control does. Steps, wheel and the one end for each change are those of the slider; only the drag differs: it counts from where the hand went down, up and down alone, and stops at the ends, so it turns back at once.
 
 The value below it is a field of its own (`input/knob/entry.rs`). It keeps what is being typed until Enter or until the focus goes, because half a number must not turn the knob.
+
+## The ribbon
+
+What a command looks like depends on the width, so the ribbon makes its parts while it is laid out (`ribbon/band.rs`), as `Responsive` of iced does. Each part keeps its state under the name of its command, wherever it stands: the focus and an open menu survive when a large command gets small. The calculation of what gives way (`ribbon/fit.rs`) gets only the widths of the words and gives only numbers, and the same numbers draw the band.
+
+A command is put together of the blocks that are there: a button of iced in a `Stop`, a `Tooltip` and a `Menu` round it. The parts speak a message of their own (`ribbon/face.rs`), because one press may mean two messages of the program: close what is open, then run the command.
+
+The keys of the letters go to a layer above everything (`ribbon/letters.rs`), or a field that has the keyboard would write them. The keys of a fast hand come in one go, all of them before the view shows what the first one did. So the layer remembers how far the letters have led (`Ear`), and keeps what is for a view that is not there yet until it is. It has no letters without a tab that has some, and none while a dialog or a popover above it has the keys: the window tells it so (`walk::Cover`), and for its own layers the program (`Ribbon::covered`). All commands are one stop for Tab (`Edge::Bar` in `focus`), or thirty of them would lie between the tabs and the page.
+
+Nothing is open that cannot show: with the next frame the ribbon tells the program once what is gone, and only that closes, if it is still open when the program hears of it. When the part with the keyboard goes, the button gets it behind which its command is now. When the program does not have the command any more, or the other tab has none like it, the row of the tabs gets it, also in a folded ribbon and from a bar for quick access. It is never another command: that would run with an Enter that was meant for the one that is gone. When the tabs take no keyboard, nothing has it.
+
+What a user made of the ribbon (`ribbon/arrange.rs`) is keys and names only, without a form for a file and without a crate for one: the program writes the public fields. What this version does not know stays at its place in the list, but counts nowhere else (`change`). Fixed tabs and groups are only the first and the last ones, so nothing that moves ever has to go round them.
+
+Content of the program at a command goes to the `Ribbon` with the name of the command (`Ribbon::panel`), as a function that makes an element with messages of its own, asked only while it is open. So only `Ribbon` has the renderer as a parameter, and `Command` and `Group` can be copied. Such a message closes nothing (`Act::Keep`).
+
+A command is known by its name and by where it stands (`Spot`): the band, the row of the tabs or a quick access bar, and which of several with that name there. The same command can stand in two of them, each with its own focus and menu. What is open is in the `State`, and all of it can be asked and set, because a program may keep a part of it elsewhere.
+
+Whether a key means something for the ribbon is calculated from the ribbon as the program makes it, without a window (`ribbon/press.rs`). A program that hands out all keys itself asks there (`Ribbon::led`); else the widget does the same with the same table of letters.
+
+Each bar and each form of the band is a file that adds its parts with their places: `top.rs`, `quick.rs`, `hidden.rs`, `classic.rs`, `one_row.rs`. `band.rs` alone is the widget.
 
 ## Tests
 

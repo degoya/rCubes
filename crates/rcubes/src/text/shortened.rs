@@ -154,6 +154,12 @@ thread_local! {
     static MEASURED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
+/// How often texts were measured since this was asked last.
+#[cfg(test)]
+pub(crate) fn measured() -> u32 {
+    MEASURED.replace(0)
+}
+
 impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State<R::Paragraph>>()
@@ -321,6 +327,7 @@ mod tests {
             cut,
             width: Length::Shrink,
         };
+        rcubes_test::load_font(crate::icon::FONT);
         Rig::new(app, view, |_, ()| Task::none(), (width, 200.0))
     }
 
@@ -406,6 +413,9 @@ mod tests {
     fn it_measures_only_after_a_change() {
         let mut rig = rig(LONG, Cut::Middle, 150.0);
         let measured = |rig: &mut Rig<App, ()>| {
+            // Another test may do that at any time, and then every text is measured again.
+            let loads = std::thread::spawn(|| rcubes_test::load_font(crate::icon::FONT));
+            loads.join().expect("a font");
             MEASURED.set(0);
             rig.frame();
             MEASURED.get()

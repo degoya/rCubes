@@ -35,6 +35,8 @@ pub struct Drawn {
     pub text: String,
     /// All of its letters.
     pub place: Rectangle,
+    /// How bold its first letter is wanted, 400 for the usual.
+    pub weight: u16,
     /// The letters of each line, without the air between lines.
     lines: Vec<Rectangle>,
     /// What is not cut off.
@@ -183,6 +185,7 @@ impl Drawn {
         let whole = lines.iter().copied().reduce(|all, one| all.union(&one));
         let whole = whole.unwrap_or(Rectangle::new(start, Size::ZERO));
         Some(Self {
+            weight: buffer.lines[0].attrs_list().get_span(0).weight.0,
             fault: squeezed(buffer, room, whole.size()),
             text,
             place: whole * transformation,

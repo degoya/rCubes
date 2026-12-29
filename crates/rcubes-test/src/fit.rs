@@ -69,6 +69,14 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
         found
     }
 
+    /// How bold a text is drawn: 400 for the usual, 700 for bold, `None` when it is not drawn. It is what
+    /// the program asks for, also when no font has such letters.
+    pub fn weight(&mut self, theme: &Theme, wanted: &str) -> Option<u16> {
+        let (texts, _) = self.draw(theme, |renderer, _| drawn::read(renderer));
+        let found = texts.iter().find(|one| one.text == wanted);
+        found.map(|one| one.weight)
+    }
+
     fn look(&mut self, theme: &Theme) -> Vec<String> {
         let mut layout = Layout::new(self.size());
         self.operate(&mut layout);

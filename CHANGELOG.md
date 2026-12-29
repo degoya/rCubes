@@ -4,6 +4,53 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- `ribbon::Ribbon`: tabs with groups of large and small commands that give way step by step in a narrow window, with menus, commands of two parts, a list of what has no room, folding, letters after Alt, and names for a screen reader. The commands can stand in one row (`Ribbon::one_row`, its height from `look::Ribbon::one_row`), in bars for quick access above, below and in the row of the tabs, before and behind the tabs, and alone outside of a ribbon, in lists of any length that show three rows and scroll (`Group::gallery`), as fields to type in and with panels of the program. Tabs without room stand closer in steps, and those that somebody named are cut. The ribbon can be away in a window that fills the screen, with a thin line that brings it back, and a program can lead its keys and ask how it fits. It is behind the feature `ribbon`.
+- `ribbon::arrange`: a user can arrange the ribbon. `Arrangement` keeps which tabs and groups show, in which order and with which names, own tabs and groups with their commands, and the bar for quick access, and makes from it what the ribbon shows. The program only saves and loads it, in a form of its own; whatever a file holds is taken, and what another version of the program knows stays in it. How much somebody can make, what is fixed and which commands there are to choose from is up to the program. `ribbon::State::replace` shows another tab when the chosen one is gone. When a command goes that has the keyboard, the row of the tabs gets it, never another command. `ribbon::arranger::Arranger` is the ready page for it, for the settings of a program or a dialog: a list of the tabs and groups to show, hide, move and rename, own ones to make and to fill from a list with a search, the bar for quick access, a reset that says what goes, and a picture of the ribbon above. All words come from the program; `look::Arranger` draws it as the program does.
+- `float::Entry::stays`: an entry after which the menu stays open.
+- `float::Entry::acts`: something to do among values, such as "Other colour...", with its words where theirs begin.
+- `float::Entry::expanded`: the program opens and closes a submenu and hears when somebody else does.
+- `float::Entry::swatch`, `font`, `sign` and `reason`: a colour spot, words in another font, a sign at the right edge, and why an entry is disabled. `Menu::page` begins a menu anew when other entries came.
+- `float::Popover::led`: a panel that leaves the keyboard to the program. `float::Popover::as_wide`: one at least as wide as its control.
+- `look::Menu::at_ticked`, `reasons_unseen`, `keys_column`, `underline`, `heading_down`, `thumb_gap` and `signs`.
+- `look::Popover::right`: a popover with the same right edge as its button. `look::Popover::bottom` keeps clear of the lower edge of the window.
+- `look::Tabs::mark_apart` and `look::Tabs::mark_as_words` for the bar below the chosen tab.
+- `sections::Sections`: the places of a side bar, or facts about something, below headings that fold. The sections of a side bar can be put in another order with the pointer, a finger and the keyboard. `look::Sections` draws them as a program does.
+- `layout::beneath` puts facts below what they are about, as high as they need to be and never more than a third. `layout::beneath_line` is the same with a line in the colour of the program.
+- `Rig::interaction` tells what the pointer looks like, and `Rig::weight` how bold a text is.
+- `date::field` and `date::month`: a day, typed in the order of a region or chosen in a month, with mouse, finger and keyboard, numbers of the weeks, a least and a greatest day and days that cannot be chosen. `date::Day` and `date::Dates` calculate, read and write days without a crate for dates. The names and the clock are the program's.
+- `time::field`: a time of day, typed short or in full, with 24 or 12 hours, or chosen from a list below the field. The step, the first and the last time are free, also over midnight. `time::Time` and `time::Times` calculate, read and write times without a crate for them. `look::Offers` is the list in the style of a program.
+- `look::Month` for the month in the style of a program, and `look::Field::line` for the height of the line in a field.
+- `dock::Dock`: columns at the left and at the right of the main part of a window, to switch on and off. In a narrow window they give way and come back with more room; their width can be fixed or moved. The keyboard finds its way back to the main part. `look::Dock` is their look.
+- `theme::row_height`: the height of a row for the size of its text. What the user wants on top of it is added.
+- `look::List::opens_held`: a double click opens a row also while Ctrl or Shift is held.
+- `path::PathBar`: the folders from the root to the open one as buttons, for pointer, finger and keyboard. Without room `…` stands for the first ones and leads to the nearest of them. A click behind them lets somebody type a path, and a line below says what is in the folder.
+- `path::local`, `path::remote` and `path::archive` read the steps of a path.
+- `look::Field::label_font`: the label of a field in a font of its own.
+- `Tick::name` for a checkbox or a switch without words, and `Tick::width` for one as wide as its row, where a click counts everywhere.
+
+### Changed
+
+- Menus with thousands of entries react several times faster; the underlined letters stay the same.
+- `look::RowStatus` has `held` and `goal`. A test that makes one needs `..Default::default()`, and code that takes one apart needs `..`.
+- `access::Role` has `Path`, `Region`, `Grid` and `GridCell`, and may grow, so a `match` over it needs an arm for the rest. New roles break nothing any more.
+- `access::State` has `keys` and `letters`. It, `access::Info` and `access::Node` may grow, so a program makes no literal of them any more: `State::default()` and `Info::new` begin one, and its fields are set. New fields break nothing any more.
+
+### Fixed
+
+- The page around a list comes along when the arrow keys lead to a row that is out of sight, also when the list scrolls itself. It moves only up and down.
+- A list as high as its rows, with heights such as 18.9, showed a full scroll bar and took the wheel although nothing was to scroll, and Page down missed the last row.
+- A key that closed the list of a `Select`, a `Combo`, a menu or a `Popover` does nothing more while it is held. Escape and Enter reached the program behind it, and the letter that ran an entry of a menu was written into the field that got the focus. This holds as well for a key that was held in an open `Popover` when a click closed it.
+- Enter, Space or a letter that is still held does nothing to what gets the focus meanwhile, until it is pressed again: a dialog, a `Popover`, a menu or a field. Enter held on an entry of a menu also answered the dialog that the entry opened, and Enter that opened a menu chose its first entry. For a dialog that nobody expected such a key is no rest: it takes keys only after all have been let go for a moment.
+- A field no longer ends the program when its text gets shorter while a word in it is still being marked with the pointer. That comes from the text field of iced 0.14, which alone still does it. The marking ends when the text changes.
+- A panel whose scroll bar shows only because the room below its button is small gets wider for it. The bar lay over the content, also over the last days of a month below a field.
+- In the list of a `Select` that Alt with an arrow opened, nothing moves while both are still held. Enter took another value than the one that was chosen.
+- When something beside the work is gone, such as a toast, and a click or an operation had given it the focus, the focus goes back to the work, too. It also goes back there when a dialog had opened meanwhile, and when an operation of iced such as `unfocus` takes it from the toast. What has the focus in an open dialog or `Popover` keeps it when iced's `focus_previous` is called while a toast is there. Before, nothing had it then.
+- After a resting finger has taken a row of a list that can be sorted, a click of the mouse from before no longer takes a second one. It happened when a page around the list had kept the end of that click, and the next right click did nothing.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

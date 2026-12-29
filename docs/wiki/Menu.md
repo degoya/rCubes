@@ -68,6 +68,7 @@ Opened with the pointer it marks no entry and underlines no letter until a key i
 | `Menu::new(button, label, items, on_close)` | A menu at a button. `items` are the entries while it is open, `None` closes it. The label names the menu, nobody sees it. |
 | `Menu::context(content, label, items, on_open, on_close)` | A menu at the pointer. `on_open` comes with a right click, with a finger that rests there for half a second, and with the menu key or Shift+F10 while the focus is inside. |
 | `.look(look::Menu)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+| `.page(number)` | For entries that come in turns, such as first those that are there and then those that had to be loaded. With another number the menu begins anew at the top, without closing. |
 | `.density(Density)` | The height of the entries, see [Distances and density](Distances-and-density.md) |
 
 An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries that follow, or an `Item::Line`. Lines at the edge and double ones are left out. An `Entry` becomes an item with `into`:
@@ -76,9 +77,16 @@ An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries t
 | --- | --- |
 | `Entry::new(words, message)` | Closes the menu and sends the message. `None` disables it, then it is pale and has a dotted edge. |
 | `Entry::submenu(words, items)` | Opens more entries beside it. Without anything to choose in it, it is disabled. |
+| `.expanded(open, message)` | For a submenu that your program keeps open or closed: `open` says how it is, and `message` gets `true` or `false` when somebody opens or closes it. When the whole menu closes, only `on_close` comes. |
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
 | `.shortcut(keys)` | Shows the keys that do the same. The program itself has to listen for them. |
 | `.checked(bool)` | A tick before the words when it is on, and room for one when it is off |
+| `.acts()` | For something to do among such values, such as "Other colour...". Its words begin where theirs do, also when it is the only entry. |
+| `.stays()` | The menu stays open after it, for one of several that are turned on and off |
+| `.swatch(color)` | A spot of this colour where the icon stands. The words have to name the colour. |
+| `.font(font, size)` | The words in another font, for a list of fonts or sizes. Without a size they have the usual one. |
+| `.sign(Icon)` | A sign at the right edge. Say in words somewhere else what it means. |
+| `.reason(words)` | Why it is disabled. Only a disabled one shows it. |
 
 ## Keyboard
 

@@ -3,7 +3,7 @@ use iced_widget::column;
 use super::*;
 
 #[derive(Default)]
-struct App {
+pub(super) struct App {
     open: bool,
     /// The row whose own menu is open.
     row: Option<usize>,
@@ -13,7 +13,7 @@ struct App {
 }
 
 #[derive(Debug, Clone)]
-enum Message {
+pub(super) enum Message {
     Open,
     Row(usize),
     Close,
@@ -85,7 +85,7 @@ fn rig() -> Rig<App, Message> {
 }
 
 /// Opened with the keyboard.
-fn open() -> Rig<App, Message> {
+pub(super) fn open() -> Rig<App, Message> {
     let mut rig = rig();
     rig.named(Named::Tab);
     rig.named(Named::Enter);

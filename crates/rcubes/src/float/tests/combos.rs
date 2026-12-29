@@ -7,20 +7,24 @@ use super::*;
 use crate::float::Combo;
 use crate::look;
 
-struct App {
+pub(super) struct App {
     options: Vec<String>,
     chosen: Option<String>,
     sent: usize,
     enabled: bool,
     look: Option<look::Combo>,
+    /// It says nothing when nothing is found.
+    pub(super) silent: bool,
 }
 
 fn view(app: &App) -> Element<'_, String> {
     let mut combo = Combo::new("Font", &app.options, app.chosen.clone(), |font| font)
         .placeholder("Search")
-        .empty("Nothing found")
         .width(200)
         .enabled(app.enabled);
+    if !app.silent {
+        combo = combo.empty("Nothing found");
+    }
     if let Some(look) = &app.look {
         combo = combo.look(look.clone());
     }
@@ -47,6 +51,7 @@ fn with(options: Vec<String>, chosen: Option<&str>) -> Rig<App, String> {
         sent: 0,
         enabled: true,
         look: None,
+        silent: false,
     };
     let update = |app: &mut App, font: String| {
         app.chosen = Some(font);
@@ -421,6 +426,7 @@ fn without_words_for_nothing_the_keys_stay_with_it() {
         sent: 0,
         enabled: true,
         look: None,
+        silent: false,
     };
     let mut rig = Rig::new(
         app,
@@ -441,4 +447,11 @@ fn without_words_for_nothing_the_keys_stay_with_it() {
     rig.named(Named::Escape);
     assert_eq!(focused(&mut rig), "Font");
     assert_eq!(node(&mut rig, "Font").info.state.expanded, Some(false));
+}
+
+pub(super) fn opened() -> Rig<App, String> {
+    let mut rig = rig(Some("Arial"));
+    rig.named(Named::F4);
+    assert!(is_open(&mut rig));
+    rig
 }

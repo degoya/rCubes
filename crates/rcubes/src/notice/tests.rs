@@ -301,6 +301,32 @@ fn a_toast_leaves_the_focus_where_it_is_and_waits_for_it() {
 }
 
 #[test]
+fn the_work_goes_on_when_an_operation_takes_the_focus_from_a_toast() {
+    use iced_core::widget::operation::focusable::{focus, focus_next, unfocus};
+    let back = |leave: &dyn Fn(&mut Rig<App, Message>)| {
+        let mut rig = rig(App::default());
+        work(&mut rig);
+        say(&mut rig, "one", "undo one");
+        rig.named(Named::Tab);
+        assert_eq!(focused(&mut rig), "Undo");
+        leave(&mut rig);
+        assert_eq!(focused(&mut rig), "Work");
+    };
+    back(&|rig| {
+        rig.result::<()>(focus("nobody".into()));
+    });
+    back(&|rig| {
+        rig.result::<()>(unfocus());
+    });
+    back(&|rig| {
+        // After the last one iced gives it to nobody.
+        for _ in 0..2 {
+            rig.result::<()>(focus_next());
+        }
+    });
+}
+
+#[test]
 fn a_letter_does_it_at_once_and_the_work_goes_on() {
     let mut rig = rig(App::default());
     work(&mut rig);

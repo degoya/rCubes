@@ -13,7 +13,7 @@ mod tests;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::layout::{self, Limits, Node};
-use iced_core::mouse::{self, Button, Click, click};
+use iced_core::mouse::{self, Button};
 use iced_core::touch::{self, Finger};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
@@ -24,6 +24,7 @@ use iced_core::{
 
 use crate::Element;
 use crate::access::{self, Info, Role};
+use crate::clock::Click;
 use crate::focus;
 use crate::input::Ends;
 use crate::look::{self, Focus, SplitStatus};
@@ -301,7 +302,7 @@ impl<Message: Clone, R> Split<'_, Message, R> {
         let click = Click::new(at, Button::Left, hand.click);
         hand.click = Some(click);
         if let Some(usual) = self.usual
-            && click.kind() == click::Kind::Double
+            && click.is_double
         {
             self.set(hand, usual, shell);
             self.end(hand, shell);
@@ -350,6 +351,11 @@ struct Held {
     finger: Option<Finger>,
     /// From where the event was to where that is in here, because of what is scrolled.
     moved: Vector,
+}
+
+/// Whether the border of this tree has moved without an end so far.
+pub(crate) fn is_moving(tree: &Tree) -> bool {
+    tree.tag == tree::Tag::of::<Hand>() && tree.state.downcast_ref::<Hand>().ends.is_open()
 }
 
 struct Hand {

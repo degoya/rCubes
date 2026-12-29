@@ -4,7 +4,7 @@ use super::*;
 
 const SIZES: [&str; 5] = ["Small", "Medium", "Large", "Larger", "Huge"];
 
-struct App {
+pub(super) struct App {
     chosen: Option<&'static str>,
     sent: usize,
     many: bool,
@@ -248,4 +248,36 @@ fn it_tells_when_its_list_opens_and_closes() {
         assert_eq!(rig.app.heard, wanted, "{own}");
         assert_eq!(rig.restless(), None);
     }
+}
+
+pub(super) fn opened() -> Rig<App, String> {
+    let mut rig = rig(Some("Large"));
+    rig.named(Named::F4);
+    assert!(is_open(&mut rig));
+    rig
+}
+
+/// Alt with the arrow opens the list, and may be down a little too long.
+#[test]
+fn the_keys_that_opened_a_select_do_not_go_on_in_the_list() {
+    let mut rig = rig(Some("Small"));
+    let down = |repeat| {
+        let key = Key::Named(Named::ArrowDown);
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: Physical::Unidentified(NativeCode::Unidentified),
+            location: Location::Standard,
+            modifiers: Modifiers::ALT,
+            text: None,
+            repeat,
+        })
+    };
+    rig.send(down(false));
+    for _ in 0..3 {
+        rig.send(down(true));
+    }
+    assert!(is_open(&mut rig));
+    rig.named(Named::Enter);
+    assert_eq!((rig.app.chosen, rig.app.sent), (Some("Small"), 0));
 }

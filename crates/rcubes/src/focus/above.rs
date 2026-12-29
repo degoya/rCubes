@@ -3,10 +3,14 @@
 use iced_core::widget::{Id, Operation};
 use iced_core::{Clipboard, Event, Layout, Shell, Size, Theme, layout, mouse, overlay, renderer};
 
-/// What lies above the content, under the name of its window, so that [`within`] finds it.
+use super::held::Held;
+
+/// What lies above the content, under the name of its window, so that [`within`] finds it. It has the
+/// keys before the window.
 pub(super) struct Above<'a, Message, Renderer> {
     pub above: overlay::Element<'a, Message, Theme, Renderer>,
-    pub id: &'a Id,
+    pub id: Option<&'a Id>,
+    pub held: &'a mut Held,
 }
 
 impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer> for Above<'_, Message, Renderer>
@@ -18,11 +22,13 @@ where
     }
 
     fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
-        operation.container(Some(self.id), layout.bounds());
-        operation.traverse(&mut |operation| {
-            let above = self.above.as_overlay_mut();
+        let above = self.above.as_overlay_mut();
+        if self.id.is_none() {
             above.operate(layout, renderer, operation);
-        });
+            return;
+        }
+        operation.container(self.id, layout.bounds());
+        operation.traverse(&mut |operation| above.operate(layout, renderer, operation));
     }
 
     fn update(
@@ -35,6 +41,11 @@ where
         shell: &mut Shell<'_, Message>,
     ) {
         let above = self.above.as_overlay_mut();
+        let mut run = |operation: &mut dyn Operation| above.operate(layout, renderer, operation);
+        if self.held.is_late(event, &mut run) {
+            shell.capture_event();
+            return;
+        }
         above.update(event, layout, cursor, renderer, clipboard, shell);
     }
 

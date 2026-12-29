@@ -80,6 +80,8 @@ Without a message they are disabled. Then they have no fill, pale words and a do
 | `.on_choose(message)` | For a `Radio`: what is sent with the new value. Without it the group is disabled. |
 | `.id(Id)` | For a `Radio`: the name for `focus` of iced |
 | `.stop()` | For a `Tick`, which is what `checkbox` and `switch` make: the `Stop` round it, to give it an `id` or a description |
+| `.name(name)` | For a `Tick` without words, such as one in a row of a list: its name for a screen reader. Nobody sees it. |
+| `.width(width)` | For a `Tick`: how wide it is, else as its words. With `Fill` a click counts on the whole row. |
 | `.look(look::Tick)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.density(Density)` | The height of each line, see [Distances and density](Distances-and-density.md) |
 
@@ -99,5 +101,7 @@ A click on the words does the same as one on the mark. Enter does nothing here.
 - The program decides what a click on `Check::Mixed` does. In the example it turns everything on.
 - A choice cannot be taken back in a group. Where that is wanted, add an option such as "Never".
 - One radio button alone cannot be disabled, only the whole group. Its label keeps its colour then.
-- When the words of a checkbox or a switch change, it counts as another one and loses the focus. Then it needs an `id` on its `.stop()`. The same holds for the label of a group and its `.id(Id)`.
+- When the words of a checkbox or a switch change, or its `.name(name)` if it has one, it counts as another one and loses the focus. Then it needs an `id` on its `.stop()`. The same holds for the label of a group and its `.id(Id)`.
+- A `.name(name)` says what the box is for, not whether it is on: `Choose Blues`, not `Remove Blues` once it is chosen. A letter for Alt comes from the words, never from the name.
+- In a row of a list use `.width(Fill)` only where the whole row shall switch: a click beside the words no longer chooses the row then. In a page that scrolls, a finger that starts on the box does not scroll the page.
 - For many options a [select](Select.md) takes less room.

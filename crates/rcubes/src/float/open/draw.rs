@@ -1,11 +1,11 @@
 //! How the rows of a menu look.
 
-use iced_core::{Font, Point, Rectangle, Size, Theme, border, renderer, text};
+use iced_core::{Color, Font, Point, Rectangle, Size, Theme, border, renderer, text};
 
 use super::{Open, lead};
 use crate::float::{Entry, Item, paint};
 use crate::focus::{mark, place as label_place};
-use crate::icon::{Glyph, Icon};
+use crate::icon::Glyph;
 use crate::input::dots;
 use crate::look::{self, BarStatus, Letters, MenuStyle, draw_bar};
 use crate::text::{Cut, shorten};
@@ -16,7 +16,7 @@ const THUMB: f32 = 3.0;
 
 /// How wide the parts of a menu are.
 pub(super) struct Columns {
-    lead: f32,
+    pub(super) lead: f32,
     /// The marks, the icon and the words.
     words: f32,
     /// The keys, 0 where no entry has any.
@@ -52,11 +52,18 @@ impl<Message: Clone> Open<'_, Message> {
             keys = keys.max(*key);
         }
         // A whole dot more than needed, so that rounding shortens nothing.
-        Columns {
+        let mut columns = Columns {
             lead,
             words: words.ceil() + 1.0,
             keys: keys.ceil(),
+        };
+        let wish = self.state.levels[at].wish;
+        if wish > 0.0 {
+            // A reason stands below the keys, too.
+            let least = lead + wish + 1.0 - columns.gap(self.shape.look);
+            columns.words = columns.words.max(least);
         }
+        columns
     }
 
     pub(super) fn draw_level<Renderer>(
@@ -108,7 +115,7 @@ impl<Message: Clone> Open<'_, Message> {
                                     .color(colors.get(Role::Text)),
                                 ..renderer::Quad::default()
                             };
-                            renderer.fill_quad(ring, iced_core::Color::TRANSPARENT);
+                            renderer.fill_quad(ring, Color::TRANSPARENT);
                         }
                         // What was not measured is measured to be shortened.
                         let unknown = (f32::INFINITY, 0.0);
@@ -116,11 +123,27 @@ impl<Message: Clone> Open<'_, Message> {
                         let lit = here || level.open == Some(row);
                         let paint = (theme, &style, lit);
                         let columns = (&columns, covered);
-                        self.draw_entry(renderer, paint, (entry, widths), columns, place);
+                        // The words stay in the middle of their own line.
+                        let line = Rectangle {
+                            height: place.height - level.reason(row),
+                            ..place
+                        };
+                        if look.dots && !entry.is_enabled() {
+                            // Not by colour alone. A little smaller, so that two of them do not touch.
+                            dots::draw(renderer, &colors, place.shrink(1.0), RADIUS);
+                        }
+                        self.draw_entry(renderer, paint, (entry, widths), columns, line);
+                        if let Some(reason) = entry.hindrance().filter(|_| look.reasons) {
+                            let left = place.x + look.sides + columns.0.lead;
+                            let room = self.reason_place(at, row, left, place);
+                            let words = self.set(false, renderer.default_font());
+                            Self::write_reason(renderer, reason, words, style.keys, room, place);
+                        }
                     }
                     Item::Heading(words) => {
                         let set = self.set(true, renderer.default_font());
-                        let at = Point::new(place.x + look.sides, place.center_y());
+                        let y = place.center_y() + look.heading_down;
+                        let at = Point::new(place.x + look.sides, y);
                         let room = place.width - 2.0 * look.sides;
                         let words = fitted::<Renderer>(words, set, room);
                         paint::write(renderer, words, set, (at, style.heading), place);
@@ -155,7 +178,7 @@ impl<Message: Clone> Open<'_, Message> {
         } else if farthest > 0.0 {
             let share = inner.height / (inner.height + farthest);
             let way = inner.height * (1.0 - share) * level.offset / farthest;
-            let corner = Point::new(menu.x + menu.width - THUMB - 1.0, inner.y + way);
+            let corner = Point::new(menu.x + menu.width - THUMB - look.thumb, inner.y + way);
             let thumb = Rectangle::new(corner, Size::new(THUMB, inner.height * share));
             paint::fill(renderer, thumb, THUMB / 2.0, style.thumb);
         }
@@ -172,8 +195,9 @@ impl<Message: Clone> Open<'_, Message> {
         Renderer: text::Renderer<Font = Font>,
     {
         let look = self.shape.look;
-        let size = self.state.size;
-        let set = self.set(false, renderer.default_font());
+        let plain = self.set(false, renderer.default_font());
+        let set = Self::own(entry, plain);
+        let size = set.0;
         let icon_size = self.icon();
         let (ink, soft, tick) = if !entry.is_enabled() {
             (style.disabled, style.disabled, style.disabled)
@@ -182,10 +206,6 @@ impl<Message: Clone> Open<'_, Message> {
         } else {
             (style.text, style.keys, style.tick)
         };
-        if look.dots && !entry.is_enabled() {
-            // Not by colour alone. A little smaller, so that two of them do not touch.
-            dots::draw(renderer, &Colors::of(theme), place.shrink(1.0), RADIUS);
-        }
         let middle = place.center_y();
         // The software renderer clips a text only where it is smaller than its layer, so the clip
         // is the row and not the menu.
@@ -197,13 +217,36 @@ impl<Message: Clone> Open<'_, Message> {
         let start = place.x + look.sides;
         let words = start + columns.lead;
         if entry.checked == Some(true) {
-            sign(start, Icon::Confirm.into(), tick);
-        }
-        if let Some(icon) = entry.icon {
-            sign(words - icon_size.0 - look.icon.1, icon, ink);
+            sign(start, look.tick, tick);
         }
         let end = place.x + place.width - covered - look.sides;
-        let behind = if keys > 0.0 { look.keys + keys } else { 0.0 };
+        let arrow = entry.opens().is_some();
+        if let Some(icon) = entry.more().sign {
+            // Before the arrow, which belongs to the edge.
+            let x = if arrow { end - keys } else { end - icon_size.0 };
+            sign(x, icon, style.keys);
+        }
+        let picture = words - icon_size.0 - look.icon.1;
+        if let Some(color) = entry.more().swatch {
+            let side = icon_size.0 - 2.0;
+            let corner = Point::new(picture + 1.0, middle - side / 2.0);
+            let edge = if look.spot_edge { 1.0 } else { 0.0 };
+            let spot = renderer::Quad {
+                bounds: Rectangle::new(corner, Size::new(side, side)),
+                border: border::rounded(side / 2.0).width(edge).color(style.keys),
+                ..renderer::Quad::default()
+            };
+            renderer.fill_quad(spot, color);
+        } else if let Some(icon) = entry.icon {
+            sign(picture, icon, ink);
+        }
+        let behind = if keys <= 0.0 {
+            0.0
+        } else if look.keys_column {
+            columns.gap(look)
+        } else {
+            look.keys + keys
+        };
         let room = end - behind - words;
         let label = &entry.label.text;
         let shown = if width > room + 0.5 {
@@ -243,20 +286,44 @@ impl<Message: Clone> Open<'_, Message> {
             Letters::Always => true,
             Letters::Never => false,
         };
-        if let Some(letter) = entry.label.at.filter(|_| whole && underlined) {
+        if let Some(letter) = entry
+            .label
+            .at
+            .filter(|at| underlined && (whole || (look.underline.is_some() && *at < count)))
+        {
             let part = |count| label.chars().take(count).collect::<String>();
             let width = |count| paint::width::<Renderer>(&part(count), set);
-            let (from, to) = (width(letter), width(letter + 1));
+            let from = width(letter);
+            let long = if look.underline.is_some() {
+                // The letter alone, without what the one before it takes away.
+                let alone: String = label.chars().skip(letter).take(1).collect();
+                paint::width::<Renderer>(&alone, set).max(1.0)
+            } else {
+                width(letter + 1) - from
+            };
             // As iced underlines: a little below the foot of the letters.
-            let corner = Point::new(words + from, middle + size.0 * 0.42);
-            let line = Rectangle::new(corner, Size::new(to - from, 1.0));
+            let y = match look.underline {
+                Some(below) => (middle + below).round(),
+                None => middle + size.0 * 0.42,
+            };
+            let corner = Point::new(words + from, y);
+            let line = Rectangle::new(corner, Size::new(long, 1.0));
             paint::fill(renderer, line, 0.0, ink);
         }
         if keys > 0.0 {
-            let (shown, set) = self.keys(entry, set);
-            let ink = if entry.opens().is_some() { ink } else { soft };
-            let at = Point::new(end - keys, middle);
-            paint::write(renderer, shown.to_owned(), set, (at, ink), place);
+            let (shown, set) = self.keys(entry, plain);
+            let ink = if arrow && look.deeper.is_none() {
+                ink
+            } else {
+                soft
+            };
+            let after = if entry.more().sign.is_some() && arrow {
+                icon_size.0 + look.icon.1
+            } else {
+                0.0
+            };
+            let at = Point::new(end - keys + after, middle);
+            paint::write(renderer, shown.into_owned(), set, (at, ink), place);
         }
     }
 }
@@ -265,4 +332,19 @@ impl<Message: Clone> Open<'_, Message> {
 fn fitted<R: text::Renderer>(words: &str, set: paint::Set<R::Font>, room: f32) -> String {
     let fits = |part: &str| paint::width::<R>(part, set) <= room + 0.5;
     shorten(words, Cut::End, fits).unwrap_or_else(|| words.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The mark lies in the room beside the words, so a menu that scrolls need not be wider for it.
+    #[test]
+    fn the_mark_of_a_menu_that_scrolls_is_beside_its_words() {
+        let usual = look::Menu::usual(crate::theme::Density::default());
+        let own = look::Menu::new(MenuStyle::of);
+        for look in [usual, own] {
+            assert!(THUMB + look.thumb <= look.padding + look.sides);
+        }
+    }
 }

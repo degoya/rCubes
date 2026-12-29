@@ -86,23 +86,30 @@ The style functions are those of iced: what you gave to `button(…).style(…)`
 | --- | --- | --- |
 | `look::Button` | [Buttons](Buttons.md) | `padding`, `text`, `font`, `icon`, `icon_color`, `whole_icon`, `left`, `wrap`, `letters`, `focus` |
 | `look::Tick` | [Checkbox and switch](Checkbox-radio-switch.md) | `size`, `gap`, `text`, `font`, `letters`, `focus`. Made with `Tick::checkbox` or `Tick::switch`. |
-| `look::Field` | [Text field](Text-field.md) and [Shortcut](Shortcut.md) | `padding`, `text`, `font`, `centred`, `label`, `letters`, `focus`, and `place`: the label stands `Place::Above`, `Place::Beside` or is `Place::Hidden` |
+| `look::Field` | [Text field](Text-field.md) and [Shortcut](Shortcut.md) | `padding`, `text`, `line`, `font`, `centred`, `label`, `label_font`, `letters`, `focus`, and `place`: the label stands `Place::Above`, `Place::Beside` or is `Place::Hidden` |
 | `look::Select` | [Select](Select.md) | `padding`, `text`, `font`, `handle` for an icon in place of the arrow, `focus` |
+| `look::Month` | [Date](Date.md) | `size`, `inset`, `text`, `font`, `today_font`, `head`, `title`, `kerning`, `arrows`, `weeks`, `on_press`, `arrow_pointer` for a pointer that is no hand over the days, `hints`, `focus`, and for a field `marks_text` to mark the whole text when the month closes, `sign`, `beside` for a button behind it, and `card` with a `look::Popover`. Its days are painted by a function that gets a `DayStatus` and gives a `DayStyle`; `DayStyle::of(theme, status)` has the usual ones. |
+| `look::Offers` | [Time](Time.md) | `new` with the `look::Menu` that the times stand in, `marks_text` to mark the whole text when the list closes, `hints`, `sign`, and `beside` for a button behind the field. The list is as high as the window lets it, else say `highest` on the menu. |
 | `look::Knob` | [Knob](Knob.md) | `focus`, and `always_ends` for a program that wants an end each time it is let go. Its colours are a `KnobStyle`; `KnobStyle::of(theme, status)` has the usual ones for a `KnobStatus`. |
 | `look::Combo` | [Choice with a search](Choice-with-search.md) | Made of a `look::Field` and a `look::Menu`. `gap`, `highest` or `height` for the list, `scrollable` for a bar that can be dragged, `signs` for the arrow and the marks, `eager` for the ways of the combo box of iced |
 | `look::Palette` | [Command palette](Command-palette.md) | `width`, `margin`, `padding`, `spacing`, `row`, `columns`, `text`, `title`, `heading`, `kerning`, `signs`, `click_beside_stays`, `still`, `on_press`, `focus`. Its colours are a `PaletteStyle`, its entries are painted as the rows of a list. |
 | `look::Slider` | [Slider](Slider.md) | `thick`, `upright`, `focus` |
 | `look::Progress` | [Progress](Progress.md) | `girth`, `length` |
-| `look::Menu` | [Menu](Menu.md) | `row`, `padding`, `line`, `text`, `font`, `heading`, `icon`, `keys_gap`, `keys_text`, `width`, `highest`, `rest`. Its colours are a `MenuStyle`; `MenuStyle::of(theme)` has the usual ones. |
+| `look::Menu` | [Menu](Menu.md) | `row`, `padding`, `line`, `text`, `font`, `heading`, `icon`, `keys_gap`, `keys_text`, `keys_column`, `width`, `highest`, `rest`, `underline`, `heading_down`, `thumb_gap`, `signs` for the tick and the arrow of an entry that opens more. Its colours are a `MenuStyle`; `MenuStyle::of(theme)` has the usual ones. |
 | `look::Tooltip` | [Tooltip](Tooltip.md) | `padding`, `text`, `font`, `widest`, `gap`, `edge`, `delay`, `pointer_only`, `stays` |
-| `look::Popover` | [Popover](Popover.md) | `padding`, `gap`, `above`, `centred` |
-| `look::List` | [List](List.md) and the rows of a [Table](Table.md) | `row`, `heading`, `padding`, `around` for room that scrolls along, `line`, `notch`, `whole_rows`, `edge`, `on_release`, `drag`, `focus`, and `bar` with a `Bar` or `scrollable` |
+| `look::Popover` | [Popover](Popover.md) | `padding`, `gap`, `above`, `centred`, `right`, and `bottom` to keep clear of the lower edge of the window |
+| `look::List` | [List](List.md) and the rows of a [Table](Table.md) | `row`, `heading`, `padding`, `around` for room that scrolls along, `line`, `notch`, `whole_rows`, `edge`, `on_release`, `opens_held`, `drag`, `focus`, and `bar` with a `Bar` or `scrollable` |
 | `look::Head` | The head of a [Table](Table.md) | `height`, `gap`, `inset`, `line`, `text`, `font`, `kerning`, `ring`, `tip`, and `arrow`, `arrow_at_edge` or `no_arrow`. Its colours are a `HeadStyle`, its titles take the style of a button. |
 | `look::Drag` | Rows that are [moved](Moving-rows.md), for `look::List::drag` | `line`, `corners`, `words`, `text`, `font`, `letter`, `alone`, `below`. Its colours are a `DragStyle`. |
 | `look::Tree` | The [tree](Tree.md), for `Tree::shape` | `new` with the indent and the room of the sign, `gaps`, `inset` for a ground that begins at the content |
 | `look::Tiles` | The [tiles](Tiles.md), for `Tiles::shape` | `new` with the least width and how much higher than wide, `gap`, `lead` for the room above the first |
-| `look::Tabs` | [Tabs](Tabs.md) | `text`, `font`, `chosen_font`, `steady` for tabs that keep their width then, `kerning`, `widest`, `padding`, `icon`, `spacing`, `mark` and `mark_inset` for the bar of the chosen one, `line`, `focus`, `ring_round_all`, `on_press`, `tip`, `list`. Made from a function that gets a `TabStatus` and gives a `TabStyle`, and one that gives a `TabsStyle`. |
+| `look::Tabs` | [Tabs](Tabs.md) | `text`, `font`, `chosen_font`, `steady` for tabs that keep their width then, `kerning`, `widest`, `padding`, `icon`, `spacing`, `mark`, `mark_inset`, `mark_apart` and `mark_as_words` for the bar of the chosen one, `line`, `focus`, `ring_round_all`, `on_press`, `tip`, `list`. Made from a function that gets a `TabStatus` and gives a `TabStyle`, and one that gives a `TabsStyle`. |
+| `look::Ribbon` | [Ribbon](Ribbon.md) | `text`, `caption`, `letters`, `tabs`, `tick`, `tip`, `menu`, `list`, `panel`, `quick`, `one_row`, `in_row` and `beside` for commands in the row of the tabs, `closer` for tabs that move together, `signs` for the arrow, the button of the list and the one in a corner, `sign_less`, `focus`, and what it does, below. Made from a function that gets a `CommandStatus`, one that gets a `FieldStatus`, and one that gives a `RibbonStyle`. `RibbonStyle::of(theme)` has the usual colours. End yours with two dots and that call, because a later version may add some. A feature, as the ribbon is. |
+| `look::Arranger` | The page for an [own ribbon](Own-ribbon.md) | `buttons` for the usual ones, the one that saves and the one that removes, `field`, `combo`, `tick`, `list` with a `look::List` and the frame round it, `highest` for a list before it scrolls, `picture` for what lies behind the ribbon, `heading`, `text` for the sizes of names and of what is small, `indent` for the groups, `note_gap`. Begin with `look::Arranger::default()`; what you leave out is as usual. A feature, as the ribbon is. |
+| `look::PathBar` | [Path bar](Path-bar.md) | `text`, `font`, `kerning`, `padding`, `step`, `least` for the width of a step and of the room for typing, `sign` for what stands between two steps, `root_ends` for a root that ends with it, `gap`, `below`, `line`, `on_press`, `focus`, `tip` for hints. Made from a function that hears whether the side is active and gives a `PathStyle`, where `border` rounds each corner by itself, and one that gets a `StepStatus` and gives a `StepStyle`. |
 | `look::Split` | [Split](Split.md) | `gap`, `line`, `focus`. Made from a function that gets a `SplitStatus` and gives the colour of the line, or `None`. |
+| `look::Sections` | [Sections](Sections.md) | Made of a `look::List`, whose `row` and `heading` are the heights, and a function that paints the headings. Its `RowStatus` says when one is `held` and when it is the `goal` of one that is. `text`, `heading_text`, `quiet`, `signs`, `sign_color`, `sign_room`, `sign_letters` for letters in place of pictures, `icon`, `gap`, `indent`, `clipped` for names without an ellipsis, `label`, `label_stays`, `button`, `button_on_press`, `tip`, `whole_tip` for what is shortened, `tip_on_name`, `bar_gap` for the room before the scroll bar, `kerning` |
+| `look::Dock` | [Dock](Dock.md) | `gap`, `padding`, `inset` for how close the content comes to the edge, and `border` with a `look::Split` for columns that can be moved. Made from a function that gets a `DockStatus` with the side and the keyboard, and gives the style of a container. |
 
 A row is painted by a function that gets its `RowStatus` and gives a `RowStyle`. `Line` is the line between two rows. The bar is painted by its `BarStatus`; `look::thumb(color, radius)` is one without a ground, and `.scrollable(spacing, style)` takes the style of a `scrollable` of iced and also scrolls like one.
 
@@ -115,7 +122,19 @@ Menus differ most in what they do, so `look::Menu` has that, too:
 | `.on_press()` | An entry acts when the button goes down, not when it comes up |
 | `.right_click_stays()` | A right click beside the menu only closes it |
 | `.ticked_stays()` | Choosing what is on already only closes the menu |
+| `.at_ticked()` | The keyboard begins on the entry that is on, and Enter there only closes the menu |
+| `.reasons_unseen()` | The reason of a disabled entry does not show, only a screen reader gets it |
 | `.first_letters()` | A letter goes to the entry that begins with it, and chooses it if there is only one |
+
+A ribbon has these, all off until you call them:
+
+| Call | What it does |
+| --- | --- |
+| `.takes_alt()` | Alt with a letter that no tab has shows the letters of the tabs, too. Then no shortcut of your program can have Alt and a letter. |
+| `.letters_always()` | The letters of a disabled command send its message, so that you can say why nothing happens. For one with a message and `.enabled(false)`. |
+| `.labels_only()` | In the list a field shows only its label |
+| `.cuts_tabs()` | Tabs without room end at the edge of their row. Without this a button opens a list of all. |
+| `.fields_on_press()` | A field opens when the button goes down, on the whole height of its row, and looks the same under the pointer. One made with `.plain_field()` stays a button. |
 
 A slider and a bar are then those of iced and nothing more. Your program shows the label, the words and the button of a [progress](Progress.md) where it wants, and the slider does what the one of iced does:
 

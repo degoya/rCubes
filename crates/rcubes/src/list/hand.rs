@@ -1,7 +1,7 @@
 //! What pointer, finger and keyboard do with a list.
 
 use iced_core::keyboard::{self, Modifiers, key::Named};
-use iced_core::mouse::{self, Button, Click, click};
+use iced_core::mouse::{self, Button};
 use iced_core::touch::{self, Finger};
 use iced_core::widget::Tree;
 use iced_core::widget::operation::scrollable::{AbsoluteOffset, RelativeOffset};
@@ -13,6 +13,7 @@ use super::keys::{Written, leads, leads_over};
 use super::sort::Sort;
 use super::wheel::{NOTCH, Wheel};
 use super::{Event, List, Scrolled, Sight};
+use crate::clock::Click;
 use crate::look::Focus;
 use crate::tree::Level;
 
@@ -45,7 +46,7 @@ pub(super) struct Press<Key> {
     pub drags: bool,
     /// The row is one of several chosen ones, which might be dragged: it is chosen alone only when the
     /// button is let go.
-    waits: bool,
+    pub waits: bool,
 }
 
 /// A finger on the list. Only the first one counts.
@@ -226,7 +227,8 @@ where
             total: plan.total(),
             step,
             least: bar.least,
-        };
+        }
+        .settled();
         let room = if self.steady || extent.scrolls() {
             bar.room()
         } else {
@@ -260,7 +262,7 @@ where
         }
     }
 
-    fn row_at(&self, places: &Places, at: Point) -> Option<usize> {
+    pub(super) fn row_at(&self, places: &Places, at: Point) -> Option<usize> {
         if !places.rows.contains(at) {
             return None;
         }
@@ -407,8 +409,9 @@ where
     }
 
     pub(super) fn tell(&self, event: Event<Key>, shell: &mut Shell<'_, Message>) {
-        if let Some(on_event) = &self.on_event {
-            shell.publish(on_event(event));
+        let message = self.on_event.as_ref().and_then(|tell| tell(event));
+        if let Some(message) = message {
+            shell.publish(message);
         }
     }
 
@@ -705,9 +708,11 @@ where
             Button::Left => {
                 let (ctrl, shift) = self.held(state);
                 let before = state.click.take().filter(|(_, other)| *other == key);
+                let handle = self.is_handle(row);
                 let click = Click::new(at, button, before.map(|(click, _)| click));
                 state.click = Some((click, key.clone()));
-                if click.kind() == click::Kind::Double && !ctrl && !shift {
+                let twice = click.is_double;
+                if twice && !ctrl && !shift && !handle {
                     // It may be dragged from here as after any other press.
                     state.press = Some(Press {
                         key: key.clone(),
@@ -720,15 +725,25 @@ where
                     let several = self.chosen.marked().len() > 1;
                     let several = several && !(self.drags() && self.look.drag.alone);
                     let waits = several && !ctrl && !shift && self.chosen.contains(&key);
-                    let waits = waits || self.look.on_release;
+                    let waits = waits || self.look.on_release || handle;
                     state.press = Some(Press {
                         key: key.clone(),
                         from: at,
                         drags: !state.modifiers.command() && !state.modifiers.shift(),
                         waits,
                     });
+                    if handle {
+                        // The next picture begins to count how long it is held.
+                        state.sort.rests = None;
+                        shell.request_redraw();
+                    }
+                    let opens = (twice && self.look.opens_held && self.pressed.is_none())
+                        .then(|| key.clone());
                     if !waits {
                         self.tell(Event::Click { key, ctrl, shift }, shell);
+                    }
+                    if let Some(key) = opens {
+                        self.tell(Event::Open(key), shell);
                     }
                 }
                 shell.capture_event();
@@ -760,7 +775,7 @@ where
 
     /// The menu is about all chosen rows when the row is one of them, else about the row alone.
     fn menu(&self, key: Key, at: Point, shell: &mut Shell<'_, Message>) {
-        if !self.chosen.contains(&key) {
+        if self.pressed.is_none() && !self.chosen.contains(&key) {
             let click = Event::Click {
                 key: key.clone(),
                 ctrl: false,

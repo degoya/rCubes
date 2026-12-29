@@ -5,7 +5,7 @@ use std::rc::Rc;
 use iced_core::alignment::Horizontal;
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::layout::{self, Limits, Node};
-use iced_core::mouse::{self, Button, Click, click};
+use iced_core::mouse::{self, Button};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
@@ -19,6 +19,7 @@ use super::fit::Width;
 use super::{Column, Event};
 use crate::Element;
 use crate::access::{self, Info, Role};
+use crate::clock::Click;
 use crate::float::Tooltip;
 use crate::focus::Held;
 use crate::icon::{Icon, icon};
@@ -283,7 +284,7 @@ where
             let before = state.click.take().filter(|(_, other)| *other == id);
             let click = Click::new(at, Button::Left, before.map(|(click, _)| click));
             state.click = Some((click, id.clone()));
-            if click.kind() == click::Kind::Double {
+            if click.is_double {
                 self.tell(Event::Width(id, None), shell);
             } else {
                 state.grip = Some(Grip {

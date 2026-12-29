@@ -3,6 +3,7 @@
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, space as gap, text, themer};
 use iced::{Border, Center, Element, Fill, Theme};
+use rcubes::dock::{self, Dock};
 use rcubes::float::{Entry, Item, Menu, Select, Tooltip};
 use rcubes::icon::{Icon, icon};
 use rcubes::input::{self, Check};
@@ -80,6 +81,7 @@ const PAGES: [Texts; 3] = [
     ["Filter", "Filter", "Filtre", "Filtro"],
     ["Rights", "Rechte", "Droits", "Permisos"],
 ];
+const PREVIEW: Texts = ["Preview", "Vorschau", "Aperçu", "Vista previa"];
 const PLACES: [&str; 3] = ["Garden", "House", "Scans"];
 const BORDER: Texts = [
     "Border between folders and files",
@@ -253,6 +255,24 @@ fn folders(app: &App, tokens: Tokens) -> Element<'_, Message> {
     container(tree).height(Fill).into()
 }
 
+/// The column that shows the file at the cursor. In a narrow window it is not there.
+fn preview(app: &App, tokens: Tokens) -> dock::Column<'_, Message> {
+    let (name, size) = app
+        .pages
+        .looks
+        .files
+        .cursor()
+        .map_or(("", ""), |row| FILES[*row]);
+    let words = column![
+        text(name).size(look::TEXT_SIZE),
+        text(size)
+            .size(look::TEXT_SIZE)
+            .color(tokens.text_secondary),
+    ];
+    let words = container(words.spacing(6)).padding(space::LARGE);
+    dock::Column::new(app.say(PREVIEW), words, 190.0)
+}
+
 /// The parts of a copy dialog.
 fn part<'a>(app: &'a App, tokens: Tokens, open: bool) -> Element<'a, Message> {
     let state = &app.pages.looks;
@@ -301,6 +321,9 @@ fn part<'a>(app: &'a App, tokens: Tokens, open: bool) -> Element<'a, Message> {
         Message::Border,
     );
     let both = both.stacked().least(48.0, 120.0).usual(At::Share(0.3));
+    let both = Dock::new(both.look(look::divider()), 340.0)
+        .right(preview(app, tokens))
+        .look(look::columns(tokens));
     let parts = column![
         pages.width(Fill).look(look::page_tabs(tokens)),
         words
@@ -319,7 +342,7 @@ fn part<'a>(app: &'a App, tokens: Tokens, open: bool) -> Element<'a, Message> {
         .spacing(space::SMALL)
         .wrap(),
         commands(app, tokens),
-        container(both.look(look::divider())).height(340),
+        container(both).height(340),
     ];
     let page = container(parts.spacing(space::MEDIUM))
         .padding(space::LARGE)

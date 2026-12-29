@@ -3,12 +3,10 @@
 use iced_core::text::Shaping;
 use iced_core::{Color, Font, Padding, Pixels, Theme};
 use iced_widget::container;
-use iced_widget::text_input::{Status, Style};
 
 use super::list::usual_row;
 use super::{Field, Focus, Paint, Place, RowStatus, RowStyle};
 use crate::float::paint::usual_card;
-use crate::input::usual_field;
 use crate::theme::{Colors, Density, RADIUS_LARGE, Role, space};
 
 /// The colours of a palette.
@@ -71,15 +69,10 @@ pub struct Palette {
 impl Palette {
     /// That of `rcubes`.
     pub(crate) fn usual(density: Density) -> Self {
-        let field = |theme: &Theme, status: Status| -> Style { usual_field(theme, status) };
-        let height = (density.control() - 4.0).max(0.0);
         Self {
             paint: Paint::new(|theme, ()| PaletteStyle::of(theme)),
             rows: Paint::new(usual_row),
-            field: Field::new(field)
-                .padding([2.0, space::SMALL])
-                .line(height)
-                .place(Place::Hidden),
+            field: Field::inside(Some(density.control())),
             width: 560.0,
             margin: Padding::new(space::HUGE).top(48),
             padding: space::MEDIUM.into(),

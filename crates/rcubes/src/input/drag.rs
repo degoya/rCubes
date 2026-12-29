@@ -3,7 +3,7 @@
 mod face;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
-use iced_core::mouse::{self, Button, Click, click};
+use iced_core::mouse::{self, Button};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Event, Layout, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget, layout,
@@ -15,6 +15,7 @@ use super::ends::Ends;
 use super::steps::{Steps, Wheel, dragged};
 use super::tick::MARK;
 use crate::Element;
+use crate::clock::Click;
 use crate::focus::has_focus;
 pub(super) use face::Face;
 
@@ -123,7 +124,7 @@ impl<Message: Clone, R> Drag<'_, Message, R> {
 
     fn press(&self, hand: &mut Hand, at: Point, bounds: Rectangle, shell: &mut Shell<'_, Message>) {
         let click = Click::new(at, Button::Left, hand.click);
-        let usual = self.usual.filter(|_| click.kind() == click::Kind::Double);
+        let usual = self.usual.filter(|_| click.is_double);
         hand.click = Some(click);
         let at = self.point(at, bounds);
         let parts = if let Some(usual) = usual {

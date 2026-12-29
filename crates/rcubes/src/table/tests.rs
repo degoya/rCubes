@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::mouse::Button;
 use iced_core::{Point, Rectangle, Theme};
@@ -158,6 +160,10 @@ fn a_border_follows_the_pointer_and_a_double_click_puts_it_back() {
     assert_eq!(rig.app.sorted, ("Name", true), "that is no click");
     let border = Point::new(wide.x - 4.0, wide.center_y());
     rig.click(border);
+    crate::clock::pass(Duration::from_millis(301));
+    rig.click(border);
+    assert_eq!(place(&mut rig, "Kind"), wide, "too late for a double click");
+    crate::clock::pass(Duration::from_millis(300));
     rig.click(border);
     assert_eq!(place(&mut rig, "Kind"), kind);
 }

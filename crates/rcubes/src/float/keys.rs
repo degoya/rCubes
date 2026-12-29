@@ -32,6 +32,24 @@ pub(super) fn next<M>(items: &[Item<M>], from: Option<usize>, back: bool) -> Opt
         .find(|at| items[*at].entry().is_some())
 }
 
+/// The entry that these words lead to: one that begins with them, else one with such a word, else one
+/// that has them anywhere.
+pub(super) fn leads_to<M>(items: &[Item<M>], typed: &str) -> Option<usize> {
+    let typed = typed.trim().to_lowercase();
+    if typed.is_empty() {
+        return None;
+    }
+    let find = |fits: &dyn Fn(&str) -> bool| {
+        items.iter().position(|item| {
+            let entry = item.entry();
+            entry.is_some_and(|entry| fits(&entry.label.text.to_lowercase()))
+        })
+    };
+    find(&|label| label.starts_with(&typed))
+        .or_else(|| find(&|label| label.split(' ').any(|word| word.starts_with(&typed))))
+        .or_else(|| find(&|label| label.contains(&typed)))
+}
+
 /// What an event does to a menu whose keyboard is on `cursor`. `None` when it is no key.
 /// With `initials` the entries have no letters, only the first one of their words.
 pub(super) fn step<M>(
@@ -40,15 +58,23 @@ pub(super) fn step<M>(
     event: &Event,
     initials: bool,
 ) -> Option<Step> {
-    let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modifiers,
+        repeat,
+        ..
+    }) = event
+    else {
         return None;
     };
     let entry = |at: usize| items.get(at).and_then(Item::entry);
     let to = |at: Option<usize>| Step::Stay(at.or(cursor));
     let run = |at: Option<usize>| at.map_or(Step::Stay(cursor), Step::Run);
-    Some(match key {
+    let does = match key {
         Key::Named(Named::Escape | Named::ContextMenu) => Step::Close,
         Key::Named(Named::F10) if modifiers.shift() => Step::Close,
+        // The keys that opened it are still down.
+        Key::Named(Named::ArrowDown | Named::ArrowUp) if *repeat && modifiers.alt() => to(None),
         Key::Named(Named::ArrowDown) => to(next(items, cursor, false)),
         Key::Named(Named::ArrowUp) => to(next(items, cursor, true)),
         Key::Named(Named::Home | Named::PageUp) => to(next(items, None, false)),
@@ -60,6 +86,11 @@ pub(super) fn step<M>(
         }
         Key::Named(Named::ArrowLeft) => Step::Back,
         _ => letter(items, cursor, event, initials),
+    };
+    Some(match does {
+        // The key that opened it may still be down.
+        Step::Run(_) if *repeat && *key != Key::Named(Named::ArrowRight) => Step::Stay(cursor),
+        does => does,
     })
 }
 
@@ -140,8 +171,11 @@ fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event, initials: 
         }
         let begins = |at: &usize| {
             let entry = items[*at].entry();
-            let first = entry.and_then(|entry| entry.label.text.chars().next());
-            first.is_some_and(|first| first.to_lowercase().next() == Some(letter))
+            entry.is_some_and(|entry| {
+                let first = entry.label.text.chars().next();
+                let first = first.and_then(|first| first.to_lowercase().next());
+                first == Some(letter) || entry.also == Some(letter)
+            })
         };
         let mut all = (0..items.len()).filter(begins);
         if let (true, Some(at), None) = (initials, all.next(), all.next()) {

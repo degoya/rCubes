@@ -9,7 +9,7 @@ use iced_widget::container::Style;
 use crate::theme::{Colors, Role};
 
 /// The ground of what lies above the window, with its edge and its shadow.
-pub(super) fn card<R: iced_core::Renderer>(renderer: &mut R, bounds: Rectangle, style: &Style) {
+pub(crate) fn card<R: iced_core::Renderer>(renderer: &mut R, bounds: Rectangle, style: &Style) {
     let quad = renderer::Quad {
         bounds,
         border: style.border,
@@ -83,7 +83,7 @@ fn line<Content, Font>(
 }
 
 /// How wide some words are on one line.
-pub(super) fn width<R: Renderer>(words: &str, set: Set<R::Font>) -> f32 {
+pub(crate) fn width<R: Renderer>(words: &str, set: Set<R::Font>) -> f32 {
     if words.is_empty() {
         return 0.0;
     }

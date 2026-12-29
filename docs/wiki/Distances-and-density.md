@@ -40,6 +40,8 @@ fn view<'a>() -> Element<'a, ()> {
 
 Blocks with a height have `.density(Density)`. `.control()` and `.row()` give the height for widgets of your own. Words that need more lines make a button higher.
 
+When the user chooses the size of the text, `row_height(size)` gives the height of a row for it: 24 for 13 and 28 for 16. [List](List.md#room-between-the-rows) shows how to add more room.
+
 ## Distances
 
 | `space` | Points | Where |

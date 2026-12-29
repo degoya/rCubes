@@ -8,6 +8,7 @@ use iced_widget::container;
 
 use super::{Focus, Paint};
 use crate::float::paint::usual_card;
+use crate::icon::{Glyph, Icon};
 use crate::theme::{Colors, Density, RADIUS, RADIUS_LARGE, Role, space};
 
 /// The colours of a menu.
@@ -92,6 +93,16 @@ pub struct Menu {
     pub(crate) right_passes: bool,
     pub(crate) ticked_stays: bool,
     pub(crate) keyboard: bool,
+    pub(crate) reasons: bool,
+    pub(crate) at_ticked: bool,
+    pub(crate) spot_edge: bool,
+    pub(crate) underline: Option<f32>,
+    pub(crate) heading_down: f32,
+    pub(crate) thumb: f32,
+    pub(crate) keys_column: bool,
+    pub(crate) tick: Glyph,
+    /// Behind an entry that opens a menu of its own, else a letter.
+    pub(crate) deeper: Option<Glyph>,
     pub(crate) shaping: Shaping,
 }
 
@@ -120,6 +131,15 @@ impl Menu {
             right_passes: true,
             ticked_stays: false,
             keyboard: true,
+            reasons: true,
+            at_ticked: false,
+            spot_edge: true,
+            underline: None,
+            heading_down: 0.0,
+            thumb: 1.0,
+            keys_column: false,
+            tick: Icon::Confirm.into(),
+            deeper: None,
             shaping: Shaping::Advanced,
         }
     }
@@ -131,6 +151,7 @@ impl Menu {
             paint: Paint::new(move |theme, ()| style(theme)),
             ring: false,
             dots: false,
+            spot_edge: false,
             shaping: Shaping::default(),
             ..Self::usual(Density::default())
         }
@@ -235,6 +256,37 @@ impl Menu {
         self
     }
 
+    /// The line under a letter lies this far below the middle of the entry, on a whole point, for
+    /// words of every size. A shortened entry has it too, as long as its letter is there. Else the
+    /// line follows the size of the words, and shortened words have none.
+    #[must_use]
+    pub fn underline(mut self, below: f32) -> Self {
+        self.underline = Some(below);
+        self
+    }
+
+    /// The words above a part stand this much lower than in the middle, nearer to their entries.
+    #[must_use]
+    pub fn heading_down(mut self, by: f32) -> Self {
+        self.heading_down = by;
+        self
+    }
+
+    /// Between the mark of a menu that scrolls and the right edge of the menu.
+    #[must_use]
+    pub fn thumb_gap(mut self, gap: f32) -> Self {
+        self.thumb = gap;
+        self
+    }
+
+    /// In a menu that is too narrow, the words of an entry with keys end before the widest keys of
+    /// the menu. Else they end before their own keys.
+    #[must_use]
+    pub fn keys_column(mut self) -> Self {
+        self.keys_column = true;
+        self
+    }
+
     /// The entries have no letters of their own. The first letter of the words chooses an entry
     /// that is the only one with it, and else goes from one to the next.
     #[must_use]
@@ -261,6 +313,29 @@ impl Menu {
     #[must_use]
     pub fn ticked_stays(mut self) -> Self {
         self.ticked_stays = true;
+        self
+    }
+
+    /// The keyboard begins on the first entry that is on, and Enter there only closes the menu. Of
+    /// values none of which is on it begins on none. Else it begins on the first entry.
+    #[must_use]
+    pub fn at_ticked(mut self) -> Self {
+        self.at_ticked = true;
+        self
+    }
+
+    /// [Reasons](crate::float::Entry::reason) are only told to whoever cannot see the menu, because the
+    /// program shows them in its own way.
+    #[must_use]
+    pub fn reasons_unseen(mut self) -> Self {
+        self.reasons = false;
+        self
+    }
+
+    /// The signs: the tick of an entry that is on, and the arrow of one that opens a menu of its own.
+    #[must_use]
+    pub fn signs(mut self, tick: impl Into<Glyph>, deeper: impl Into<Glyph>) -> Self {
+        (self.tick, self.deeper) = (tick.into(), Some(deeper.into()));
         self
     }
 

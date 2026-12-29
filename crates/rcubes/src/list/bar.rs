@@ -27,6 +27,16 @@ pub(crate) enum Hit {
 }
 
 impl Extent {
+    /// Where all of it fits, but for what is lost when its height becomes a shorter number for the layout, all
+    /// of it is in sight. That is more the higher it is, and always less than half a dot of up to two million.
+    pub fn settled(mut self) -> Self {
+        let lost = (self.total * 2.0 * f64::from(f32::EPSILON)).max(0.001);
+        if self.total > self.page && self.total - self.page <= lost {
+            self.page = self.total;
+        }
+        self
+    }
+
     /// How far it can be scrolled.
     pub fn farthest(&self) -> f64 {
         (self.total - self.page).max(0.0)
@@ -196,5 +206,25 @@ mod tests {
         };
         assert_eq!(free.held(30.5), 30.5);
         assert_eq!(full(0).held(30.5), ROW);
+    }
+
+    #[test]
+    fn what_a_shorter_number_loses_is_nothing_to_scroll() {
+        for rows in [1, 7, 200, 9_999, 100_000] {
+            let total = f64::from(rows) * f64::from(18.9_f32);
+            let of = |page: f64| {
+                let extent = Extent {
+                    offset: 0.0,
+                    page,
+                    total,
+                    step: 1.0,
+                    least: 2.0,
+                };
+                extent.settled().scrolls()
+            };
+            assert!(!of(f64::from(total as f32)), "{rows}");
+            assert!(!of(f64::from((total as f32).next_down())), "{rows}");
+            assert!(of(total - 1.0), "a dot less for {rows}");
+        }
     }
 }

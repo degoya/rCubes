@@ -1,7 +1,11 @@
 //! An open menu with its submenus, above everything else.
 
 mod draw;
+mod reason;
 
+use std::borrow::Cow;
+
+use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::text::{self, LineHeight};
 use iced_core::time::Instant;
 use iced_core::widget::Operation;
@@ -13,6 +17,7 @@ use iced_widget::scrollable;
 
 use super::item::Does;
 use super::keys::{Below, Step, below_field, next, step};
+use super::menu::Field;
 use super::paint::Set;
 use super::place::{self, GAP, Side, beside};
 use super::state::{Drag, State, rows};
@@ -37,6 +42,9 @@ pub(crate) struct Shape<'b> {
     /// It stands at a field that keeps the focus and the letters.
     pub typed: Option<Typed<'b>>,
     pub roles: (Role, Role),
+    /// A click and Space also send the value that is chosen already, because the control may show it
+    /// in another way.
+    pub again: bool,
 }
 
 /// How a list goes with the field above it.
@@ -63,13 +71,21 @@ pub(crate) struct Open<'b, Message> {
     pub items: &'b [Item<Message>],
     pub state: &'b mut State,
     pub on_close: Option<&'b Message>,
+    /// The menu stands at a field that keeps the keyboard.
+    pub field: Option<&'b Field<Message>>,
     pub shape: Shape<'b>,
 }
+
+/// The level and the row of an entry, and what to say when its submenu closes and opens.
+type Told<Message> = (usize, usize, [Message; 2]);
 
 /// The room that marks and icons take, so that all words begin at one edge.
 fn lead<M>(items: &[Item<M>], icon: f32) -> f32 {
     let signs = items.iter().map(|item| match item {
-        Item::Entry(entry) => u8::from(entry.checked.is_some()) + u8::from(entry.icon.is_some()),
+        Item::Entry(entry) => {
+            let picture = entry.icon.is_some() || entry.more().swatch.is_some();
+            u8::from(entry.checked.is_some() || entry.more().acts) + u8::from(picture)
+        }
         _ => 0,
     });
     f32::from(signs.max().unwrap_or(0)) * icon
@@ -78,6 +94,16 @@ fn lead<M>(items: &[Item<M>], icon: f32) -> f32 {
 /// The part of a menu in which its rows show.
 fn inner(menu: Rectangle, look: &look::Menu) -> Rectangle {
     menu.shrink(look.padding)
+}
+
+/// Whether a key takes what the field above leads to.
+fn takes(event: &Event) -> bool {
+    matches!(event, Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Named(Named::Enter | Named::Tab),
+        modifiers,
+        repeat: false,
+        ..
+    }) if modifiers.is_empty())
 }
 
 impl<Message: Clone> Open<'_, Message> {
@@ -103,19 +129,61 @@ impl<Message: Clone> Open<'_, Message> {
     }
 
     /// The keys of an entry, or the arrow of one that opens a submenu.
-    fn keys<'e>(&self, entry: &'e Entry<Message>, words: Set<Font>) -> (&'e str, Set<Font>) {
+    fn keys<'e>(&self, entry: &'e Entry<Message>, words: Set<Font>) -> (Cow<'e, str>, Set<Font>) {
         if entry.opens().is_some() {
-            return (ARROW, words);
+            let look = self.shape.look;
+            return match look.deeper {
+                Some(sign) => {
+                    let set = (self.icon(), sign.font, look.shaping);
+                    (sign.code.to_string().into(), set)
+                }
+                None => (ARROW.into(), words),
+            };
         }
         let size = self.shape.look.keys_text.unwrap_or(words.0);
-        (&entry.shortcut, (size, words.1, words.2))
+        (entry.shortcut.as_str().into(), (size, words.1, words.2))
     }
 
-    fn height(&self, item: &Item<Message>) -> f32 {
-        let words = LineHeight::default().to_absolute(self.state.size).0;
+    /// How the words of an entry are set, which may have a font and a size of their own.
+    fn own(entry: &Entry<Message>, words: Set<Font>) -> Set<Font> {
+        let (font, size) = entry.more().font.unwrap_or((words.1, None));
+        (size.unwrap_or(words.0), font, words.2)
+    }
+
+    /// How wide the keys of an entry and its sign are, with the gap between both.
+    fn behind<R: text::Renderer<Font = Font>>(
+        &self,
+        entry: &Entry<Message>,
+        words: Set<Font>,
+    ) -> f32 {
+        let (keys, set) = self.keys(entry, words);
+        let keys = paint::width::<R>(&keys, set);
+        if entry.more().sign.is_none() {
+            return keys;
+        }
+        let gap = if keys > 0.0 {
+            self.shape.look.icon.1
+        } else {
+            0.0
+        };
+        keys + gap + self.icon().0
+    }
+
+    /// How high a row with words of this size is.
+    fn line(&self, size: Pixels) -> f32 {
+        let words = LineHeight::default().to_absolute(size).0;
+        self.shape.look.row.max(words.ceil())
+    }
+
+    /// How high a row of a level is.
+    fn height(&self, at: usize, row: usize, item: &Item<Message>) -> f32 {
         match item {
             Item::Line => self.shape.look.line.0,
-            _ => self.shape.look.row.max(words.ceil()),
+            Item::Heading(_) => self.line(self.state.size),
+            Item::Entry(entry) => {
+                let size = entry.more().font.and_then(|(_, size)| size);
+                self.line(size.unwrap_or(self.state.size)) + self.state.levels[at].reason(row)
+            }
         }
     }
 
@@ -124,7 +192,7 @@ impl<Message: Clone> Open<'_, Message> {
         let rows = self.rows(at);
         if self.shape.typed.is_some() {
             // Many, and each as high as the first one.
-            let one = rows.first().map_or(0.0, |item| self.height(item));
+            let one = rows.first().map_or(0.0, |item| self.height(at, 0, item));
             #[expect(
                 clippy::cast_possible_truncation,
                 clippy::cast_precision_loss,
@@ -132,10 +200,12 @@ impl<Message: Clone> Open<'_, Message> {
             )]
             return (f64::from(one) * row.min(rows.len()) as f64) as f32;
         }
-        let above = rows.iter().take(row);
+        let above = rows.iter().enumerate().take(row);
         // Summed up in f32, the rows of a long list would drift from their places.
         #[expect(clippy::cast_possible_truncation, reason = "a window is not that high")]
-        let top = above.map(|item| f64::from(self.height(item))).sum::<f64>() as f32;
+        let top = above
+            .map(|(row, item)| f64::from(self.height(at, row, item)))
+            .sum::<f64>() as f32;
         top
     }
 
@@ -172,7 +242,7 @@ impl<Message: Clone> Open<'_, Message> {
         let first = inner.y - self.state.levels[at].offset;
         let mut above = 0.0_f64;
         self.rows(at).iter().enumerate().map(move |(row, item)| {
-            let height = self.height(item);
+            let height = self.height(at, row, item);
             #[expect(clippy::cast_possible_truncation, reason = "a window is not that high")]
             let corner = Point::new(inner.x, first + above as f32);
             above += f64::from(height);
@@ -184,7 +254,8 @@ impl<Message: Clone> Open<'_, Message> {
     fn place(&self, at: usize, menu: Rectangle, row: usize) -> Rectangle {
         let inner = self.inner(menu);
         let y = inner.y + self.top(at, row) - self.state.levels[at].offset;
-        let height = self.rows(at).get(row).map_or(0.0, |item| self.height(item));
+        let item = self.rows(at).get(row);
+        let height = item.map_or(0.0, |item| self.height(at, row, item));
         Rectangle::new(Point::new(inner.x, y), Size::new(inner.width, height))
     }
 
@@ -207,7 +278,8 @@ impl<Message: Clone> Open<'_, Message> {
 
     /// Scrolls until the row of the cursor is in sight.
     fn reveal(&mut self, at: usize, menu: Rectangle) {
-        let Some(row) = self.state.levels[at].cursor else {
+        let level = &self.state.levels[at];
+        let Some(row) = level.cursor.or(level.near) else {
             return;
         };
         let room = self.inner(menu).height;
@@ -229,8 +301,15 @@ impl<Message: Clone> Open<'_, Message> {
         changed(shell);
     }
 
-    /// An entry was chosen.
-    fn run(&mut self, at: usize, row: usize, shell: &mut Shell<'_, Message>) {
+    /// The key may have closed it.
+    fn note(&mut self, event: &Event) {
+        if !self.state.open {
+            self.state.closed.note(event);
+        }
+    }
+
+    /// An entry was chosen. With `again` it is sent also when it is chosen already.
+    fn run(&mut self, at: usize, row: usize, again: bool, shell: &mut Shell<'_, Message>) {
         let Some(entry) = self.rows(at).get(row).and_then(Item::entry) else {
             return;
         };
@@ -240,10 +319,15 @@ impl<Message: Clone> Open<'_, Message> {
                 self.open(at, row);
                 changed(shell);
             }
+            Does::Send(message) if entry.stays => {
+                shell.publish(message.clone());
+                shell.request_redraw();
+            }
             Does::Send(message) => {
                 // The value that is chosen already stays, and nobody hears of it.
                 let same = (self.shape.look.ticked_stays || self.shape.roles.0 == Role::List)
-                    && entry.checked == Some(true);
+                    && entry.checked == Some(true)
+                    && !(self.shape.again && again);
                 let message = message.clone();
                 self.close(shell);
                 if !same {
@@ -264,16 +348,26 @@ impl<Message: Clone> Open<'_, Message> {
         }
     }
 
-    fn key(&mut self, step: Step, layout: Layout<'_>, shell: &mut Shell<'_, Message>) {
+    fn key(
+        &mut self,
+        (event, step): (&Event, Step),
+        layout: Layout<'_>,
+        shell: &mut Shell<'_, Message>,
+    ) {
         let at = self.state.levels.len() - 1;
         self.state.rest = None;
         self.state.pointer = false;
         match step {
             Step::Stay(row) => {
-                self.state.levels[at].cursor = row;
+                let level = &mut self.state.levels[at];
+                level.kept = level.kept.filter(|_| level.cursor == row);
+                level.cursor = row;
                 self.reveal(at, layout.child(at).bounds());
             }
-            Step::Run(row) => self.run(at, row, shell),
+            Step::Run(row) => {
+                self.state.levels[at].kept = None;
+                self.run(at, row, is_key(event, &[Named::Space]), shell);
+            }
             Step::Back if at > 0 => {
                 self.state.leave(at - 1);
                 changed(shell);
@@ -282,6 +376,18 @@ impl<Message: Clone> Open<'_, Message> {
             Step::Close => self.close(shell),
         }
         shell.request_redraw();
+    }
+
+    /// The entries whose submenu is open and of which the program wants to hear, with their messages.
+    fn told(&self) -> Vec<Told<Message>> {
+        let levels = self.state.levels.iter().enumerate();
+        let told = levels.filter_map(|(at, level)| {
+            let row = level.open?;
+            let entry = self.rows(at).get(row)?.entry()?;
+            let (_, says) = &**entry.expanded.as_ref()?;
+            Some((at, row, says.clone()))
+        });
+        told.collect()
     }
 
     /// The pointer moved, or the rows below it did.
@@ -295,7 +401,10 @@ impl<Message: Clone> Open<'_, Message> {
                 std::cmp::Ordering::Equal => row.or(state.open),
                 std::cmp::Ordering::Greater => None,
             };
-            moved |= std::mem::replace(&mut state.cursor, lit) != lit;
+            if std::mem::replace(&mut state.cursor, lit) != lit {
+                state.kept = None;
+                moved = true;
+            }
         }
         let open = levels[at].open;
         let waits = row.filter(|row| {
@@ -447,6 +556,207 @@ impl<Message: Clone> Open<'_, Message> {
         drag.last = to;
         self.state.drag = Some(drag);
     }
+
+    /// Does what an event means for the menus.
+    fn hear(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let last = self.state.levels.len() - 1;
+        let turned = self.state.turned.swallows(event);
+        self.state.down.follow(event);
+        let level = &self.state.levels[last];
+        let look = self.shape.look;
+        let initials = look.letters == Letters::Never;
+        if let Some(typed) = self.shape.typed {
+            let menu = layout.child(last).bounds();
+            // Counts are small, and a cast of f32 ends at the limits.
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a small number of rows"
+            )]
+            let page = (self.inner(menu).height / self.line(self.state.size)) as usize;
+            match below_field(self.rows(last), level.cursor, event, page, typed.iced) {
+                Some(Below::Step(step)) => {
+                    self.key((event, step), layout, shell);
+                    self.note(event);
+                    shell.capture_event();
+                    return;
+                }
+                Some(Below::Leave) => {
+                    self.close(shell);
+                    return;
+                }
+                None => {}
+            }
+            if is_press(event) && cursor.is_over(self.face) {
+                // The caret of the field goes there.
+                return;
+            }
+        } else if let Some(field) = self.field {
+            let on = level.cursor;
+            let submit = field.on_submit.clone().filter(|_| self.state.by_typing);
+            if turned && takes(event) {
+                shell.capture_event();
+                return;
+            }
+            if takes(event) && (submit.is_some() || on.is_some()) {
+                match (submit, on) {
+                    (Some(message), _) => {
+                        self.close(shell);
+                        shell.publish(message);
+                    }
+                    (None, Some(row)) => self.run(last, row, false, shell),
+                    (None, None) => {}
+                }
+                self.note(event);
+                shell.capture_event();
+                return;
+            }
+            let row = self.line(self.state.size);
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a small number of rows"
+            )]
+            let page = (self.inner(layout.child(last).bounds()).height / row) as usize;
+            match below_field(self.rows(last), on, event, page, false) {
+                Some(Below::Step(step)) => {
+                    self.state.by_typing = false;
+                    self.key((event, step), layout, shell);
+                    self.note(event);
+                    shell.capture_event();
+                    return;
+                }
+                Some(Below::Leave) => {
+                    self.close(shell);
+                    return;
+                }
+                None => {}
+            }
+            if is_press(event) && cursor.is_over(self.face) {
+                // The caret of the field goes there, or its arrow closes this.
+                return;
+            }
+        } else if let Some(step) = step(self.rows(last), level.cursor, event, initials)
+            && look.keyboard
+        {
+            // From nowhere the arrows go to what is in sight.
+            let near = level.near.filter(|_| {
+                level.cursor.is_none()
+                    && step != Step::Stay(None)
+                    && is_key(event, &[Named::ArrowDown, Named::ArrowUp])
+            });
+            let step = near.map_or(step, |near| Step::Stay(Some(near)));
+            let step = match step {
+                Step::Run(_) | Step::Back | Step::Close if turned => Step::Stay(level.cursor),
+                Step::Run(row) if level.kept == Some(row) && is_key(event, &[Named::Enter]) => {
+                    Step::Close
+                }
+                step => step,
+            };
+            self.key((event, step), layout, shell);
+            self.note(event);
+            shell.capture_event();
+            return;
+        }
+        if self.shape.typed.is_some() && self.grip(event, layout.child(0).bounds(), cursor, shell) {
+            shell.capture_event();
+            return;
+        }
+        let under = |at| self.under(layout, at);
+        if is_press(event) {
+            let over = cursor.position().and_then(under);
+            self.state.drag = match (event, over) {
+                (Event::Touch(touch::Event::FingerPressed { id, position }), Some((level, _))) => {
+                    Some(Drag {
+                        finger: *id,
+                        level,
+                        last: *position,
+                        scrolls: false,
+                    })
+                }
+                _ => None,
+            };
+            match over {
+                Some((level, Some(row)))
+                    if look.on_press
+                        && *event
+                            == Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) =>
+                {
+                    self.state.pointer = true;
+                    self.run(level, row, true, shell);
+                }
+                Some((level, row)) => self.state.pressed = row.map(|row| (level, row)),
+                None => {
+                    self.close(shell);
+                    let right = mouse::Event::ButtonPressed(mouse::Button::Right);
+                    if look.right_passes && *event == Event::Mouse(right) {
+                        // It goes on to what lies below, which may open its own menu there.
+                        return;
+                    }
+                }
+            }
+            shell.capture_event();
+            return;
+        }
+        match event {
+            Event::Window(window::Event::RedrawRequested(now)) => self.look(*now, shell),
+            Event::Mouse(mouse::Event::ButtonReleased(_))
+            | Event::Touch(touch::Event::FingerLifted { .. }) => {
+                let over = cursor.position().and_then(under);
+                self.state.drag = None;
+                if let Some((level, row)) = self.state.pressed.take()
+                    && over == Some((level, Some(row)))
+                {
+                    self.state.pointer = true;
+                    self.run(level, row, true, shell);
+                    shell.capture_event();
+                }
+            }
+            Event::Touch(touch::Event::FingerLost { .. }) => {
+                self.state.pressed = None;
+                self.state.drag = None;
+            }
+            Event::Touch(touch::Event::FingerMoved { id, position }) => {
+                self.drag(*id, *position, layout, shell);
+                // Nothing below follows it, also not the finger that opened the menu by resting.
+                shell.capture_event();
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+                if let Some(over) = cursor.position().and_then(under) {
+                    self.hover(over, shell);
+                }
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
+                if let Some((level, _)) = cursor.position().and_then(under) {
+                    let iced = self.shape.typed.is_some_and(|typed| typed.bar.is_some());
+                    let notch = if iced { ICED_NOTCH } else { 2.0 * look.row };
+                    let by = match delta {
+                        mouse::ScrollDelta::Lines { y, .. } => y * notch,
+                        mouse::ScrollDelta::Pixels { y, .. } => *y,
+                    };
+                    if self.scroll(level, layout.child(level).bounds(), by) {
+                        let at = cursor.position().and_then(|at| self.under(layout, at));
+                        if let Some(over) = at {
+                            self.hover(over, shell);
+                        }
+                        changed(shell);
+                    }
+                }
+                shell.capture_event();
+            }
+            _ => {}
+        }
+    }
+}
+
+fn is_key(event: &Event, keys: &[Named]) -> bool {
+    matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { key: Key::Named(key), .. }) if keys.contains(key))
 }
 
 fn changed<Message>(shell: &mut Shell<'_, Message>) {
@@ -465,7 +775,7 @@ where
         if self.state.size != size {
             self.state.size = size;
             for level in &mut self.state.levels {
-                level.widths.clear();
+                level.forget();
             }
         }
         let mut menus: Vec<Rectangle> = Vec::new();
@@ -479,14 +789,17 @@ where
             } else if self.state.levels[at].widths.len() != items.len() {
                 let widths = items.iter().map(|item| match item {
                     Item::Entry(entry) => {
-                        let (keys, set) = self.keys(entry, words);
-                        let label = paint::width::<Renderer>(&entry.label.text, words);
-                        (label, paint::width::<Renderer>(keys, set))
+                        let set = Self::own(entry, words);
+                        let label = paint::width::<Renderer>(&entry.label.text, set);
+                        (label, self.behind::<Renderer>(entry, words))
                     }
                     Item::Heading(text) => (paint::width::<Renderer>(text, heading), 0.0),
                     Item::Line => (0.0, 0.0),
                 });
-                self.state.levels[at].widths = widths.collect();
+                let widths = widths.collect();
+                let wish = self.wish::<Renderer>(at, words);
+                let level = &mut self.state.levels[at];
+                (level.widths, level.wish) = (widths, wish);
             }
             let columns = self.columns(at);
             let least = if self.shape.wide {
@@ -494,20 +807,28 @@ where
             } else {
                 0.0
             };
-            let rows = self.top(at, usize::MAX);
-            let most = self.shape.most.map_or(f32::INFINITY, |most| {
-                most * self.height(&Item::Heading(String::new()))
-            });
             let (narrow, wide) = look.width;
+            let width = match self.shape.typed {
+                Some(_) => self.face.width,
+                None => columns.width(look).max(narrow).min(wide).max(least),
+            };
+            self.break_reasons::<Renderer>(
+                at,
+                width.min(place::room(window).width),
+                &columns,
+                words,
+            );
+            let rows = self.top(at, usize::MAX);
+            let most = self
+                .shape
+                .most
+                .map_or(f32::INFINITY, |most| most * self.line(self.state.size));
             let height = match self.shape.typed {
                 Some(typed) if typed.fixed => typed.highest,
                 _ => rows.min(most) + 2.0 * look.padding,
             };
             let size = Size::new(
-                match self.shape.typed {
-                    Some(_) => self.face.width,
-                    None => columns.width(look).max(narrow).min(wide).max(least),
-                },
+                width,
                 height
                     .min(look.highest)
                     .min((self.shape.typed).map_or(f32::INFINITY, |typed| typed.highest)),
@@ -556,6 +877,7 @@ where
             access::report(operation, None, menu, &info, false);
             let level = &self.state.levels[at];
             let items = self.rows(at);
+            let lead = lead(items, self.icon().0 + self.shape.look.icon.1);
             for (row, place) in self.places(at, menu) {
                 let item = &items[row];
                 // Of thousands only those in sight, each with its number.
@@ -565,15 +887,18 @@ where
                 }
                 let words = match item {
                     Item::Entry(entry) => {
-                        let shortcut = &entry.shortcut;
+                        let keys = Some(&entry.shortcut).filter(|keys| !keys.is_empty());
+                        let why = entry.hindrance();
                         let info = Info {
                             role: self.shape.roles.1,
                             label: entry.label.text.clone(),
-                            description: (!shortcut.is_empty()).then(|| shortcut.clone()),
+                            // The reason says more than the keys, which have a place of their own.
+                            description: why.or(keys.map(String::as_str)).map(str::to_owned),
                             state: access::State {
                                 checked: entry.checked,
                                 expanded: entry.opens().map(|_| level.open == Some(row)),
                                 disabled: !entry.is_enabled(),
+                                keys: keys.filter(|_| why.is_some()).cloned(),
                                 position: few.then_some((row + 1, items.len())),
                                 ..access::State::default()
                             },
@@ -585,8 +910,20 @@ where
                     Item::Heading(words) => words,
                     Item::Line => continue,
                 };
-                if let Some(seen) = place.intersection(&self.inner(menu)) {
+                let inner = self.inner(menu);
+                if let Some(seen) = place.intersection(&inner) {
                     operation.text(None, seen, words);
+                }
+                let reason = match item {
+                    Item::Entry(entry) => entry.hindrance().filter(|_| self.shape.look.reasons),
+                    _ => None,
+                };
+                if let Some(reason) = reason {
+                    let left = inner.x + self.shape.look.sides + lead;
+                    let room = self.reason_place(at, row, left, place);
+                    if let Some(seen) = room.intersection(&inner) {
+                        operation.text(None, seen, reason);
+                    }
                 }
             }
         }
@@ -601,130 +938,21 @@ where
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
-        let last = self.state.levels.len() - 1;
-        let level = &self.state.levels[last];
-        let look = self.shape.look;
-        let initials = look.letters == Letters::Never;
-        if let Some(typed) = self.shape.typed {
-            let menu = layout.child(last).bounds();
-            // Counts are small, and a cast of f32 ends at the limits.
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "a small number of rows"
-            )]
-            let page =
-                (self.inner(menu).height / self.height(&Item::Heading(String::new()))) as usize;
-            match below_field(self.rows(last), level.cursor, event, page, typed.iced) {
-                Some(Below::Step(step)) => {
-                    self.key(step, layout, shell);
-                    shell.capture_event();
-                    return;
-                }
-                Some(Below::Leave) => {
-                    self.close(shell);
-                    return;
-                }
-                None => {}
-            }
-            if is_press(event) && cursor.is_over(self.face) {
-                // The caret of the field goes there.
-                return;
-            }
-        } else if let Some(step) = step(self.rows(last), level.cursor, event, initials)
-            && look.keyboard
-        {
-            self.key(step, layout, shell);
-            shell.capture_event();
+        let before = self.told();
+        self.hear(event, layout, cursor, shell);
+        if !self.state.open {
+            // That it closed says all.
             return;
         }
-        if self.shape.typed.is_some() && self.grip(event, layout.child(0).bounds(), cursor, shell) {
-            shell.capture_event();
-            return;
+        let now = self.told();
+        let is_in = |all: &[Told<Message>], one: &Told<Message>| {
+            all.iter().any(|(at, row, _)| (*at, *row) == (one.0, one.1))
+        };
+        for one in before.iter().filter(|one| !is_in(&now, one)) {
+            shell.publish(one.2[0].clone());
         }
-        let under = |at| self.under(layout, at);
-        if is_press(event) {
-            let over = cursor.position().and_then(under);
-            self.state.drag = match (event, over) {
-                (Event::Touch(touch::Event::FingerPressed { id, position }), Some((level, _))) => {
-                    Some(Drag {
-                        finger: *id,
-                        level,
-                        last: *position,
-                        scrolls: false,
-                    })
-                }
-                _ => None,
-            };
-            match over {
-                Some((level, Some(row)))
-                    if look.on_press
-                        && *event
-                            == Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) =>
-                {
-                    self.state.pointer = true;
-                    self.run(level, row, shell);
-                }
-                Some((level, row)) => self.state.pressed = row.map(|row| (level, row)),
-                None => {
-                    self.close(shell);
-                    let right = mouse::Event::ButtonPressed(mouse::Button::Right);
-                    if look.right_passes && *event == Event::Mouse(right) {
-                        // It goes on to what lies below, which may open its own menu there.
-                        return;
-                    }
-                }
-            }
-            shell.capture_event();
-            return;
-        }
-        match event {
-            Event::Window(window::Event::RedrawRequested(now)) => self.look(*now, shell),
-            Event::Mouse(mouse::Event::ButtonReleased(_))
-            | Event::Touch(touch::Event::FingerLifted { .. }) => {
-                let over = cursor.position().and_then(under);
-                self.state.drag = None;
-                if let Some((level, row)) = self.state.pressed.take()
-                    && over == Some((level, Some(row)))
-                {
-                    self.state.pointer = true;
-                    self.run(level, row, shell);
-                    shell.capture_event();
-                }
-            }
-            Event::Touch(touch::Event::FingerLost { .. }) => {
-                self.state.pressed = None;
-                self.state.drag = None;
-            }
-            Event::Touch(touch::Event::FingerMoved { id, position }) => {
-                self.drag(*id, *position, layout, shell);
-                // Nothing below follows it, also not the finger that opened the menu by resting.
-                shell.capture_event();
-            }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                if let Some(over) = cursor.position().and_then(under) {
-                    self.hover(over, shell);
-                }
-            }
-            Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
-                if let Some((level, _)) = cursor.position().and_then(under) {
-                    let iced = self.shape.typed.is_some_and(|typed| typed.bar.is_some());
-                    let notch = if iced { ICED_NOTCH } else { 2.0 * look.row };
-                    let by = match delta {
-                        mouse::ScrollDelta::Lines { y, .. } => y * notch,
-                        mouse::ScrollDelta::Pixels { y, .. } => *y,
-                    };
-                    if self.scroll(level, layout.child(level).bounds(), by) {
-                        let at = cursor.position().and_then(|at| self.under(layout, at));
-                        if let Some(over) = at {
-                            self.hover(over, shell);
-                        }
-                        changed(shell);
-                    }
-                }
-                shell.capture_event();
-            }
-            _ => {}
+        for one in now.iter().filter(|one| !is_in(&before, one)) {
+            shell.publish(one.2[1].clone());
         }
     }
 
@@ -734,7 +962,8 @@ where
         cursor: mouse::Cursor,
         _: &Renderer,
     ) -> mouse::Interaction {
-        let typed = self.shape.typed.is_some() && cursor.is_over(self.face);
+        let typed =
+            (self.shape.typed.is_some() || self.field.is_some()) && cursor.is_over(self.face);
         if !self.state.open || typed {
             return mouse::Interaction::None;
         }

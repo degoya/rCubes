@@ -23,6 +23,12 @@ pub const RING_GAP: f32 = 2.0;
 /// The ring that shows the focus.
 pub const RING_WIDTH: f32 = 2.0;
 
+/// How high a row is whose text has this size: its line and some room around it. 24 for a text of 13,
+/// and 28 for 16. What a user wants on top of that is added, as in `row_height(13.0) + 4.0`.
+pub fn row_height(text: f32) -> f32 {
+    (text * 1.3 + 7.0).round()
+}
+
 /// How much room controls and rows take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Density {
@@ -51,5 +57,22 @@ impl Density {
     /// The height of a row in a list or a menu.
     pub const fn row(self) -> f32 {
         self.control()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_height_of_a_row_follows_the_size_of_its_text() {
+        for (text, height) in [(8, 17.0), (13, 24.0), (16, 28.0), (24, 38.0)] {
+            assert_eq!(row_height(text as f32), height, "{text}");
+        }
+        let sizes = || (8..=24).map(|size| size as f32);
+        let heights: Vec<_> = sizes().map(row_height).collect();
+        assert!(heights.is_sorted(), "{heights:?}");
+        // The lines of iced are 1.3 times as high as their text.
+        assert!(sizes().all(|size| row_height(size) > size * 1.3));
     }
 }

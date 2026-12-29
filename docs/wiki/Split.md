@@ -103,4 +103,5 @@ The border is a stop between the two parts.
 - When the window becomes too small, the parts give way, and your program is not told. Neither is it when somebody tries to move the border and it cannot go anywhere. With more room they are as before.
 - Where there is no room for both least sizes, the parts share it as those sizes do.
 - A finger takes the border also a little beside the gap.
+- For a column that can be switched off or gives way, take a [Dock](Dock.md).
 - For three parts, put a split into another one. The least size of the part that holds the inner one has to have room for both parts in it and for the gap, which is 8 wide.

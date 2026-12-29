@@ -22,6 +22,7 @@ mod area;
 mod arrows;
 mod caret;
 mod guard;
+mod held;
 mod label;
 mod letters;
 mod stop;
@@ -38,11 +39,16 @@ pub use label::Label;
 pub(crate) use label::{mark, place};
 #[cfg(test)]
 pub(crate) use letters::HELD;
+#[cfg(feature = "ribbon")]
+pub(crate) use letters::held;
 pub use letters::{Marked, assign};
 pub(crate) use letters::{complete, pressed, small};
 pub(crate) use stop::Focused;
 pub use stop::Stop;
 pub(crate) use stop::has_focus;
+#[cfg(feature = "ribbon")]
+pub(crate) use stop::holds_focus;
+pub(crate) use walk::{HasKeys, Spot, follow, goes};
 pub(crate) use wants::{Held, Wants};
 #[cfg(test)]
 pub(crate) use window::name as name_of;
@@ -63,6 +69,18 @@ pub fn neighbours<'a, T: PartialEq>(
         ),
         None => (None, options.first()),
     }
+}
+
+/// What a block that has letters after Alt has to know of the keys.
+#[cfg(feature = "ribbon")]
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Alone {
+    /// Alt went down and nothing else since. The window that takes a letter for one of its stops ends
+    /// that, because the content does not hear of the letter.
+    pub alt: bool,
+    /// The keys belong to an [`Area`] that the block is not in. The window says so with each key that
+    /// would show the letters.
+    pub covered: bool,
 }
 
 /// Which control something is while the view is built anew: its id, else its label.

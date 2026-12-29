@@ -15,6 +15,8 @@ pub struct Popover {
     pub(crate) gap: f32,
     pub(crate) above: bool,
     pub(crate) centred: bool,
+    pub(crate) right: bool,
+    pub(crate) bottom: f32,
 }
 
 impl Default for Popover {
@@ -33,6 +35,8 @@ impl Popover {
             gap: space::TINY,
             above: false,
             centred: false,
+            right: false,
+            bottom: 0.0,
         }
     }
 
@@ -61,6 +65,21 @@ impl Popover {
     #[must_use]
     pub fn centred(mut self) -> Self {
         self.centred = true;
+        self
+    }
+
+    /// Keeps clear of so much above the lower edge of the window, such as of a line with the state of the
+    /// program. What it has no room for then has to scroll.
+    #[must_use]
+    pub fn bottom(mut self, room: f32) -> Self {
+        self.bottom = room.max(0.0);
+        self
+    }
+
+    /// Has the same right edge as the control, else the same left edge.
+    #[must_use]
+    pub fn right(mut self) -> Self {
+        self.right = true;
         self
     }
 }

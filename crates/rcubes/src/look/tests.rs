@@ -279,6 +279,42 @@ fn ticks(own: &bool) -> Element<'_, ()> {
         .into()
 }
 
+/// Boxes as wide as their row, as a program makes them with iced.
+fn wide_ticks(own: &bool) -> Element<'_, ()> {
+    use iced_widget::{checkbox, column};
+    let words = "All the songs that were heard most in the last year";
+    let row = |on: bool, words: &'static str| -> Element<'_, ()> {
+        if *own {
+            checkbox(on)
+                .label(words)
+                .size(17)
+                .text_size(15)
+                .width(Fill)
+                .on_toggle(|_| ())
+                .into()
+        } else {
+            let tick = super::Tick::checkbox(checkbox::primary);
+            input::checkbox(words, on, Some(()))
+                .look(tick.size(17.0).text(15))
+                .width(Fill)
+                .into()
+        }
+    };
+    column![row(false, "Jazz"), row(true, words)]
+        .spacing(10)
+        .padding(10)
+        .into()
+}
+
+#[test]
+fn a_wide_checkbox_with_a_look_is_the_checkbox_of_the_program() {
+    same(wide_ticks, |_| {});
+    // Beside the words, which is on it all the same.
+    same(wide_ticks, |rig| {
+        rig.point(iced_core::Point::new(300.0, 18.0));
+    });
+}
+
 #[test]
 fn a_checkbox_with_a_look_is_the_checkbox_of_the_program() {
     same(ticks, |_| {});

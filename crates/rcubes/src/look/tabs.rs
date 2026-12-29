@@ -65,6 +65,11 @@ pub struct Tabs {
     pub(crate) spacing: f32,
     /// How thick, and how much shorter at each side.
     pub(crate) mark: (f32, f32),
+    /// Between the face and the bar, and the corners of the bar.
+    pub(crate) mark_gap: f32,
+    pub(crate) mark_radius: f32,
+    /// The bar is as wide as the title in this size and so much more.
+    pub(crate) mark_words: Option<(Pixels, f32)>,
     pub(crate) steady: bool,
     pub(crate) line: f32,
     pub(crate) focus: Focus,
@@ -75,7 +80,7 @@ pub struct Tabs {
 }
 
 /// The chosen one in the colour of the text with a bar below it, the others pale.
-fn usual_tab(theme: &Theme, status: TabStatus) -> TabStyle {
+pub(super) fn usual_tab(theme: &Theme, status: TabStatus) -> TabStyle {
     let colors = Colors::of(theme);
     let color = |role| Color::from(colors.get(role));
     let lit = status.hovered || status.pressed;
@@ -145,6 +150,9 @@ impl Tabs {
             icon: (Pixels(16.0), space::SMALL),
             spacing: 2.0,
             mark: (2.0, 0.0),
+            mark_gap: 0.0,
+            mark_radius: 0.0,
+            mark_words: None,
             steady: false,
             line: 1.0,
             focus: Focus::default(),
@@ -223,6 +231,21 @@ impl Tabs {
     #[must_use]
     pub fn mark_inset(mut self, inset: f32) -> Self {
         self.mark.1 = inset;
+        self
+    }
+
+    /// Between the face of a tab and that bar, and how round the corners of the bar are.
+    #[must_use]
+    pub fn mark_apart(mut self, gap: f32, radius: f32) -> Self {
+        (self.mark_gap, self.mark_radius) = (gap, radius);
+        self
+    }
+
+    /// That bar is as wide as the title would be in this size, in whole dots, and `more` in all. It
+    /// stands in the middle of its tab.
+    #[must_use]
+    pub fn mark_as_words(mut self, size: impl Into<Pixels>, more: f32) -> Self {
+        self.mark_words = Some((size.into(), more));
         self
     }
 

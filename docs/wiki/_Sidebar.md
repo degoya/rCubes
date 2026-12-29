@@ -7,6 +7,8 @@
 - [Checkbox, radio buttons, switch](Checkbox-radio-switch.md)
 - [Text field](Text-field.md)
 - [Number field](Number-field.md)
+- [Date](Date.md)
+- [Time](Time.md)
 - [Slider](Slider.md)
 - [Knob](Knob.md)
 - [Colour picker](Colour-picker.md)
@@ -30,8 +32,13 @@
 
 **Parts of a window**
 
+- [Path bar](Path-bar.md)
 - [Tabs](Tabs.md)
+- [Ribbon](Ribbon.md)
+- [Own ribbon](Own-ribbon.md)
 - [Split](Split.md)
+- [Sections](Sections.md)
+- [Dock](Dock.md)
 - [Shortcut](Shortcut.md)
 
 **Messages**

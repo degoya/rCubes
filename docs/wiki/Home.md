@@ -12,6 +12,8 @@ New here? Begin with [Getting started](Getting-started.md).
 | **[Checkbox, radio buttons, switch](Checkbox-radio-switch.md)**<br>on or off, or one of a few | [![Checkboxes, radio buttons and a switch](pictures/checkbox-radio-switch-light.png)](Checkbox-radio-switch.md) |
 | **[Text field](Text-field.md)**<br>one line of text with its label | [![Two text fields](pictures/text-field-light.png)](Text-field.md) |
 | **[Number field](Number-field.md)**<br>a number with its steps and its unit | [![A number field with two arrows](pictures/number-field-light.png)](Number-field.md) |
+| **[Date](Date.md)**<br>a day, typed or chosen in a month | [![A field for a day and a month](pictures/date-light.png)](Date.md) |
+| **[Time](Time.md)**<br>a time of day, typed or chosen from a list | [![Two fields for a time](pictures/time-light.png)](Time.md) |
 | **[Slider](Slider.md)**<br>a value on a line | [![A slider at 40 %](pictures/slider-light.png)](Slider.md) |
 | **[Knob](Knob.md)**<br>a value on a round scale, many beside each other | [![Two knobs, the second one begins in the middle](pictures/knob-light.png)](Knob.md) |
 | **[Colour picker](Colour-picker.md)**<br>any colour, by mouse, keys or text | [![A colour picker below its button](pictures/colour-picker-open-light.png)](Colour-picker.md) |
@@ -41,8 +43,13 @@ New here? Begin with [Getting started](Getting-started.md).
 
 | Block | |
 | --- | --- |
+| **[Path bar](Path-bar.md)**<br>where one is, and the way back | [![The folders from the root to the open one](pictures/path-bar-light.png)](Path-bar.md) |
 | **[Tabs](Tabs.md)**<br>titles of pages, to choose, close and move | [![Five tabs, one of them chosen](pictures/tabs-light.png)](Tabs.md) |
+| **[Ribbon](Ribbon.md)**<br>tabs with groups of commands that give way in a narrow window | [![A ribbon with three groups](pictures/ribbon-light.png)](Ribbon.md) |
+| **[Own ribbon](Own-ribbon.md)**<br>a page on which people arrange the ribbon themselves | [![A picture of the ribbon above a list of its tabs and groups](pictures/own-ribbon-light.png)](Own-ribbon.md) |
 | **[Split](Split.md)**<br>two parts with a border that can be moved | [![Two parts with a line between them](pictures/split-light.png)](Split.md) |
+| **[Sections](Sections.md)**<br>the places of a side bar, or facts, below headings that fold | [![A side bar with three sections](pictures/sections-light.png)](Sections.md) |
+| **[Dock](Dock.md)**<br>columns beside the main part, which give way in a narrow window | [![A column at each side of the main part](pictures/dock-light.png)](Dock.md) |
 | **[Shortcut](Shortcut.md)**<br>shows a shortcut and records another one | [![Two fields with shortcuts](pictures/shortcut-light.png)](Shortcut.md) |
 
 ## Messages
@@ -80,4 +87,4 @@ New here? Begin with [Getting started](Getting-started.md).
 
 ## State
 
-This is version 0.2 for iced 0.14. It is an early version, and its interface will still change. No person has worked with it on Windows or macOS yet.
+This is version 0.3 for iced 0.14. It is an early version, and its interface will still change. No person has worked with it on Windows or macOS yet.

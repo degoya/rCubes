@@ -407,6 +407,10 @@ where
         viewport: &Rectangle,
     ) {
         let kept = tree.state.downcast_mut::<Kept>();
+        if kept.list.closed.swallows(event) {
+            shell.capture_event();
+            return;
+        }
         // The list closes itself in many ways, and each of them ends in a frame.
         if std::mem::replace(&mut kept.told, kept.list.open) != kept.list.open {
             let message = if kept.told {
@@ -531,12 +535,14 @@ where
             items: &self.items,
             state,
             on_close: None,
+            field: None,
             shape: Shape {
                 label: &self.content.info.label,
                 look: &self.list,
                 wide: true,
                 most: Some(MOST),
                 typed: None,
+                again: false,
                 roles: (Role::List, Role::ListItem),
             },
         })))

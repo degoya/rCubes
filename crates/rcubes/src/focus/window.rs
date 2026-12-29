@@ -14,8 +14,9 @@ use super::above::Above;
 use super::arrows;
 use super::caret::{self, Caret};
 use super::guard::{self, Guard};
+use super::held::Held;
 use super::letters;
-use super::walk::{self, Run, Seen, Survey, Who, Zone};
+use super::walk::{self, Holds, Run, Seen, Survey, Who, Zone};
 use crate::Element;
 
 /// Goes round everything in a window: Tab and Shift+Tab walk its stops and fields in the order of
@@ -83,6 +84,16 @@ fn everywhere<Message, Renderer: iced_core::Renderer>(
     }
 }
 
+/// All stops as they are now.
+fn look<Message, Renderer: iced_core::Renderer>(
+    content: &mut Element<'_, Message, Renderer>,
+    tree: &mut Tree,
+    place: (Layout<'_>, Size),
+    renderer: &Renderer,
+) -> Survey {
+    Survey::of(&mut |operation| everywhere(content, tree, place, renderer, operation))
+}
+
 /// Moves the focus into areas and back, and the caret with it.
 fn settle<Message, Renderer: iced_core::text::Renderer>(
     state: &mut State,
@@ -102,14 +113,19 @@ fn settle<Message, Renderer: iced_core::text::Renderer>(
     moved
 }
 
-/// Something that had the focus when an area opened.
+/// Something that had the focus.
 #[derive(Debug, Clone)]
 struct Place {
     area: Option<u64>,
     who: Who,
-    at: usize,
+    column: Option<Id>,
+    nth: usize,
+    /// What stands there gave the focus up by itself and does not want it back.
+    left: bool,
     /// Where somebody wrote in it.
     caret: Option<Caret>,
+    /// Where the work was, when this stands beside it.
+    work: Option<Box<Place>>,
 }
 
 impl Place {
@@ -117,8 +133,11 @@ impl Place {
         Self {
             area: zone.key,
             who: seen.who.clone(),
-            at: seen.at,
+            column: seen.column.clone(),
+            nth: seen.nth,
+            left: false,
             caret: None,
+            work: None,
         }
     }
 }
@@ -128,19 +147,36 @@ struct Open {
     before: Option<Place>,
 }
 
+/// Whether a key led somewhere within a control. Some controls keep that place in the program, so it
+/// is known only when the view was built anew.
+#[derive(Clone, Copy, PartialEq)]
+enum Led {
+    No,
+    Key,
+    Anew,
+}
+
 /// What the window keeps while the view is built anew.
 struct State {
     /// The view was built anew, so areas may have come or gone.
     stale: bool,
+    led: Led,
     /// The areas, from the bottom to the top.
     open: Vec<Open>,
     guard: Option<Guard>,
+    held: Held,
     /// The guard of the area on top, to begin again.
     unasked: Option<std::time::Duration>,
     /// The last click. Tab goes on from there, as in Windows.
     clicked: Option<Point>,
     /// Where the focus was before it went to something beside the work.
     work: Option<Place>,
+    /// Where the focus is while it is in a column.
+    beside: Option<Place>,
+    /// Where the work was when a finger went down. Some take the focus only when it is lifted.
+    touched: Option<Place>,
+    /// The column that knows that something opened from it has the focus.
+    holds: Option<Id>,
     /// Where the caret goes in the field that got the focus back.
     caret: Option<Caret>,
     /// The size of the window.
@@ -148,22 +184,106 @@ struct State {
 }
 
 impl State {
-    /// Notes where the work is when the focus leaves it for something beside it.
-    fn leave(&mut self, survey: &Survey, to: &Seen) {
-        if !to.aside {
+    /// Notes where the work is, before the focus may leave it for something beside it. Without a focus
+    /// it is the main part between columns.
+    fn note(&mut self, survey: &Survey) {
+        if let Some((zone, seen)) = survey.focused() {
+            if !seen.aside {
+                self.work = Some(Place::of(zone, seen));
+            }
+        } else if self.work.is_none() {
+            let zone = survey.active();
+            self.work = zone.home().map(|home| Place::of(zone, home));
+        }
+    }
+
+    /// Follows the focus to where it is now. Only beside the work the way back is needed.
+    fn follow(&mut self, now: Option<(&Zone, &Seen)>) {
+        if !now.is_some_and(|(_, seen)| seen.aside) {
             self.work = None;
-        } else if let Some((zone, seen)) = survey.focused()
-            && !seen.aside
-        {
-            self.work = Some(Place::of(zone, seen));
+        }
+        let in_column = now.filter(|(_, seen)| seen.column.is_some());
+        self.beside = in_column.map(|(zone, seen)| Place::of(zone, seen));
+    }
+
+    /// The window itself leads the focus there.
+    fn lead(&mut self, survey: &Survey, to: &Seen) {
+        if to.aside {
+            self.note(survey);
+        }
+        self.follow(Some((survey.active(), to)));
+    }
+
+    /// Escape leads out of a column, back to the work. A text field uses the key only to give up the
+    /// focus, and then nothing would have it.
+    fn leave_column(&mut self, used: bool, run: Run<'_>) -> bool {
+        let survey = Survey::of(run);
+        let zone = survey.active();
+        let focused = zone.focused().map(|at| &zone.stops[at]);
+        let in_column =
+            focused.map_or(self.beside.is_some(), |stop| stop.column.is_some() && !used);
+        let leaves = in_column || focused.is_none() && self.work.is_some();
+        if !leaves || survey.records {
+            return false;
+        }
+        let work = self.work.take().filter(|place| place.area == zone.key);
+        let back = work.and_then(|place| again(zone, &place));
+        let to = back.or(zone.home());
+        // A main part that has nothing for the focus gets the keys without one.
+        if to.is_some() || in_column {
+            self.beside = None;
+            walk::give(to.map(|to| to.at), false, run);
+        }
+        to.is_some() || in_column
+    }
+
+    /// Where the focus goes on when it was at this place and the view changed since.
+    fn back<'a>(&mut self, zone: &'a Zone, mut place: Place) -> Option<&'a Seen> {
+        let work = place.work.take().map(|work| *work);
+        let near = || nearest(zone, &place);
+        let there = again(zone, &place).or_else(near);
+        if let Some(seen) = there.filter(|_| !place.left) {
+            self.caret = place.caret.filter(|_| seen.who == place.who);
+            self.follow(Some((zone, seen)));
+            self.work = work;
+            return Some(seen);
+        }
+        // It stood beside the work and is gone.
+        let work = work.and_then(|work| again(zone, &work));
+        work.or_else(|| place.column.and_then(|_| zone.home()))
+    }
+
+    /// Tells the columns when something that was opened from one has the focus, or no more.
+    fn hold(&mut self, run: Run<'_>) {
+        let mut top = self.open.last();
+        let mut holds = None;
+        // Two that opened each other in turn would else lead round for ever.
+        for _ in 0..self.open.len() {
+            let Some(before) = top.and_then(|open| open.before.as_ref()) else {
+                break;
+            };
+            holds.clone_from(&before.column);
+            if holds.is_some() {
+                break;
+            }
+            let below = |open: &&Open| Some(open.key) == before.area;
+            top = self.open.iter().find(below);
+        }
+        if holds != self.holds {
+            self.holds.clone_from(&holds);
+            run(&mut Holds(holds));
         }
     }
 
     /// Looks which areas came and went, and moves the focus into them and back. Says whether it
     /// did. The caret is that of the field with the focus.
     fn settle(&mut self, now: Instant, caret: Option<Caret>, run: Run<'_>) -> bool {
-        self.stale = false;
         let survey = Survey::of(run);
+        // Until that closes the focus is nowhere, and is not lost.
+        self.stale = survey.has_keys;
+        if survey.has_keys {
+            return false;
+        }
         let areas: Vec<_> = survey.areas().iter().filter_map(|area| area.key).collect();
         let was = self.open.last().map(|open| open.key);
         let mut back = None;
@@ -172,10 +292,18 @@ impl State {
         }
         self.open.retain(|open| areas.contains(&open.key));
         let focused = survey.focused();
+        // What had the focus in a column may have gone in the same step.
+        let gone = self.beside.take().filter(|_| focused.is_none());
+        let gone = gone.map(|place| Place {
+            work: self.work.clone().map(Box::new),
+            ..place
+        });
         let mut before = focused.map(|(zone, seen)| Place {
             caret,
+            work: self.work.clone().filter(|_| seen.aside).map(Box::new),
             ..Place::of(zone, seen)
         });
+        before = before.or_else(|| gone.clone());
         for key in areas {
             if self.open.iter().any(|open| open.key == key) {
                 continue;
@@ -185,6 +313,7 @@ impl State {
             let before = other.or(back.take());
             self.open.push(Open { key, before });
         }
+        self.hold(run);
 
         let active = survey.active();
         if active.key == was {
@@ -194,36 +323,42 @@ impl State {
                 walk::give(None, false, run);
                 return true;
             }
-            if let Some((_, seen)) = focused {
-                if !seen.aside {
-                    self.work = None;
-                }
+            if focused.is_some() {
+                self.follow(focused);
                 return false;
             }
-            // What had the focus beside the work is gone.
             let work = self.work.take().filter(|place| place.area == active.key);
-            let to = work.and_then(|place| again(&active.stops, &place));
-            if let Some(to) = to {
-                walk::give(Some(to.at), false, run);
-            }
+            let to = if let Some(gone) = gone.filter(|place| place.area == active.key) {
+                // Nobody led the focus away, so nothing scrolls.
+                let to = self.back(active, gone);
+                walk::hand(to.map(|to| to.at), false, run);
+                to
+            } else {
+                // What had the focus beside the work is gone.
+                let to = work.and_then(|place| again(active, &place));
+                if let Some(to) = to {
+                    walk::give(Some(to.at), false, run);
+                }
+                to
+            };
             return to.is_some();
         }
         self.work = None;
         self.unasked = active.unasked;
         self.guard = self.unasked.map(|pause| Guard::new(pause, now));
         self.clicked = None;
-        let to = match active.focused() {
-            Some(at) => Some(&active.stops[at]),
-            None => back
-                .filter(|place| place.area == active.key)
-                .and_then(|place| {
-                    let seen = again(&active.stops, &place)?;
-                    self.caret = place.caret;
-                    Some(seen)
-                })
-                .or(active.first().filter(|_| active.key.is_some())),
+        let back = back.filter(|place| place.area == active.key);
+        let mut still = false;
+        let to = if let Some(at) = active.focused() {
+            self.follow(Some((active, &active.stops[at])));
+            Some(&active.stops[at])
+        } else {
+            still = back.as_ref().is_some_and(|place| place.column.is_some());
+            let to = back.and_then(|place| self.back(active, place));
+            to.or(active.first().filter(|_| active.key.is_some()))
         };
-        walk::give(to.map(|to| to.at), false, run);
+        let give = if still { walk::hand } else { walk::give };
+        give(to.map(|to| to.at), false, run);
         true
     }
 
@@ -233,13 +368,20 @@ impl State {
             // Until now the keys went to another window.
             self.guard = self.unasked.map(|pause| Guard::new(pause, now));
         }
+        let late = self.held.is_late(event, run);
         if let Some(guard) = &mut self.guard
             && guard::answers(event)
         {
             if guard.ignores(now) {
+                self.held.forget();
                 return true;
             }
-            self.guard = None;
+            if !late {
+                self.guard = None;
+            }
+        }
+        if late {
+            return true;
         }
         if let Some((arrow, held)) = arrows::pressed(event) {
             let survey = Survey::of(run);
@@ -248,7 +390,7 @@ impl State {
             }
             let to = survey.active().toward(arrow);
             if let Some(to) = to.filter(|_| !held) {
-                self.leave(&survey, to);
+                self.lead(&survey, to);
                 walk::give(Some(to.at), false, run);
             }
             return to.is_some();
@@ -268,7 +410,7 @@ impl State {
             Event::Keyboard(keyboard::Event::KeyPressed { repeat: true, .. })
         );
         if !repeat {
-            self.leave(&survey, to);
+            self.lead(&survey, to);
             walk::give(Some(to.at), press, run);
         }
         true
@@ -277,28 +419,72 @@ impl State {
     /// Tab and Shift+Tab, when nothing in the content used them.
     fn walk(&mut self, back: bool, run: Run<'_>) -> bool {
         let survey = Survey::of(run);
-        let stops = &survey.active().stops;
         let clicked = self.clicked.take();
-        let from = survey
-            .active()
-            .focused()
-            .or_else(|| clicked.and_then(|point| survey.under(point)));
-        let to = walk::next(stops.len(), from, back);
+        let zone = survey.active();
+        let stops = &zone.stops;
+        let focused = zone.focused();
+        let from = focused.or_else(|| clicked.and_then(|point| survey.under(point)));
+        let to = zone.after(from, back);
+        if let (Some(from), Some(to)) = (focused, to) {
+            let from = &stops[from];
+            let round = if back {
+                to.at >= from.at
+            } else {
+                to.at <= from.at
+            };
+            if round && from.column.is_some() && from.column == to.column {
+                // There is nothing but this column. The keys go to the main part all the same.
+                self.follow(None);
+                walk::give(None, false, run);
+                return true;
+            }
+        }
         if let Some(to) = to {
-            self.leave(&survey, &stops[to]);
-            walk::give(Some(stops[to].at), false, run);
+            self.lead(&survey, to);
+            walk::give(Some(to.at), false, run);
         }
         to.is_some()
     }
 }
 
 /// Finds something again: at its old number if it is still there, else wherever it is now.
-fn again<'a>(stops: &'a [Seen], place: &Place) -> Option<&'a Seen> {
-    let old = stops.iter().find(|stop| stop.at == place.at);
-    let same = |stop: &&Seen| stop.who == place.who;
+fn again<'a>(zone: &'a Zone, place: &Place) -> Option<&'a Seen> {
+    // What stands in another column is not the same, whatever its label is.
+    let same = |stop: &&Seen| stop.who == place.who && stop.column == place.column;
+    let old = |stop: &&Seen| same(stop) && stop.nth == place.nth;
     let nameless = place.who == Who::Field(None);
-    let new = || stops.iter().find(same).filter(|_| !nameless);
-    old.filter(same).or_else(new)
+    let new = || zone.stops.iter().find(same).filter(|_| !nameless);
+    zone.stops.iter().find(old).or_else(new)
+}
+
+/// What is at a place of a column now, or closest to it. Nothing when the column does not stand.
+fn nearest<'a>(zone: &'a Zone, place: &Place) -> Option<&'a Seen> {
+    let column = place.column.as_ref()?;
+    let there = zone.stops.iter();
+    let there = there.filter(|stop| stop.column.as_ref() == Some(column));
+    there.min_by_key(|stop| stop.nth.abs_diff(place.nth))
+}
+
+/// Escape alone. What a held one closed, its repeats do not leave, too.
+fn escape(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: Key::Named(Named::Escape),
+            modifiers,
+            repeat: false,
+            ..
+        }) if modifiers.is_empty()
+    )
+}
+
+/// Whether a key may be one that shows the letters of a ribbon.
+#[cfg(feature = "ribbon")]
+fn shows_letters(event: &Event) -> bool {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event else {
+        return false;
+    };
+    matches!(key, Key::Named(Named::Alt | Named::F10))
 }
 
 /// Tab as `false`, Shift+Tab as `true`.
@@ -323,18 +509,27 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State {
             stale: true,
+            led: Led::No,
             open: Vec::new(),
             guard: None,
+            held: Held::default(),
             unasked: None,
             clicked: None,
             work: None,
+            beside: None,
+            touched: None,
+            holds: None,
             caret: None,
             size: Size::ZERO,
         })
     }
 
     fn diff(&self, tree: &mut Tree) {
-        tree.state.downcast_mut::<State>().stale = true;
+        let state = tree.state.downcast_mut::<State>();
+        state.stale = true;
+        if state.led == Led::Key {
+            state.led = Led::Anew;
+        }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
 
@@ -365,10 +560,23 @@ where
         }
         // iced itself goes on with what lies in the overlay.
         operation.container(self.id.as_ref(), layout.bounds());
+        // It may give the focus to something beside the work.
+        let place = (layout, state.size);
+        let before = look(content, child, place, renderer);
+        // Who only takes it away from there does not end the work.
+        let from_beside = |(_, seen): (&Zone, &Seen)| seen.aside && seen.column.is_none();
+        let work = state.work.clone();
+        let work = work.filter(|_| before.focused().is_none_or(from_beside));
+        state.note(&before);
         operation.traverse(&mut |operation| {
             let content = content.as_widget_mut();
             content.operate(child, layout, renderer, operation);
         });
+        let after = look(content, child, place, renderer);
+        state.follow(after.focused());
+        if after.focused().is_none() {
+            state.work = work;
+        }
     }
 
     fn update(
@@ -393,26 +601,65 @@ where
         let mut run = |operation: &mut dyn Operation| {
             everywhere(content, child, place, renderer, operation);
         };
+        if state.led == Led::Anew {
+            state.led = Led::No;
+            walk::follow(&mut run);
+        }
+        #[cfg(feature = "ribbon")]
+        if shows_letters(event) {
+            walk::Cover::tell(&mut run);
+        }
         if !shell.is_event_captured() && state.before(event, now, &mut run) {
             shell.capture_event();
             shell.request_redraw();
             return;
         }
+        let clicked = match event {
+            Event::Mouse(mouse::Event::ButtonPressed(_)) => Some(cursor.position()),
+            Event::Touch(touch::Event::FingerPressed { position, .. }) => Some(Some(*position)),
+            _ => None,
+        };
+        if clicked.is_some() {
+            state.note(&Survey::of(&mut run));
+        }
         content.as_widget_mut().update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(_)) => {
-                state.clicked = cursor.position();
-                state.guard = None;
-                state.work = None;
+        if let Some(clicked) = clicked {
+            state.clicked = clicked;
+            state.guard = None;
+            let work = state.work.clone();
+            state.follow(look(content, child, place, renderer).focused());
+            state.touched = work.filter(|_| matches!(event, Event::Touch(_)));
+        }
+        if matches!(event, Event::Touch(touch::Event::FingerLifted { .. }))
+            && let Some(work) = state.touched.take()
+        {
+            let survey = look(content, child, place, renderer);
+            if survey.focused().is_some_and(|(_, seen)| seen.aside) {
+                state.work.get_or_insert(work);
+                state.follow(survey.focused());
             }
-            Event::Touch(touch::Event::FingerPressed { position, .. }) => {
-                state.clicked = Some(*position);
-                state.guard = None;
-                state.work = None;
+        }
+        if escape(event) {
+            let mut run = |operation: &mut dyn Operation| {
+                everywhere(content, child, place, renderer, operation);
+            };
+            if state.leave_column(shell.is_event_captured(), &mut run) {
+                shell.capture_event();
+                shell.request_redraw();
             }
-            _ => {}
+        }
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::WheelScrolled { .. }) | Event::Touch(_)
+        ) {
+            // Somebody looks elsewhere.
+            state.led = Led::No;
+        }
+        if walk::goes(event) && shell.is_event_captured() {
+            state.led = Led::Key;
+            walk::follow(&mut |operation| everywhere(content, child, place, renderer, operation));
         }
         if let Some(back) = tab(event)
             && !shell.is_event_captured()
@@ -424,6 +671,10 @@ where
                 shell.capture_event();
                 shell.request_redraw();
             }
+        }
+        // Only now it can be told from a control that goes with the next view.
+        if let Some(beside) = &mut state.beside {
+            beside.left = look(content, child, place, renderer).focused().is_none();
         }
     }
 
@@ -437,10 +688,9 @@ where
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let content = self.content.as_widget_mut();
         let above = content.overlay(&mut tree.children[0], layout, renderer, viewport, moved)?;
-        Some(match &self.id {
-            Some(id) => overlay::Element::new(Box::new(Above { above, id })),
-            None => above,
-        })
+        let id = self.id.as_ref();
+        let held = &mut tree.state.downcast_mut::<State>().held;
+        Some(overlay::Element::new(Box::new(Above { above, id, held })))
     }
 }
 

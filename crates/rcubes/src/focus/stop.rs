@@ -1,7 +1,7 @@
 //! One control that the keyboard can reach.
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
-use iced_core::widget::operation::Focusable;
+use iced_core::widget::operation::{Focusable, TextInput};
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Border, Clipboard, Color, Event, Layout, Rectangle, Shell, Theme, Widget, mouse, renderer,
@@ -54,12 +54,7 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
             content: content.into(),
             kind,
             key: key(&label),
-            info: Info {
-                role,
-                label,
-                description: None,
-                state: access::State::default(),
-            },
+            info: Info::new(role, label),
             on_press: None,
             on_previous: None,
             on_next: None,
@@ -180,6 +175,21 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
         self
     }
 
+    /// The keys that do the same, in words.
+    #[must_use]
+    pub fn keys(mut self, keys: impl Into<String>) -> Self {
+        self.info.state.keys = Some(keys.into());
+        self
+    }
+
+    /// The keys that lead to it one after the other, in words.
+    #[cfg(feature = "ribbon")]
+    #[must_use]
+    pub(crate) fn letters(mut self, letters: Option<String>) -> Self {
+        self.info.state.letters = letters;
+        self
+    }
+
     /// Whether it is on or chosen.
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
@@ -262,6 +272,59 @@ impl<Message, Renderer> Stop<'_, Message, Renderer> {
     }
 }
 
+impl<Message, Renderer: iced_core::Renderer> Stop<'_, Message, Renderer> {
+    /// Ends the marking of words in a field when its text is another one by now. iced would go on from
+    /// a place that the text may no longer have, and that ends the program (iced 0.14.2).
+    #[expect(clippy::too_many_arguments, reason = "as in `Widget::update`")]
+    fn unmark(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        viewport: &Rectangle,
+    ) {
+        let state = tree.state.downcast_mut::<State>();
+        let begins = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        ) && cursor.is_over(layout.bounds());
+        let moves = matches!(
+            event,
+            Event::Mouse(mouse::Event::CursorMoved { .. })
+                | Event::Touch(touch::Event::FingerMoved { .. })
+        );
+        let ends = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+        );
+        if ends {
+            state.marked = None;
+        }
+        if !begins && (!moves || state.marked.is_none()) {
+            return;
+        }
+        let content = self.content.as_widget_mut();
+        let child = &mut tree.children[0];
+        let mut text = Text(String::new());
+        content.operate(child, layout, renderer, &mut text);
+        if begins {
+            state.marked = Some(text.0);
+        } else if state.marked.take_if(|marked| *marked != text.0).is_some() {
+            let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+            let mut nothing = Vec::new();
+            let shell = &mut Shell::new(&mut nothing);
+            content.update(
+                child, &up, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+    }
+}
+
 /// What a stop keeps while the view is built anew. The operations of `walk` read it.
 #[derive(Debug)]
 pub(super) struct State {
@@ -273,6 +336,8 @@ pub(super) struct State {
     pub safe: bool,
     /// Its letter was pressed: it presses itself with the next event it sees.
     pub armed: bool,
+    /// The text of a field when a button or a finger went down on it, until that comes up.
+    marked: Option<String>,
 }
 
 impl State {
@@ -309,6 +374,19 @@ impl Operation for Focused {
     }
 }
 
+/// The text of a field of iced.
+struct Text(String);
+
+impl Operation for Text {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn text_input(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn TextInput) {
+        state.text().clone_into(&mut self.0);
+    }
+}
+
 /// Whether something in this part of the view has the keyboard.
 pub(crate) fn has_focus<Message, Renderer: iced_core::Renderer>(
     content: &mut Element<'_, Message, Renderer>,
@@ -320,6 +398,13 @@ pub(crate) fn has_focus<Message, Renderer: iced_core::Renderer>(
     let content = content.as_widget_mut();
     content.operate(tree, layout, renderer, &mut focused);
     focused.0
+}
+
+/// The same for a part whose controls are stops, where only its state is left.
+#[cfg(feature = "ribbon")]
+pub(crate) fn holds_focus(tree: &Tree) -> bool {
+    let is_stop = tree.tag == tree::Tag::of::<State>();
+    is_stop && tree.state.downcast_ref::<State>().focused || tree.children.iter().any(holds_focus)
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Stop<'_, Message, Renderer>
@@ -342,6 +427,7 @@ where
             letter: self.letter,
             safe: self.safe,
             armed: false,
+            marked: None,
         })
     }
 
@@ -357,6 +443,7 @@ where
             letter: self.letter,
             safe: self.safe,
             armed: state.armed && same,
+            marked: state.marked.take(),
         };
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -380,6 +467,11 @@ where
             // The field comes first, so that what follows is known to be about it.
             content.operate(child, layout, renderer, operation);
             content.operate(child, layout, renderer, &mut focused);
+            if state.focused {
+                // A button had the focus and became this field. Told once, so that the focus finds back.
+                // The field has the id.
+                operation.focusable(None, bounds, state);
+            }
         } else if state.enabled && is_reached {
             operation.focusable(id, bounds, state);
         }
@@ -409,6 +501,10 @@ where
         {
             shell.publish(message.clone());
         }
+        if self.kind == Kind::Field {
+            self.unmark(tree, event, layout, cursor, renderer, clipboard, viewport);
+        }
+        let state = tree.state.downcast_mut::<State>();
         self.content.as_widget_mut().update(
             &mut tree.children[0],
             event,

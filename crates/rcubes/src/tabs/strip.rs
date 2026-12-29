@@ -18,7 +18,7 @@ use super::fit::{target, visible};
 use super::{Tab, Tabs};
 use crate::Element;
 use crate::access::{self, Info, Role};
-use crate::float::{Entry, Item, Listed, Open, Shape, Tooltip};
+use crate::float::{Entry, Item, Listed, Open, Shape, Tooltip, paint};
 use crate::focus::Held;
 use crate::icon::{Icon, icon};
 use crate::look::{self, Focus, TabStatus, TabStyle};
@@ -62,6 +62,8 @@ struct Laid {
     /// The tabs with their marks. Those that do not show have no size.
     tabs: Vec<Rectangle>,
     more: Option<Rectangle>,
+    /// How much shorter the marks are, where that depends on the words.
+    insets: Vec<f32>,
     /// All tabs together, without the line below them.
     all: Size,
 }
@@ -218,10 +220,24 @@ where
         laid.shown.len() == self.count()
     }
 
+    /// What the mark takes below a face.
+    fn below(&self) -> f32 {
+        self.look.mark.0 + self.look.mark_gap
+    }
+
+    /// How much shorter than its tab the mark is at each side.
+    fn inset(&self, laid: &Laid, part: Part) -> f32 {
+        match part {
+            Part::Tab(at) => laid.insets.get(at).copied(),
+            _ => None,
+        }
+        .unwrap_or(self.look.mark.1)
+    }
+
     /// The face of a tab without the mark below it.
     fn ground(&self, place: Rectangle) -> Rectangle {
         Rectangle {
-            height: (place.height - self.look.mark.0).max(0.0),
+            height: (place.height - self.below()).max(0.0),
             ..place
         }
     }
@@ -567,7 +583,11 @@ where
 {
     let mut title = shortened(tab.title.clone())
         .cut(look.cut)
-        .shaping(look.shaping);
+        .shaping(match tab.fixed_to {
+            // Only then the ellipsis stands where the title was measured to end.
+            Some(_) => text::Shaping::Advanced,
+            None => look.shaping,
+        });
     if let Some(words) = tab.long.take() {
         title = title.told(words);
     }
@@ -604,15 +624,35 @@ where
         }
         _ => title.into(),
     };
+    let (mut widest, mut padding, mut tip) = (look.widest, look.padding, look.tip.clone());
+    if let Some((width, side)) = tab.fixed_to {
+        // A title takes half a dot more than its room.
+        widest = widest.min(width - 2.0 * side - 0.5).max(0.0);
+        (padding.left, padding.right) = (side, side);
+        // The hint is that of the whole tab.
+        tip.gap += look.mark.0 + look.mark_gap;
+    }
     let row = Row::new()
         .push(tab.sign.take())
         .push(icon)
-        .push(container(title).max_width(look.widest))
+        .push(container(title).max_width(widest))
         .spacing(look.icon.1)
         .align_y(Alignment::Center);
-    let face = tall(container(row).padding(look.padding), look);
+    let mut face = tall(container(row).padding(padding), look);
+    if let Some((width, _)) = tab.fixed_to {
+        face = face.width(width);
+    }
     let words = tab.hint.clone().unwrap_or_default();
-    Tooltip::new(face, words).look(look.tip.clone()).into()
+    Tooltip::new(face, words).look(tip).into()
+}
+
+/// How long the mark of a tab is that goes with its words, in this size and so much longer.
+fn marked<R: text::Renderer<Font = Font>>(
+    title: &str,
+    (size, font): (iced_core::Pixels, Font),
+    more: f32,
+) -> f32 {
+    paint::width::<R>(title, (size, font, text::Shaping::Advanced)).ceil() + more
 }
 
 fn text_color(color: Option<Color>) -> iced_widget::text::Style {
@@ -642,8 +682,32 @@ where
         let size = node.size();
         (
             node,
-            Size::new(size.width + more, size.height + self.look.mark.0),
+            Size::new(size.width + more, size.height + self.below()),
         )
+    }
+
+    /// Sets all tabs in one line, however long. A mark that is wider than its tab keeps the others away.
+    fn in_row(&self, sizes: &[Size], renderer: &R) -> Laid {
+        let font = self.look.font.unwrap_or_else(|| renderer.default_font());
+        let tabs = self.tabs.tabs.iter().zip(sizes);
+        let over: Vec<f32> = tabs
+            .map(|(tab, size)| match self.look.mark_words {
+                Some((words, more)) if tab.fixed_to.is_none() => {
+                    (marked::<R>(&tab.title, (words, font), more) - size.width).max(0.0)
+                }
+                _ => 0.0,
+            })
+            .collect();
+        let sizes = sizes.iter().zip(&over);
+        let sizes: Vec<_> = sizes
+            .map(|(size, over)| Size::new(size.width + over, size.height))
+            .collect();
+        let mut laid = self.in_lines(&sizes, f32::INFINITY);
+        for (place, over) in laid.tabs.iter_mut().zip(over) {
+            place.x += over / 2.0;
+            place.width -= over;
+        }
+        laid
     }
 
     /// Sets the tabs in one line, and the button behind them when some have no room.
@@ -668,7 +732,7 @@ where
         let high = |size: &Size| size.height;
         let height = sizes[shown.clone()].iter().map(high).fold(0.0, f32::max);
         let height = if hides {
-            height.max(button.height + self.look.mark.0)
+            height.max(button.height + self.below())
         } else {
             height
         };
@@ -681,7 +745,7 @@ where
             x += size.width + spacing;
         }
         let more = hides.then(|| {
-            let size = Size::new(button.width, button.height + self.look.mark.0);
+            let size = Size::new(button.width, button.height + self.below());
             Rectangle::new(Point::new(x, height - size.height), size)
         });
         let right = more.map_or((x - spacing).max(0.0), |more| more.x + more.width);
@@ -689,6 +753,7 @@ where
             shown,
             tabs,
             more,
+            insets: Vec::new(),
             all: Size::new(right, height),
         }
     }
@@ -714,6 +779,7 @@ where
             shown: 0..sizes.len(),
             tabs,
             more: None,
+            insets: Vec::new(),
             all,
         }
     }
@@ -763,10 +829,12 @@ where
         let limits = limits.width(self.tabs.width);
         let width = limits.max().width;
         let count = self.count();
+        // One that ends at the edge is whole all the same.
+        let room = if self.tabs.ends { f32::INFINITY } else { width };
         let mut nodes = vec![Node::new(Size::ZERO); self.parts.len()];
         let mut sizes = Vec::with_capacity(count);
         for (at, place) in nodes.iter_mut().enumerate().take(count) {
-            let (node, size) = self.measure(at, tree, renderer, width);
+            let (node, size) = self.measure(at, tree, renderer, room);
             *place = node;
             sizes.push(size);
         }
@@ -795,9 +863,22 @@ where
                 }
             }
             laid
+        } else if self.tabs.ends {
+            self.in_row(&sizes, renderer)
         } else {
             self.in_lines(&sizes, width)
         };
+        if let Some((size, more)) = self.look.mark_words {
+            let font = self.look.font.unwrap_or_else(|| renderer.default_font());
+            let tabs = self.tabs.tabs.iter().zip(&laid.tabs);
+            let inset = tabs.map(|(tab, place)| {
+                if let Some((_, side)) = tab.fixed_to {
+                    return side;
+                }
+                (place.width - marked::<R>(&tab.title, (size, font), more)) / 2.0
+            });
+            laid.insets = inset.collect();
+        }
         for at in laid.shown.clone() {
             let place = laid.tabs[at];
             nodes[at].move_to_mut(place.position());
@@ -861,10 +942,15 @@ where
                 state: access::State {
                     checked: Some(is_chosen),
                     position: Some((at + 1, self.tabs.tabs.len())),
+                    letters: tab.letters.clone(),
                     ..access::State::default()
                 },
             };
-            let place = state.laid.tabs[at] + moved;
+            let mut place = state.laid.tabs[at] + moved;
+            // One that is whole keeps its place to the last digit.
+            if self.tabs.ends && place.x + place.width > bounds.x + bounds.width {
+                place = place.intersection(&bounds).unwrap_or_default();
+            }
             access::report(operation, None, place, &info, state.focused && is_chosen);
         }
         if let (Some(place), Some(more)) = (state.laid.more, &self.tabs.more) {
@@ -907,7 +993,8 @@ where
         let state = tree.state.downcast_mut::<State<Key>>();
         // For the hints: a tab itself takes nothing. While one is dragged there are none.
         let drags = state.press.as_ref().is_some_and(|press| press.moves);
-        let theirs = if drags {
+        let beyond = self.tabs.ends && !cursor.is_over(layout.bounds());
+        let theirs = if drags || beyond {
             mouse::Cursor::Unavailable
         } else {
             cursor
@@ -1048,6 +1135,15 @@ where
         let bounds = layout.bounds();
         let moved = Vector::new(bounds.x, bounds.y);
         let row = self.look.row.style(theme, ());
+        let is_cut = self.tabs.ends
+            && state
+                .laid
+                .tabs
+                .iter()
+                .any(|tab| tab.x + tab.width > bounds.width);
+        if is_cut {
+            renderer.start_layer(bounds);
+        }
         let fill = |renderer: &mut R, bounds, border, ground: Background| {
             let quad = renderer::Quad {
                 bounds,
@@ -1097,14 +1193,15 @@ where
                     renderer.fill_quad(quad, style.ground.unwrap_or(none));
                 }
                 if let Some(mark) = style.mark {
-                    let (high, inset) = self.look.mark;
+                    let (high, inset) = (self.look.mark.0, self.inset(&state.laid, part));
                     let below = Rectangle {
                         x: place.x + inset,
                         y: place.y + place.height - high,
                         width: (place.width - 2.0 * inset).max(0.0),
                         height: high,
                     };
-                    fill(renderer, below, Border::default(), mark.into());
+                    let border = Border::default().rounded(self.look.mark_radius);
+                    fill(renderer, below, border, mark.into());
                 }
             }
             let ink = renderer::Style {
@@ -1141,6 +1238,9 @@ where
         {
             fill(renderer, mark, Border::default(), row.place.into());
         }
+        if is_cut {
+            renderer.end_layer();
+        }
     }
 
     fn overlay<'b>(
@@ -1164,12 +1264,14 @@ where
                 items: &self.items,
                 state: &mut state.list,
                 on_close: None,
+                field: None,
                 shape: Shape {
                     label: self.tabs.more.as_ref().map_or("", |more| &more.words),
                     look: &self.look.list,
                     wide: false,
                     most: None,
                     typed: None,
+                    again: false,
                     roles: (Role::List, Role::ListItem),
                 },
             })));

@@ -3,10 +3,11 @@
 use std::any::Any;
 use std::time::Duration;
 
+use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::widget::operation::scrollable::AbsoluteOffset;
 use iced_core::widget::operation::{Focusable, Scrollable};
 use iced_core::widget::{Id, Operation};
-use iced_core::{Point, Rectangle, Vector};
+use iced_core::{Event, Point, Rectangle, Vector};
 
 use super::area::Edge;
 use super::arrows::{self, Arrow};
@@ -38,11 +39,25 @@ pub(super) struct Seen {
     safe: bool,
     /// It stands beside the work, see [`Edge::Aside`].
     pub aside: bool,
+    /// The column it stands in, see [`Edge::Docked`].
+    pub column: Option<Id>,
+    /// Its number among those of the same column, or among all that are in none. So it stays when
+    /// a column comes or goes.
+    pub nth: usize,
     /// The row of buttons that it is one of.
     row: Option<usize>,
+    /// Tab passes all of that row but one.
+    in_bar: bool,
     bounds: Rectangle,
     /// The innermost scrollable around it.
     scroll: Option<usize>,
+}
+
+impl Seen {
+    /// The bar that it is in.
+    fn bar(&self) -> Option<usize> {
+        self.row.filter(|_| self.in_bar)
+    }
 }
 
 /// The window without its areas, or one area.
@@ -52,9 +67,18 @@ pub(super) struct Zone {
     pub key: Option<u64>,
     pub unasked: Option<Duration>,
     pub stops: Vec<Seen>,
+    /// From which number to which one the stops of the main part between columns go.
+    main: Option<(usize, usize)>,
 }
 
 impl Zone {
+    /// The first stop of the main part between columns.
+    pub fn home(&self) -> Option<&Seen> {
+        let (begin, end) = self.main?;
+        let main = |stop: &&Seen| (begin..end).contains(&stop.at) && !stop.aside;
+        self.stops.iter().find(main)
+    }
+
     pub fn focused(&self) -> Option<usize> {
         self.stops.iter().position(|stop| stop.focused)
     }
@@ -63,6 +87,24 @@ impl Zone {
     pub fn first(&self) -> Option<&Seen> {
         let safe = self.stops.iter().find(|stop| stop.safe);
         safe.or(self.stops.first())
+    }
+
+    /// Where Tab goes from a stop, or Shift+Tab: into a bar to its first command, and out of it from
+    /// each.
+    pub fn after(&self, from: Option<usize>, back: bool) -> Option<&Seen> {
+        let own = from.and_then(|at| self.stops[at].bar());
+        let mut last = None;
+        let mut ways = Vec::new();
+        for (at, stop) in self.stops.iter().enumerate() {
+            let bar = stop.bar();
+            let passed = bar.is_some() && (bar == last || bar == own);
+            last = bar;
+            if !passed || from == Some(at) {
+                ways.push(at);
+            }
+        }
+        let from = ways.iter().position(|at| from == Some(*at));
+        next(ways.len(), from, back).map(|to| &self.stops[ways[to]])
     }
 
     /// Where an arrow leads from a button of a row. When nothing has the focus, it leads to the safe
@@ -124,12 +166,23 @@ pub(super) struct Survey {
     /// The scrollable whose content comes next.
     next: Option<usize>,
     aside: bool,
+    /// The column that goes on, and the last one with the number of its stops.
+    docked: bool,
+    column: Option<Id>,
+    in_column: usize,
+    /// How many are in no column.
+    free: usize,
     /// The rows of buttons so far, and whether the last one goes on.
     rows: usize,
     in_row: bool,
+    in_bar: bool,
     count: usize,
+    /// Where the keys are within a stop, and the scrollable around it.
+    spot: Option<(Rectangle, Option<usize>, Spot)>,
     /// A shortcut is being recorded, so no key does anything else.
     pub records: bool,
+    /// See [`HasKeys`].
+    pub has_keys: bool,
 }
 
 impl Survey {
@@ -141,10 +194,17 @@ impl Survey {
             scroll: None,
             next: None,
             aside: false,
+            docked: false,
+            column: None,
+            in_column: 0,
+            free: 0,
             rows: 0,
             in_row: false,
+            in_bar: false,
             count: 0,
+            spot: None,
             records: false,
+            has_keys: false,
         };
         run(&mut survey);
         survey
@@ -180,13 +240,21 @@ impl Survey {
 
     /// How far each scrollable around a stop has to move until the stop and its ring are in sight.
     fn needs(&self, at: usize) -> Vec<(usize, Vector)> {
-        let mut needs = Vec::new();
         let mut stops = self.zones.iter().flat_map(|zone| &zone.stops);
-        let Some(stop) = stops.find(|stop| stop.at == at) else {
-            return needs;
-        };
-        let mut place = stop.bounds.expand(RING_GAP + RING_WIDTH);
-        let mut scroll = stop.scroll;
+        let stop = stops.find(|stop| stop.at == at);
+        stop.map_or_else(Vec::new, |stop| {
+            let place = stop.bounds.expand(RING_GAP + RING_WIDTH);
+            self.ways(place, stop.scroll, Spot::Part)
+        })
+    }
+
+    fn ways(
+        &self,
+        mut place: Rectangle,
+        mut scroll: Option<usize>,
+        what: Spot,
+    ) -> Vec<(usize, Vector)> {
+        let mut needs = Vec::new();
         while let Some(at) = scroll {
             let Scroll {
                 bounds,
@@ -197,8 +265,12 @@ impl Survey {
             let Some(inside) = place.intersection(content) else {
                 break;
             };
+            let sideways = match what {
+                Spot::Part => out_of(inside.x - bounds.x, inside.width, moved.x, bounds.width),
+                Spot::Row => 0.0,
+            };
             let by = Vector::new(
-                out_of(inside.x - bounds.x, inside.width, moved.x, bounds.width),
+                sideways,
                 out_of(inside.y - bounds.y, inside.height, moved.y, bounds.height),
             );
             // iced scrolls by whole dots, so less than one is no way at all.
@@ -257,6 +329,13 @@ impl Operation for Survey {
     }
 
     fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        let numbers = if self.docked {
+            &mut self.in_column
+        } else {
+            &mut self.free
+        };
+        let nth = *numbers;
+        *numbers += 1;
         let seen = Seen {
             at: self.count,
             who: Who::Field(id.cloned()),
@@ -264,8 +343,11 @@ impl Operation for Survey {
             presses: false,
             letter: None,
             safe: false,
-            aside: self.aside,
+            aside: self.aside || self.docked,
+            column: self.column.clone().filter(|_| self.docked),
+            nth,
             row: None,
+            in_bar: false,
             bounds,
             scroll: self.scroll,
         };
@@ -273,7 +355,7 @@ impl Operation for Survey {
         self.here().push(seen);
     }
 
-    fn custom(&mut self, _: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
+    fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
         if let Some(edge) = state.downcast_ref::<Edge>() {
             match *edge {
                 Edge::Begin { key, unasked } => {
@@ -281,23 +363,52 @@ impl Operation for Survey {
                     self.zones.push(Zone {
                         key: Some(key),
                         unasked,
-                        stops: Vec::new(),
+                        ..Zone::default()
                     });
                 }
                 Edge::End => {
                     self.inside.pop();
                 }
                 Edge::Aside(aside) => self.aside = aside,
+                Edge::Docked { .. } => {
+                    self.docked = true;
+                    // Its border tells the same id.
+                    if self.column.as_ref() != id {
+                        self.column = id.cloned();
+                        self.in_column = 0;
+                    }
+                }
+                Edge::Undocked => self.docked = false,
+                Edge::Main(begins) => {
+                    let zone = self.inside.last().copied().unwrap_or(0);
+                    let main = &mut self.zones[zone].main;
+                    if begins {
+                        *main = Some((self.count, usize::MAX));
+                    } else if let Some((_, end)) = main {
+                        *end = self.count;
+                    }
+                }
                 Edge::Buttons(begins) => {
                     self.rows += usize::from(begins);
                     self.in_row = begins;
                 }
+                #[cfg(feature = "ribbon")]
+                Edge::Bar(begins) => {
+                    self.rows += usize::from(begins);
+                    self.in_row = begins;
+                    self.in_bar = begins;
+                }
             }
+        } else if let Some(spot) = state.downcast_ref::<Spot>() {
+            self.spot = Some((bounds, self.scroll, *spot));
+        } else if state.is::<HasKeys>() {
+            self.has_keys = true;
         } else if state.is::<Recording>() {
             self.records = true;
         } else if let Some(state) = state.downcast_ref::<State>() {
             let field = state.kind == Kind::Field;
             let row = (self.in_row && state.kind == Kind::Button).then_some(self.rows);
+            let in_bar = self.in_bar;
             if !field && !state.enabled {
                 return;
             }
@@ -312,31 +423,85 @@ impl Operation for Survey {
                 self.here().pop();
                 return;
             }
-            if !field {
+            if !field || state.is_focused() {
                 seen.who = Who::Stop(state.key);
             }
             seen.presses = state.presses();
             seen.letter = state.letter;
             seen.safe = state.safe;
             seen.row = row;
+            seen.in_bar = in_bar;
         }
     }
 }
 
-/// Gives the focus to one and takes it from all others.
-pub(super) fn give(to: Option<usize>, press: bool, run: Run<'_>) {
+/// Gives the focus to one and takes it from all others, without scrolling.
+pub(super) fn hand(to: Option<usize>, press: bool, run: Run<'_>) {
     run(&mut Give {
         to,
         press,
         count: 0,
     });
-    let Some(to) = to else {
-        return;
+}
+
+/// The same, and what gets the focus scrolls into sight.
+pub(super) fn give(to: Option<usize>, press: bool, run: Run<'_>) {
+    hand(to, press, run);
+    if let Some(to) = to {
+        scroll(run, |survey| survey.needs(to));
+    }
+}
+
+/// What a control has opened has all keys. The control has given up the focus for so long and takes
+/// it back itself.
+pub(crate) struct HasKeys;
+
+/// Says in `operate` where the keys are in a widget that is one stop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spot {
+    /// All of it is to be seen.
+    Part,
+    /// A line from one side to the other, which moves nothing sideways.
+    Row,
+}
+
+/// Scrolls until the [`Spot`] is in sight.
+pub(crate) fn follow(run: Run<'_>) {
+    scroll(run, |survey| {
+        let spot = survey.spot;
+        spot.map_or_else(Vec::new, |(place, scroll, what)| {
+            survey.ways(place, scroll, what)
+        })
+    });
+}
+
+/// Whether a key may have moved the [`Spot`].
+pub(crate) fn goes(event: &Event) -> bool {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Named(key),
+        ..
+    }) = event
+    else {
+        return false;
     };
+    matches!(
+        key,
+        Named::ArrowUp
+            | Named::ArrowDown
+            | Named::ArrowLeft
+            | Named::ArrowRight
+            | Named::PageUp
+            | Named::PageDown
+            | Named::Home
+            | Named::End
+    )
+}
+
+fn scroll(run: Run<'_>, needs: impl Fn(&Survey) -> Vec<(usize, Vector)>) {
     // What is held at its end counts the other way round, and iced does not tell. If the first
     // try led away, the second one leads back.
     for way in [1.0, -1.0] {
-        let needs = Survey::of(run).needs(to);
+        let needs = needs(&Survey::of(run));
         if needs.is_empty() {
             break;
         }
@@ -375,6 +540,64 @@ impl Operation for Give {
             && state.is_focused()
         {
             state.armed = true;
+        }
+        #[cfg(feature = "ribbon")]
+        if let Some(alone) = state.downcast_mut::<super::Alone>() {
+            alone.alt = false;
+        }
+    }
+}
+
+/// Tells the blocks with letters after Alt whether the keys belong to an area that they are not in.
+#[cfg(feature = "ribbon")]
+pub(super) struct Cover {
+    /// Where the keys belong.
+    top: Option<u64>,
+    inside: Vec<u64>,
+}
+
+#[cfg(feature = "ribbon")]
+impl Cover {
+    pub fn tell(run: Run<'_>) {
+        let top = Survey::of(run).active().key;
+        run(&mut Self {
+            top,
+            inside: Vec::new(),
+        });
+    }
+}
+
+#[cfg(feature = "ribbon")]
+impl Operation for Cover {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn custom(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Any) {
+        match state.downcast_ref::<Edge>() {
+            Some(Edge::Begin { key, .. }) => self.inside.push(*key),
+            Some(Edge::End) => {
+                self.inside.pop();
+            }
+            _ => {}
+        }
+        if let Some(alone) = state.downcast_mut::<super::Alone>() {
+            alone.covered = self.inside.last() != self.top.as_ref();
+        }
+    }
+}
+
+/// Tells the columns from which one that was opened that has the focus.
+pub(super) struct Holds(pub Option<Id>);
+
+impl Operation for Holds {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn custom(&mut self, id: Option<&Id>, _: Rectangle, state: &mut dyn Any) {
+        if let Some(Edge::Docked { holds }) = state.downcast_mut::<Edge>() {
+            *holds = id.is_some() && self.0.as_ref() == id;
         }
     }
 }

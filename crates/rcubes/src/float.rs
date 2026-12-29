@@ -13,6 +13,7 @@
 //! While something is open the pointer reaches nothing below it. The window needs a
 //! [`focus::Window`](crate::focus::Window), or the focus does not go into a popover.
 
+mod below;
 mod combo;
 mod item;
 mod keys;
@@ -20,20 +21,22 @@ mod menu;
 mod open;
 pub(crate) mod paint;
 mod place;
-mod popover;
+pub(crate) mod popover;
 mod select;
 mod state;
 #[cfg(test)]
 mod tests;
 mod tooltip;
 
+pub(crate) use below::Below;
 pub use combo::Combo;
+pub(crate) use item::finish;
 pub use item::{Entry, Item};
 pub use menu::Menu;
 pub(crate) use open::{Open, Shape};
 pub use popover::Popover;
 pub use select::Select;
-pub(crate) use state::State as Listed;
+pub(crate) use state::{ClosedBy, State as Listed};
 pub use tooltip::{EXPLAINED, TOOLTIP, Tooltip};
 
 use iced_core::{Event, mouse, touch};

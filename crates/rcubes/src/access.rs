@@ -11,6 +11,7 @@ use iced_core::{Rectangle, Vector};
 
 /// What kind of control it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Role {
     /// Does something when it is pressed.
     Button,
@@ -34,16 +35,24 @@ pub enum Role {
     List,
     /// An entry of such a list.
     ListItem,
+    /// A named part of a window, such as a column beside its main part.
+    Region,
     /// Moves the border between two parts.
     Splitter,
     /// The tabs of a row.
     Tabs,
     /// Shows one page of several.
     Tab,
+    /// The steps from the root to what is open.
+    Path,
     /// A row of a list or a table.
     Row,
     /// The title of a column of a table.
     Column,
+    /// Cells beside and below each other, such as the days of a month.
+    Grid,
+    /// One of these cells.
+    GridCell,
     /// Names what follows it.
     Heading,
     /// Asks something and keeps the focus until it is answered.
@@ -57,7 +66,15 @@ pub enum Role {
 }
 
 /// How it is now. `None` is for what the control cannot be.
+///
+/// It may grow, so a program begins with the default and sets what it knows:
+///
+/// ```
+/// let mut state = rcubes::access::State::default();
+/// state.checked = Some(true);
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct State {
     /// On, or chosen.
     pub checked: Option<bool>,
@@ -71,6 +88,10 @@ pub struct State {
     pub invalid: bool,
     /// What it holds, in words.
     pub value: Option<String>,
+    /// The keys that do the same, in words.
+    pub keys: Option<String>,
+    /// The keys that lead to it one after the other, in words, such as the letters of a ribbon.
+    pub letters: Option<String>,
     /// Which of how many it is, counted from 1, also of those that are not built.
     pub position: Option<(usize, usize)>,
     /// How deep it is in a tree, counted from 1.
@@ -79,8 +100,9 @@ pub struct State {
     pub ascending: Option<bool>,
 }
 
-/// All there is to say about a control.
+/// All there is to say about a control. It may grow, so a program begins with [`new`](Self::new).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Info {
     /// What it is.
     pub role: Role,
@@ -92,8 +114,21 @@ pub struct Info {
     pub state: State,
 }
 
+impl Info {
+    /// A control with this label, and nothing else to say.
+    pub fn new(role: Role, label: impl Into<String>) -> Self {
+        Self {
+            role,
+            label: label.into(),
+            description: None,
+            state: State::default(),
+        }
+    }
+}
+
 /// A control as [`tree`] found it.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Node {
     /// What it says about itself.
     pub info: Info,

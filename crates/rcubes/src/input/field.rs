@@ -1,29 +1,40 @@
 //! A text field with what belongs to it.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use iced_core::alignment::Vertical;
 use iced_core::text::{Alignment, LineHeight, Renderer};
 use iced_core::widget::Id;
 use iced_core::{Color, Font, Length, Padding, Theme, border};
 use iced_widget::text::Wrapping;
 use iced_widget::text_input::{Status, Style};
-use iced_widget::{Column, Row, Stack, Text, TextInput, container};
+use iced_widget::{Column, Row, Space, Stack, Text, TextInput, container};
 
 use super::dots::dotted_if;
 use super::leave::Leave;
-use super::{ICON, Numbers, icon_button};
+use super::{BUTTON, ICON, Numbers, icon_button};
 use crate::Element;
-use crate::focus::{Label, Marked, Stop};
+use crate::date::{self, Dates, Month};
+use crate::focus::{Label, Marked, Stop, key};
 use crate::icon::{self, Icon};
 use crate::look::{self, Place};
 use crate::text::{Cut, Size, muted, shortened};
 use crate::theme::{Colors, Density, RADIUS, Role, space};
+use crate::time::{self, Offers, Times};
+
+/// What the button of a field opens.
+pub(crate) enum Opening<'a, Message> {
+    Day(Box<(Dates, Month<'a, Message>)>),
+    Time(Box<(Times, Offers<'a, Message>)>),
+}
 
 /// A field for one line of text under its label, made by [`field`].
 pub struct Field<'a, Message> {
     pub(crate) label: Marked,
     pub(crate) value: &'a str,
     placeholder: &'a str,
-    on_input: Option<Box<dyn Fn(String) -> Message + 'a>>,
+    on_input: Option<Rc<dyn Fn(String) -> Message + 'a>>,
     on_submit: Option<Message>,
     on_leave: Option<Message>,
     on_cancel: Option<Message>,
@@ -35,6 +46,7 @@ pub struct Field<'a, Message> {
     clear: Option<(String, Message)>,
     secret: bool,
     numbers: Option<Numbers<'a>>,
+    opening: Option<Opening<'a, Message>>,
     id: Option<Id>,
     density: Density,
     width: Length,
@@ -59,6 +71,7 @@ pub fn field<'a, Message>(label: impl Into<Marked>, value: &'a str) -> Field<'a,
         clear: None,
         secret: false,
         numbers: None,
+        opening: None,
         id: None,
         density: Density::default(),
         width: Length::Fill,
@@ -84,11 +97,23 @@ pub fn number<'a, Message>(
     }
 }
 
+/// A [`field`] with a button that opens something, see [`date::field`] and [`time::field`].
+pub(crate) fn opening_field<'a, Message>(
+    label: Marked,
+    text: &'a str,
+    opening: Opening<'a, Message>,
+) -> Field<'a, Message> {
+    Field {
+        opening: Some(opening),
+        ..field(label, text)
+    }
+}
+
 impl<'a, Message> Field<'a, Message> {
     /// What is sent with the whole text after each change.
     #[must_use]
     pub fn on_input(mut self, on_input: impl Fn(String) -> Message + 'a) -> Self {
-        self.on_input = Some(Box::new(on_input));
+        self.on_input = Some(Rc::new(on_input));
         self
     }
 
@@ -190,6 +215,12 @@ impl<Message> Field<'_, Message> {
         self.look = Some(look);
         self
     }
+
+    /// The same where the program has given none.
+    pub(crate) fn usual_look(mut self, look: look::Field) -> Self {
+        self.look.get_or_insert(look);
+        self
+    }
 }
 
 impl<'a, Message, R> From<Field<'a, Message>> for Element<'a, Message, R>
@@ -213,6 +244,7 @@ where
             clear,
             secret,
             numbers,
+            opening,
             id,
             density,
             width,
@@ -242,12 +274,31 @@ where
                 buttons = buttons.push((!disabled).then(|| button.face()));
             }
         }
+        let is_inside = match &opening {
+            Some(Opening::Day(day)) => day.1.is_inside(),
+            Some(Opening::Time(time)) => time.1.is_inside(),
+            None => false,
+        };
+        if is_inside {
+            // Its button lies there later, with what it opens.
+            padding.right += BUTTON - space::TINY;
+            buttons = buttons.push(Space::new().width(BUTTON));
+        }
         let has_buttons = clear.is_some() || steps.is_some();
+        let framed = Rc::<Cell<bool>>::default();
+        let seen = opening.is_some().then(|| Rc::clone(&framed));
+        // While its panel has the keys, the field only looks as if it had them.
+        let seen = move |status| match &seen {
+            Some(framed) if framed.get() => Status::Focused { is_hovered: false },
+            _ => status,
+        };
+        let typed = on_input.clone();
+        let who = id.as_ref().map_or_else(|| key(&label.text), key);
         // The line takes the whole height, whatever size the program chose for its text.
         let line = LineHeight::Absolute((density.control() - 4.0).into());
         // no-label: the stop below has it
         let mut input = TextInput::new(placeholder, value)
-            .on_input_maybe(on_input)
+            .on_input_maybe(typed.map(|on_input| move |text| on_input(text)))
             // Never with on_leave, also when that is silent because the field is disabled.
             .on_submit_maybe(on_submit.filter(|_| on_leave.is_none()))
             .secure(secret)
@@ -255,7 +306,7 @@ where
         input = match look.clone() {
             None => input
                 .line_height(line)
-                .style(move |theme, status| style(&Colors::of(theme), wrong, status)),
+                .style(move |theme, status| style(&Colors::of(theme), wrong, seen(status))),
             Some(look::Field {
                 paint,
                 text,
@@ -276,7 +327,7 @@ where
                 if centred {
                     input = input.align_x(iced_core::Alignment::Center);
                 }
-                input.style(move |theme, status| paint.style(theme, status))
+                input.style(move |theme, status| paint.style(theme, seen(status)))
             }
         };
         if let Some(id) = &id {
@@ -317,6 +368,25 @@ where
                 .center_y(Length::Fill)
         });
         let whole = Stack::new().push(stop).push(buttons);
+        let whole = match opening {
+            Some(Opening::Day(day)) => {
+                date::opens(whole.into(), who, value, on_input, *day, framed).into()
+            }
+            Some(Opening::Time(time)) => {
+                let label = label.text.clone();
+                time::opens(
+                    whole.into(),
+                    (who, label),
+                    value,
+                    on_input,
+                    *time,
+                    density,
+                    framed,
+                )
+                .into()
+            }
+            None => Element::from(whole),
+        };
         let unit = unit.map(|unit| Text::new(unit).wrapping(Wrapping::None));
         let whole = Row::new()
             .push(whole)
@@ -343,6 +413,7 @@ where
             Some(size) => words.size(size),
             None => words,
         };
+        let words = words.font(look.label_font);
         match look.place {
             Place::Above(gap) => Column::new()
                 .push(words)

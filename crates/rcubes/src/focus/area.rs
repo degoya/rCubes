@@ -34,12 +34,7 @@ impl<'a, Message, Renderer> Area<'a, Message, Renderer> {
         Self {
             content: content.into(),
             key: key(&label),
-            info: Info {
-                role: Role::Dialog,
-                label,
-                description: None,
-                state: access::State::default(),
-            },
+            info: Info::new(Role::Dialog, label),
             id: None,
             unasked: None,
         }
@@ -80,8 +75,20 @@ pub(crate) enum Edge {
     /// Whether what follows stands beside the work and goes by itself, such as a toast. When it goes
     /// with the focus, the focus goes back to where it came from.
     Aside(bool),
+    /// What follows is in a column beside the main part, until [`Edge::Undocked`]. It is aside, too,
+    /// and Escape leads back. The id is that of the column for as long as it stands.
+    Docked {
+        /// Whether something that was opened from it has the focus. The window sets it.
+        holds: bool,
+    },
+    Undocked,
+    /// Whether what follows is the main part, where the focus goes when it knows no other way back.
+    Main(bool),
     /// Whether what follows are the buttons of one row, for the arrows.
     Buttons(bool),
+    /// The same for a bar of many commands, which is one stop for Tab.
+    #[cfg(feature = "ribbon")]
+    Bar(bool),
 }
 
 struct State(u64);

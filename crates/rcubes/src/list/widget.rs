@@ -13,10 +13,10 @@ use iced_core::{
 use super::bar::Extent;
 use super::hand::{Slot, State, With};
 use super::plan::Item;
-use super::{Chosen, List};
+use super::{Chosen, List, Pressed};
 use crate::Element;
 use crate::access::{self, Info, Role};
-use crate::focus::Held;
+use crate::focus::{Held, Spot};
 use crate::look::{BarStatus, Focus, RowStatus, draw_bar};
 use crate::theme::{self, Colors};
 
@@ -84,9 +84,29 @@ where
         state.laid = (state.offset, extent.farthest());
     }
 
+    /// What is in sight of the row where the keys are.
+    fn cursor_seen(
+        &self,
+        state: &State<Key>,
+        layout: Layout<'_>,
+        rows: Rectangle,
+    ) -> Option<Rectangle> {
+        let cursor = self.chosen.cursor().filter(|_| state.focused)?;
+        let mut slots = state.slots.iter().zip(layout.children());
+        let is = |slot: &Slot<Key>| matches!(slot, Slot::Row(_, key) if key == cursor);
+        let (_, place) = slots.find(|(slot, _)| is(slot))?;
+        place.bounds().intersection(&rows)
+    }
+
     /// Whether there is nothing but what stands there without rows.
     fn is_bare(&self) -> bool {
         self.keys.is_empty() && self.heading.is_none()
+    }
+
+    /// The room above and below what stands there without rows.
+    fn around(&self) -> (f32, f32) {
+        let (above, below) = self.look.around;
+        (above as f32, below.max(0.0) as f32)
     }
 
     /// What is in sight, and where it belongs inside of the bounds.
@@ -94,7 +114,13 @@ where
         self.stand(state, self.places(bounds, 0.0).extent);
         let places = self.places(bounds, state.offset);
         if self.is_bare() {
-            let empty = self.empty.as_ref().map(|_| (Slot::Empty, places.rows));
+            let (above, below) = self.around();
+            let rows = Rectangle {
+                y: places.rows.y + above,
+                height: (places.rows.height - above - below).max(0.0),
+                ..places.rows
+            };
+            let empty = self.empty.as_ref().map(|_| (Slot::Empty, rows));
             return empty.into_iter().collect();
         }
         let plan = self.plan();
@@ -160,17 +186,19 @@ where
 
 /// How a row is painted now.
 fn status<Key: Ord + Clone>(
+    pressed: Option<&Pressed<'_>>,
     chosen: &Chosen<Key>,
     state: &State<Key>,
     row: usize,
     key: &Key,
 ) -> RowStatus {
     RowStatus {
-        chosen: chosen.contains(key),
+        chosen: pressed.map_or_else(|| chosen.contains(key), |pressed| (pressed.current)(row)),
         cursor: chosen.cursor() == Some(key),
         focused: state.focused,
         hovered: state.over.as_ref() == Some(key),
         odd: row % 2 == 1,
+        ..RowStatus::default()
     }
 }
 
@@ -259,16 +287,21 @@ where
         let mut inside = self.plan().total() as f32;
         if self.is_bare() && height == Length::Shrink {
             let places = self.places(Rectangle::with_size(limits.max()), 0.0);
-            let room = Limits::new(Size::ZERO, places.rows.size());
+            let (above, below) = self.around();
+            let height = (places.rows.height - above - below).max(0.0);
+            let room = Limits::new(Size::ZERO, Size::new(places.rows.width, height));
             if let Some(empty) = &mut self.empty {
                 let mut tree = Tree::new(&*empty);
                 let node = empty.as_widget_mut().layout(&mut tree, renderer, &room);
-                inside = node.size().height;
+                inside = above + node.size().height + below;
             }
         }
         let rows = inside + 2.0 * self.look.padding.0;
         let size = limits.resolve(width, height, Size::new(limits.max().width, rows));
         let parts = self.in_sight(state, Rectangle::with_size(size));
+        let places = self.places(Rectangle::with_size(size), state.offset);
+        let clear = self.clear.filter(|_| places.extent.scrolls());
+        let most = clear.map_or(f32::INFINITY, |clear| places.track.x - clear);
 
         let slots = std::mem::take(&mut state.slots);
         let mut before: Vec<_> = slots.into_iter().zip(tree.children.drain(..)).collect();
@@ -296,7 +329,8 @@ where
                 _ => 0.0,
             };
             let height = (place.height - below).max(0.0);
-            let room = Size::new((place.width - 2.0 * sides).max(0.0), height);
+            let width = (place.width - 2.0 * sides).min(most - place.x - sides);
+            let room = Size::new(width.max(0.0), height);
             let limits = Limits::new(Size::ZERO, room);
             let node = content
                 .as_widget_mut()
@@ -320,12 +354,7 @@ where
     ) {
         let state = tree.state.downcast_mut::<State<Key>>();
         let (id, bounds) = (self.id.as_ref(), layout.bounds());
-        let info = Info {
-            role: Role::List,
-            label: self.label.clone(),
-            description: None,
-            state: access::State::default(),
-        };
+        let info = Info::new(Role::List, self.label.clone());
         if self.takes_keys() {
             operation.focusable(id, bounds, state);
         }
@@ -339,6 +368,11 @@ where
             height: places.extent.total as f32,
             ..places.rows
         };
+        // Told before its rows, so that what follows it is not the list, which does that itself, but what
+        // is around it.
+        if let Some(seen) = self.cursor_seen(state, layout, places.rows) {
+            operation.custom(None, seen, &mut Spot::Row);
+        }
         // The rows stand where they are seen, so there is nothing to move.
         operation.scrollable(id, places.rows, content, Vector::ZERO, state);
         operation.traverse(&mut |operation| {
@@ -353,7 +387,7 @@ where
                     part.operate(child, inner, renderer, operation);
                     continue;
                 };
-                let status = status(self.chosen, state, *row, key);
+                let status = status(self.pressed.as_ref(), self.chosen, state, *row, key);
                 let level = self.tree.as_ref().map(|(_, level)| level(*row));
                 let info = Info {
                     role: Role::Row,
@@ -448,6 +482,7 @@ where
         } else {
             mouse::Cursor::Unavailable
         };
+        let (held, goal) = self.in_hand(state, &places, pointer);
         let mut has_cursor = false;
         renderer.with_layer(seen, |renderer| {
             let parts = self.built.iter().zip(&tree.children);
@@ -459,7 +494,11 @@ where
                 };
                 let mut style = *style;
                 if let Slot::Row(row, key) = slot {
-                    let status = status(self.chosen, state, *row, key);
+                    let status = RowStatus {
+                        held: held == Some(*row),
+                        goal: goal == Some(*row),
+                        ..status(self.pressed.as_ref(), self.chosen, state, *row, key)
+                    };
                     has_cursor |= status.cursor;
                     let ground = self.ground(*row);
                     let at = Rectangle {
@@ -468,7 +507,10 @@ where
                         height: (at.height - self.look.below()).max(0.0),
                         ..at
                     };
-                    let mut look = self.look.paint.style(theme, status);
+                    let mut look = match &self.pressed {
+                        Some(pressed) => (pressed.paint)(*row, theme, status),
+                        None => self.look.paint.style(theme, status),
+                    };
                     if let Some(own) = &self.row_style {
                         look = own(*row, status, look);
                     }
@@ -480,7 +522,9 @@ where
                     part.draw(child, renderer, theme, &style, place, cursor, &inside);
                 }
                 // Above the edge of the ground, which may lie between two dots.
-                if let (Slot::Row(..), Some((line, color))) = (slot, &self.look.line) {
+                if let (Slot::Row(..), Some((line, color))) = (slot, &self.look.line)
+                    && line.height > 0.0
+                {
                     let quad = renderer::Quad {
                         bounds: Rectangle {
                             // As a rule of iced: never between two dots.
@@ -512,6 +556,8 @@ where
         if let Focus::Ring(ring) = self.look.focus
             && state.focused
             && !has_cursor
+            // A heading in the hand is no matter of the keyboard.
+            && held.is_none()
         {
             let color = ring.color.map_or_else(
                 || Colors::of(theme).get(theme::Role::Text).into(),

@@ -20,6 +20,13 @@ pub(crate) type Restyle<'a> = Rc<dyn Fn(usize, RowStatus, RowStyle) -> RowStyle 
 /// The number of a row or of a group, and what it looks like.
 pub(crate) type Build<'a, Message, R> = Box<dyn Fn(usize) -> Any<'a, Message, Theme, R> + 'a>;
 
+/// What an event becomes, if anything.
+pub(crate) type Tell<'a, Key, Message> = Box<dyn Fn(Event<Key>) -> Option<Message> + 'a>;
+
+/// A key with Alt is to move what is chosen: whether up, and whether as far as it goes. For a list in which
+/// that is not one row further.
+pub(crate) type OnStep<'a, Message> = Box<dyn Fn(bool, bool) -> Message + 'a>;
+
 /// Several rows stand beside each other, as [tiles](crate::tiles). The plan has their lines then.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Tiled {
@@ -28,6 +35,19 @@ pub(crate) struct Tiled {
     pub gap: f32,
     /// The room above the first line.
     pub lead: f32,
+}
+
+/// The style of the row of this number.
+type Paint<'a> = Rc<dyn Fn(usize, &Theme, RowStatus) -> RowStyle + 'a>;
+
+/// The rows are pressed and not chosen, as the [sections](crate::sections) of a side bar.
+pub(crate) struct Pressed<'a> {
+    /// What takes the place of the choice.
+    pub current: Rc<dyn Fn(usize) -> bool + 'a>,
+    /// A row that acts when it is let go, that can be held to pick it up, and that another one like it can
+    /// be let go on.
+    pub handle: Rc<dyn Fn(usize) -> bool + 'a>,
+    pub paint: Paint<'a>,
 }
 
 /// The rows stand in each other: where, and how it looks.
@@ -49,11 +69,14 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(super) heading: Option<Build<'a, Message, Renderer>>,
     pub(crate) heights: Option<Heights<'a>>,
     pub(super) empty: Option<Element<'a, Message, Renderer>>,
-    pub(super) on_event: Option<Box<dyn Fn(Event<Key>) -> Message + 'a>>,
+    pub(crate) on_event: Option<Tell<'a, Key, Message>>,
     pub(super) on_sight: Option<Box<dyn Fn(Sight) -> Message + 'a>>,
     pub(super) on_scroll: Option<Box<dyn Fn(Scrolled) -> Message + 'a>>,
     pub(crate) tree: Option<Levels<'a>>,
     pub(crate) tiles: Option<Tiled>,
+    pub(crate) pressed: Option<Pressed<'a>>,
+    /// What is in a row or a heading keeps so far away from the scroll bar while there is one.
+    pub(crate) clear: Option<f32>,
     pub(crate) several: bool,
     /// The bar has its room also while there is nothing to scroll, so that a head stands right.
     pub(crate) steady: bool,
@@ -63,6 +86,7 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(super) look: look::List,
     pub(crate) row_style: Option<Restyle<'a>>,
     pub(crate) moves: Moves<'a, Key>,
+    pub(crate) on_step: Option<OnStep<'a, Message>>,
     /// What stands in the view now, in the order of the state's slots.
     pub(super) built: Vec<Element<'a, Message, Renderer>>,
 }
@@ -99,6 +123,8 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             on_scroll: None,
             tree: None,
             tiles: None,
+            pressed: None,
+            clear: None,
             several: true,
             steady: false,
             stays: false,
@@ -106,6 +132,7 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             look: look::List::usual(Density::default()),
             row_style: None,
             moves: Moves::default(),
+            on_step: None,
             built: Vec::new(),
         }
     }
@@ -113,7 +140,7 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     /// What is sent when somebody does something. Without it the list only shows and scrolls.
     #[must_use]
     pub fn on_event(mut self, on_event: impl Fn(Event<Key>) -> Message + 'a) -> Self {
-        self.on_event = Some(Box::new(on_event));
+        self.on_event = Some(Box::new(move |event| Some(on_event(event))));
         self
     }
 
@@ -272,6 +299,12 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
                 self.look.around
             },
         }
+    }
+
+    /// Whether a row is a handle, see [`Pressed`].
+    pub(super) fn is_handle(&self, row: usize) -> bool {
+        let pressed = self.pressed.as_ref();
+        pressed.is_some_and(|pressed| (pressed.handle)(row))
     }
 
     /// The line that a row stands in, which is the row itself unless they are tiles.

@@ -25,6 +25,11 @@ impl Ends {
         self.changed = true;
     }
 
+    /// There was a change that still has no end.
+    pub fn is_open(&self) -> bool {
+        self.changed
+    }
+
     /// Wheel or keys go on, so the rest begins anew.
     pub fn wait<Message>(&mut self, shell: &mut Shell<'_, Message>) {
         self.turned = Some(crate::clock::now()).max(self.frame);

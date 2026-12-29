@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::mouse::{Button, ScrollDelta};
-use iced_core::{Event as Input, Point, mouse, touch};
+use iced_core::{Event as Input, Length, Point, mouse, touch};
 use iced_runtime::Task;
 use iced_widget::{column, text};
 use rcubes_test::{Element, Rig};
@@ -831,6 +831,36 @@ mod own {
     }
 
     #[test]
+    fn a_double_click_with_ctrl_or_shift_opens_where_the_program_wants_it() {
+        let hears = |look, modifiers| {
+            let mut rig = rig(look);
+            rig.send(Input::Keyboard(
+                iced_core::keyboard::Event::ModifiersChanged(modifiers),
+            ));
+            rig.click(at(2));
+            rig.click(at(2));
+            rig.click(at(3));
+            rig.app.app.heard.clone()
+        };
+        for (held, ctrl, shift) in [
+            (Modifiers::COMMAND, true, false),
+            (Modifiers::SHIFT, false, true),
+            (Modifiers::COMMAND | Modifiers::SHIFT, true, true),
+        ] {
+            let click = |key| Event::Click { key, ctrl, shift };
+            let (two, three) = (click(2), click(3));
+            let heard = hears(look::List::opens_held, held);
+            let opened = [two.clone(), two.clone(), Event::Open(2), three.clone()];
+            assert_eq!(heard, opened, "{held:?}");
+            assert_eq!(hears(|look| look, held), [two.clone(), two, three]);
+        }
+        let heard = hears(look::List::opens_held, Modifiers::empty());
+        let opened = |event: &&Event<u32>| matches!(event, Event::Open(_));
+        assert_eq!(heard.iter().filter(opened).count(), 1);
+        assert_eq!(heard.len(), 3, "without them as ever");
+    }
+
+    #[test]
     fn a_finger_and_a_double_click_are_as_before() {
         let mut rig = rig(look::List::on_release);
         let (id, position) = (touch::Finger(1), at(1));
@@ -1026,4 +1056,197 @@ fn a_turn_to_the_side_is_left_to_others() {
     assert!(rig.app.pressed.is_empty(), "it scrolls");
     rig.send(turn(-1.0, 0.0));
     assert_eq!(rig.app.pressed, [7]);
+}
+
+#[test]
+fn what_stands_there_without_rows_leaves_the_room_around_them() {
+    fn view(height: &Length) -> Element<'_, ()> {
+        static CHOSEN: std::sync::LazyLock<Chosen<u32>> = std::sync::LazyLock::new(Chosen::default);
+        let look = look::List::new(|_, _| look::RowStyle::default()).around(10.0, 4.0);
+        let name = |_| String::new();
+        let list = List::new("List", Keys::from(&[][..]), &CHOSEN, name, |_| {
+            text("").into()
+        });
+        let nothing = text("Nothing here").size(20);
+        let list = list.look(look).height(*height).empty(nothing);
+        Window::new(iced_widget::column![list, text("End")]).into()
+    }
+    let looks = [(Length::Shrink, 10.0, 40.0), (100.0.into(), 40.0, 100.0)];
+    for (height, top, end) in looks {
+        let mut rig = Rig::new(height, view, |_, ()| Task::none(), (300.0, 200.0));
+        let texts = rig.texts();
+        let places: Vec<_> = texts.iter().map(|(_, place)| place.y).collect();
+        assert_eq!(places, [top, end]);
+    }
+}
+
+/// So many rows of 18.9, whose sum is no round number, and the list is as high as they are.
+type Fitting = (usize, Chosen<usize>, Vec<super::Scrolled>);
+
+fn fitting(app: &Fitting) -> Element<'_, Result<Event<usize>, super::Scrolled>> {
+    let look = look::List::new(|_, _| look::RowStyle::default()).row(18.9, 4.0);
+    let keys = Keys::new(app.0, |row| row);
+    let name = |row| format!("Row {row}");
+    let row = |row| {
+        text(format!("Row {row}"))
+            .size(12)
+            .width(Length::Fill)
+            .into()
+    };
+    let list = List::new("List", keys, &app.1, name, row).look(look);
+    let list = list.height(Length::Shrink).on_event(Ok).on_scroll(Err);
+    let page = column![list, iced_widget::space().height(1000)];
+    Window::new(iced_widget::scrollable(page)).into()
+}
+
+#[test]
+fn a_list_as_high_as_its_rows_has_no_bar_and_leaves_the_wheel_to_the_page() {
+    let update = |app: &mut Fitting, message| {
+        match message {
+            Ok(event) => app
+                .1
+                .follow(&event, Arrows::Choose, &Keys::new(app.0, |row| row)),
+            Err(scrolled) => app.2.push(scrolled),
+        }
+        Task::none()
+    };
+    let mut wrong = Vec::new();
+    for count in 1..=200 {
+        let app = (count, Chosen::one(0), Vec::new());
+        let mut rig = Rig::new(app, fitting, update, (200.0, 300.0));
+        let row = rig.texts()[0].1;
+        let has_bar = row.width < 192.0;
+        rig.wheel(Point::new(50.0, 8.0), -1.0);
+        let is_taken = rig
+            .texts()
+            .iter()
+            .any(|(text, at)| text == "Row 0" && at.y > 0.0);
+        let more = |to: &super::Scrolled| to.total > to.height;
+        let says_more = rig.app.2.iter().any(more);
+        rig.named(Named::Tab);
+        rig.named(Named::PageDown);
+        let is_short = rig.app.1.cursor() != Some(&(count - 1));
+        if has_bar || is_taken || says_more || is_short {
+            wrong.push((count, has_bar, is_taken, says_more, is_short));
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 200: {wrong:?}", wrong.len());
+}
+
+/// Four kinds of lists that scroll themselves, in a page that is higher than the window.
+fn deep(app: &App) -> (Element<'_, Message>, bool) {
+    use crate::table::{Column, Table, Width};
+    use crate::tree::{Level, Tree};
+    let words = |at: usize| format!("Row {at}");
+    let row = move |at: usize| text(words(at)).size(12).into();
+    let keys = Keys::from(&app.rows[..]);
+    let list: Element<'_, Message> = match app.pressed[0] {
+        0 | 3 => List::new("Rows", keys, &app.chosen, words, row)
+            .on_event(Message::List)
+            .into(),
+        1 => {
+            let columns = vec![Column::new("Name", "Name", Width::REST)];
+            Table::new("Rows", keys, &app.chosen, columns, words, move |at, _| {
+                row(at)
+            })
+            .on_event(Message::List)
+            .into()
+        }
+        _ => {
+            let level = |_| Level {
+                depth: 0,
+                open: None,
+            };
+            Tree::new("Rows", keys, &app.chosen, level, words, row)
+                .on_event(Message::List)
+                .into()
+        }
+    };
+    let space = || iced_widget::space().height(90);
+    let list = iced_widget::container(list).height(220);
+    (column![space(), list, space()].into(), app.pressed[0] == 3)
+}
+
+fn in_a_page(app: &App) -> Element<'_, Message> {
+    match deep(app) {
+        (page, false) => Window::new(iced_widget::scrollable(page)).into(),
+        (page, true) => {
+            let below = iced_widget::container("Page").height(Length::Fill);
+            let dialog = crate::layout::dialog("Choose", page);
+            Window::new(crate::layout::over(below, [dialog])).into()
+        }
+    }
+}
+
+#[test]
+fn a_page_follows_the_row_of_a_list_that_scrolls_itself() {
+    for kind in 0..4 {
+        let mut app = rows(40);
+        app.pressed = vec![kind];
+        let mut rig = Rig::new(app, in_a_page, update, (300.0, 190.0));
+        rig.named(Named::Tab);
+        let seen = |rig: &mut Rig<App, Message>, row: usize| {
+            let words = format!("Row {row}");
+            let mut texts = rig.texts().into_iter();
+            let height = texts.find(|(text, _)| *text == words);
+            let height = height.map_or(0.0, |(_, place)| place.height);
+            assert!(height > 10.0, "{words} of {kind}: {height}");
+        };
+        rig.named(Named::Home);
+        for row in 1..40 {
+            rig.named(Named::ArrowDown);
+            seen(&mut rig, row);
+        }
+        for row in (0..39).rev() {
+            rig.named(Named::ArrowUp);
+            seen(&mut rig, row);
+        }
+        rig.named(Named::End);
+        seen(&mut rig, 39);
+        // Somebody looks elsewhere, and nothing brings the page back.
+        rig.wheel(Point::new(150.0, 95.0), 100.0);
+        rig.wheel(Point::new(150.0, 95.0), 100.0);
+        let before = rig.texts();
+        rig.frame();
+        assert_eq!(rig.texts(), before, "{kind}");
+    }
+}
+
+#[test]
+fn a_page_that_is_moved_sideways_stays_there() {
+    use iced_widget::scrollable::{Direction, Scrollbar};
+    fn wide(app: &App) -> Element<'_, Message> {
+        let row = |at: usize| text(format!("Row {at}")).size(12).into();
+        let name = |at: usize| format!("Row {at}");
+        let keys = Keys::from(&app.rows[..]);
+        let list = List::new("Rows", keys, &app.chosen, name, row);
+        let list = list.on_event(Message::List).width(600).height(400);
+        let both = Direction::Both {
+            vertical: Scrollbar::new(),
+            horizontal: Scrollbar::new(),
+        };
+        let page = iced_widget::scrollable(column![text("Above"), list]);
+        Window::new(page.id("page").direction(both)).into()
+    }
+    for count in [8, 100] {
+        let mut rig = Rig::new(rows(count), wide, update, SIZE);
+        rig.named(Named::Tab);
+        rig.named(Named::ArrowDown);
+        let place = iced_core::widget::operation::scrollable::AbsoluteOffset {
+            x: Some(20.0),
+            y: None,
+        };
+        let to = iced_core::widget::operation::scrollable::scroll_to("page".into(), place);
+        let _: Option<()> = rig.result(to);
+        rig.frame();
+        let left = |rig: &mut Rig<App, Message>| {
+            let mut texts = rig.texts().into_iter();
+            let (_, place) = texts.find(|(text, _)| text == "Row 1").expect("a row");
+            (place.x, place.width)
+        };
+        let before = left(&mut rig);
+        rig.named(Named::ArrowDown);
+        rig.named(Named::ArrowUp);
+        assert_eq!(left(&mut rig), before);
+    }
 }

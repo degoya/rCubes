@@ -50,6 +50,8 @@ pub struct Tick<Message> {
     on_toggle: Option<Message>,
     density: Density,
     look: Option<look::Tick>,
+    name: Option<String>,
+    width: Length,
 }
 
 /// A box before its words, for what counts once it is confirmed. The program says what `on_toggle`
@@ -66,6 +68,8 @@ pub fn checkbox<Message>(
         on_toggle,
         density: Density::default(),
         look: None,
+        name: None,
+        width: Length::Shrink,
     }
 }
 
@@ -96,6 +100,22 @@ impl<Message> Tick<Message> {
         self
     }
 
+    /// Its name for whoever cannot see it, instead of its words: for a box without words, such as
+    /// one in a row of a list. Nobody sees the name here, and a letter for Alt comes from the words
+    /// alone.
+    #[must_use]
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// How wide it is, else as its words. A click counts on all of it.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
     /// The control as a stop, for what else there is to say, such as an id or a description.
     pub fn stop<'a, R>(self) -> Stop<'a, Message, R>
     where
@@ -104,13 +124,15 @@ impl<Message> Tick<Message> {
     {
         let disabled = self.on_toggle.is_none();
         let on = self.check == Check::On;
-        let (name, letter) = (self.words.text.clone(), self.words.letter);
+        let letter = self.words.letter;
+        let name = self.name.unwrap_or_else(|| self.words.text.clone());
         let focus = self.look.as_ref().map(|look| look.focus);
         let face = if let Some(look) = self.look {
             painted(
                 look,
                 self.words,
                 (self.check, self.is_switch),
+                self.width,
                 &self.on_toggle,
             )
         } else {
@@ -119,7 +141,12 @@ impl<Message> Tick<Message> {
             } else {
                 square(self.check, disabled)
             };
-            pressed(mark, self.words, self.density, self.on_toggle.clone())
+            pressed(
+                mark,
+                Label::new(self.words),
+                (self.density, self.width),
+                self.on_toggle.clone(),
+            )
         };
         let stop = Stop::toggle(face, name, self.on_toggle)
             .letter(letter)
@@ -152,6 +179,7 @@ fn painted<'a, Message, R>(
     look: look::Tick,
     words: Marked,
     (check, is_switch): (Check, bool),
+    width: Length,
     on_toggle: &Option<Message>,
 ) -> Element<'a, Message, R>
 where
@@ -218,17 +246,21 @@ where
         };
         (mark.into(), Box::new(ink))
     };
-    if words.text.is_empty() {
+    if words.text.is_empty() && width == Length::Shrink {
         return mark;
     }
-    let label = Label::new(words).font(font).underlined(letters);
-    let label = match text {
-        Some(size) => label.size(size),
-        None => label,
-    };
+    let label = (!words.text.is_empty()).then(|| {
+        let label = Label::new(words).font(font).underlined(letters);
+        let label = match text {
+            Some(size) => label.size(size),
+            None => label,
+        };
+        label.wrap(Alignment::Default)
+    });
     let content = Row::new()
+        .width(width)
         .push(mark)
-        .push(label.wrap(Alignment::Default))
+        .push(label)
         .spacing(gap)
         .align_y(iced_core::Alignment::Center);
     Whole { content, ink }.into()
@@ -237,8 +269,8 @@ where
 /// A mark and its words, both to be clicked.
 pub(super) fn pressed<'a, Message, R>(
     mark: Element<'a, Message, R>,
-    words: Marked,
-    density: Density,
+    words: Label,
+    (density, width): (Density, Length),
     on_press: Option<Message>,
 ) -> Element<'a, Message, R>
 where
@@ -247,7 +279,7 @@ where
 {
     let words = Row::new()
         .push(mark)
-        .push(Label::new(words).wrap(Alignment::Default))
+        .push(words.wrap(Alignment::Default))
         .spacing(space::SMALL)
         .align_y(iced_core::Alignment::Center);
     let face = Row::new()
@@ -257,6 +289,7 @@ where
     // no-keyboard: a tick is one stop, and so is a whole group of radio buttons
     iced_widget::button(face)
         .padding(0)
+        .width(width)
         .style(plain)
         .on_press_maybe(on_press)
         .into()
@@ -315,6 +348,30 @@ where
             container::background(Color::from(ink)).border(border::rounded(height / 2.0))
         })
         .into()
+}
+
+/// The box of a checkbox alone, for what is a control itself. One with a look acts by itself when the
+/// button goes down.
+#[cfg(feature = "ribbon")]
+pub(crate) fn tick_box<'a, Message, R>(
+    look: Option<look::Tick>,
+    on: bool,
+    on_toggle: &Option<Message>,
+) -> Element<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    match look {
+        Some(look) => painted(
+            look,
+            Marked::from(""),
+            (on.into(), false),
+            Length::Shrink,
+            on_toggle,
+        ),
+        None => square(on.into(), on_toggle.is_none()),
+    }
 }
 
 fn square<'a, Message, R>(check: Check, disabled: bool) -> Element<'a, Message, R>

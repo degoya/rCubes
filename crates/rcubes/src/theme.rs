@@ -8,4 +8,4 @@ mod colors;
 mod measures;
 
 pub use colors::{Colors, EDGE, Rgb, Role, TEXT, Weak};
-pub use measures::{Density, RADIUS, RADIUS_LARGE, RING_GAP, RING_WIDTH, space};
+pub use measures::{Density, RADIUS, RADIUS_LARGE, RING_GAP, RING_WIDTH, row_height, space};

@@ -1,16 +1,24 @@
 //! The letters of a test must not depend on the machine it runs on.
 
-use std::sync::Once;
+use std::sync::{Mutex, Once};
 
 use iced_renderer::graphics::text::{cosmic_text::fontdb::Source, font_system};
 
-/// Gives the tests a font that the program brings along, as `iced::application(…).font` does.
+/// Gives the tests a font that the program brings along, as `iced::application(…).font` does. The
+/// same font again changes nothing, whichever test asks for it.
 ///
 /// # Panics
 /// When another test broke while it held the fonts.
 pub fn load_font(bytes: &'static [u8]) {
-    let mut system = font_system().write().expect("the fonts");
-    system.load_font(bytes.into());
+    // iced knows a font by its address, and a constant has one in each place that uses it. With
+    // every new font it measures all texts again, also those of the tests that run beside this one.
+    static LOADED: Mutex<Vec<&[u8]>> = Mutex::new(Vec::new());
+    let mut loaded = LOADED.lock().expect("the fonts");
+    if !loaded.contains(&bytes) {
+        let mut system = font_system().write().expect("the fonts");
+        system.load_font(bytes.into());
+        loaded.push(bytes);
+    }
 }
 
 /// Takes away the fonts of the machine. What is left is Fira Sans and what [`load_font`] gave.

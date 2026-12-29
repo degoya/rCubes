@@ -33,6 +33,7 @@ pub struct Rig<App, Message> {
     size: Size,
     cache: Cache,
     cursor: Cursor,
+    interaction: mouse::Interaction,
     renderer: Renderer,
 }
 
@@ -63,6 +64,7 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
             size: size.into(),
             cache: Cache::default(),
             cursor: Cursor::Unavailable,
+            interaction: mouse::Interaction::default(),
             renderer: executor::block_on(drawing).expect("tiny-skia always draws"),
         };
         rig.frame();
@@ -111,7 +113,14 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
         );
         self.cache = page.into_cache();
         let redraw = match state {
-            State::Updated { redraw_request, .. } => redraw_request,
+            State::Updated {
+                redraw_request,
+                mouse_interaction,
+                ..
+            } => {
+                self.interaction = mouse_interaction;
+                redraw_request
+            }
             State::Outdated => RedrawRequest::NextFrame,
         };
         (messages, used, redraw)
@@ -260,6 +269,11 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
     pub fn point(&mut self, at: Point) {
         self.cursor = Cursor::Available(at);
         self.send(Event::Mouse(mouse::Event::CursorMoved { position: at }));
+    }
+
+    /// What the pointer looks like where it is, such as a hand over something to press.
+    pub fn interaction(&self) -> mouse::Interaction {
+        self.interaction
     }
 
     /// Moves the pointer there and presses the button.

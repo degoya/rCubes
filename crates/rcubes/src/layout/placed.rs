@@ -11,12 +11,12 @@ use crate::Element;
 use crate::focus::Edge;
 
 /// Lays out one part and says how large it is.
-pub(super) type Lay<'a> = &'a mut dyn FnMut(usize, Limits) -> Size;
+pub(crate) type Lay<'a> = &'a mut dyn FnMut(usize, Limits) -> Size;
 /// Gets the largest size there is, and finds the size of all and the place of each part.
-type Place = Box<dyn Fn(Lay<'_>, Size) -> (Size, Vec<Point>)>;
+pub(crate) type Place = Box<dyn Fn(Lay<'_>, Size) -> (Size, Vec<Point>)>;
 
 /// Parts in the order of the keyboard, wherever they stand. As wide as its room.
-pub(super) struct Placed<'a, Message, Renderer> {
+pub(crate) struct Placed<'a, Message, Renderer> {
     pub parts: Vec<Element<'a, Message, Renderer>>,
     pub place: Place,
     /// The name of each part, by which it keeps its state when others come and go. None when the
@@ -24,6 +24,24 @@ pub(super) struct Placed<'a, Message, Renderer> {
     pub keys: Vec<u64>,
     /// They are buttons, and the arrows go from one to the next.
     pub row: bool,
+}
+
+/// Gives each part the state that it had under its name. iced's own column with keys knows only parts
+/// that come or go at one place.
+pub(crate) fn follow<Message, Renderer: iced_core::Renderer>(
+    trees: &mut Vec<Tree>,
+    names: Vec<u64>,
+    keys: &[u64],
+    parts: &[Element<'_, Message, Renderer>],
+) {
+    let mut old: Vec<_> = names.into_iter().zip(trees.drain(..)).collect();
+    let new = keys.iter().zip(parts).map(|(key, part)| {
+        let at = old.iter().position(|(other, _)| other == key);
+        let mut tree = at.map_or_else(|| Tree::new(part), |at| old.swap_remove(at).1);
+        tree.diff(part);
+        tree
+    });
+    *trees = new.collect();
 }
 
 /// The names of the parts that the state belongs to.
@@ -50,17 +68,8 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
             tree.diff_children(&self.parts);
             return;
         }
-        // iced's own column with keys knows only parts that come or go at one place.
         let names = std::mem::replace(old, self.keys.clone());
-        let mut old: Vec<_> = names.into_iter().zip(tree.children.drain(..)).collect();
-        let parts = self.keys.iter().zip(&self.parts);
-        let trees = parts.map(|(key, part)| {
-            let at = old.iter().position(|(other, _)| other == key);
-            let mut tree = at.map_or_else(|| Tree::new(part), |at| old.swap_remove(at).1);
-            tree.diff(part);
-            tree
-        });
-        tree.children = trees.collect();
+        follow(&mut tree.children, names, &self.keys, &self.parts);
     }
 
     fn size(&self) -> Size<Length> {
@@ -96,6 +105,10 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
         operation.traverse(&mut |operation| {
             let parts = self.parts.iter_mut().zip(&mut tree.children);
             for ((part, tree), layout) in parts.zip(layout.children()) {
+                // One that got no room is not there.
+                if layout.bounds().size() == Size::ZERO {
+                    continue;
+                }
                 let part = part.as_widget_mut();
                 part.operate(tree, layout, renderer, operation);
             }

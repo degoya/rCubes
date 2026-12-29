@@ -2,7 +2,7 @@
 
 use iced_core::text::{Alignment, Renderer};
 use iced_core::widget::Id;
-use iced_core::{Font, Length};
+use iced_core::{Font, Length, Pixels};
 use iced_widget::{Column, container};
 
 use super::dots::dotted_if;
@@ -20,6 +20,7 @@ pub struct Radio<'a, T, Message> {
     on_choose: Option<Box<dyn Fn(T) -> Message + 'a>>,
     id: Option<Id>,
     density: Density,
+    text: Option<Pixels>,
 }
 
 /// One of a few that all can be seen, each with its words. The group is one stop: the arrows choose,
@@ -39,6 +40,7 @@ pub fn radio<'a, T, Message>(
         on_choose: None,
         id: None,
         density: Density::default(),
+        text: None,
     }
 }
 
@@ -63,6 +65,14 @@ impl<'a, T, Message> Radio<'a, T, Message> {
         self.density = density;
         self
     }
+
+    /// The size of the words, else that of the program.
+    #[cfg(feature = "ribbon")]
+    #[must_use]
+    pub(crate) fn text(mut self, size: Option<Pixels>) -> Self {
+        self.text = size;
+        self
+    }
 }
 
 impl<'a, T, Message, R> From<Radio<'a, T, Message>> for Element<'a, Message, R>
@@ -79,6 +89,7 @@ where
             on_choose,
             id,
             density,
+            text,
         } = radio;
         let send = |value: &T| on_choose.as_ref().map(|choose| choose(value.clone()));
         let disabled = on_choose.is_none();
@@ -91,7 +102,12 @@ where
             if on {
                 words = Some(name.clone());
             }
-            pressed(circle(on, disabled), name.into(), density, send(&value))
+            pressed(
+                circle(on, disabled),
+                sized(Label::new(name.into()), text),
+                (density, Length::Shrink),
+                send(&value),
+            )
         });
         let buttons = Column::with_children(buttons);
         let mut stop = Stop::choice(buttons, &label.text, before, after)
@@ -105,10 +121,17 @@ where
             stop = stop.id(id);
         }
         Column::new()
-            .push(Label::new(label).wrap(Alignment::Default))
+            .push(sized(Label::new(label), text).wrap(Alignment::Default))
             .push(stop)
             .spacing(space::TINY)
             .into()
+    }
+}
+
+fn sized(label: Label, size: Option<Pixels>) -> Label {
+    match size {
+        Some(size) => label.size(size),
+        None => label,
     }
 }
 

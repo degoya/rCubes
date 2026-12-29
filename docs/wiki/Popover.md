@@ -61,7 +61,11 @@ It opens below its control, or above it where it has no room and there is more. 
 | --- | --- |
 | `Popover::new(control, label, panel, on_close)` | `panel` is what is open now, `None` closes it. The label names the panel, nobody sees it. `on_close` comes with Escape and with a click beside it. |
 
-There is nothing else to set. The panel is as wide as its content, so give the content a width where it has none of its own. See [Colours and themes](Colours-and-themes.md) for its colours.
+| `.led()` | Leaves the keyboard to your program: the focus stays where it is, and Escape is yours, too. For a list below a field in which somebody types. The pointer, a finger and a click beside it work as always. |
+| `.as_wide()` | At least as wide as the control |
+| `.look(look::Popover)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+
+The panel is as wide as its content, so give the content a width where it has none of its own. See [Colours and themes](Colours-and-themes.md) for its colours.
 
 ## Keyboard
 
@@ -77,5 +81,5 @@ There is nothing else to set. The panel is as wide as its content, so give the c
 - The program keeps whether it is open. What the content does, such as a button "Apply", closes it only when your `update` does so.
 - A click beside it closes it and does nothing else, also on its own button.
 - The window needs a `focus::Window` round its content, or the focus does not go inside. See [Keyboard and focus](Keyboard-and-focus.md).
-- Content that can be higher than the window goes into a `scrollable`, or its end is cut off.
+- Content that can be higher than the window goes into a `scrollable`, or its end is cut off. Give it `.spacing(2)`: then its bar stands beside the content and the panel gets wider for it. Without that the bar lies over the content.
 - `.stop().expanded(open)` on the button says whether the panel is open. It changes nothing that is seen.

@@ -1,11 +1,12 @@
 //! What an open menu keeps while the view is built anew.
 
+use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::time::Instant;
 use iced_core::touch::Finger;
-use iced_core::{Pixels, Point, Rectangle};
+use iced_core::{Event, Pixels, Point, Rectangle, window};
 
 use super::item::signature;
-use super::keys::next;
+use super::keys::{leads_to, next};
 use super::{Entry, Item};
 
 /// One of the menus that are open beside each other.
@@ -13,6 +14,8 @@ use super::{Entry, Item};
 pub(crate) struct Level {
     /// The row that the keyboard or the pointer is on.
     pub cursor: Option<usize>,
+    /// The row that comes into sight at first, while none has the cursor.
+    pub near: Option<usize>,
     /// The entry whose submenu is open, which is the next level.
     pub open: Option<usize>,
     /// How far the rows are scrolled.
@@ -21,6 +24,13 @@ pub(crate) struct Level {
     pub fresh: bool,
     /// How wide the words and the keys of each row are, once they are measured.
     pub widths: Vec<(f32, f32)>,
+    /// How much room the reasons of disabled entries want.
+    pub wish: f32,
+    /// How much room there was for the reasons when they were broken into lines, and how high each is,
+    /// with its row.
+    pub reasons: Option<(f32, Vec<(usize, f32)>)>,
+    /// The entry that is on already and on which the keyboard began, until it leaves it.
+    pub kept: Option<usize>,
 }
 
 impl Level {
@@ -30,6 +40,19 @@ impl Level {
             fresh: true,
             ..Self::default()
         }
+    }
+
+    /// How much higher a row is for its reason.
+    pub fn reason(&self, row: usize) -> f32 {
+        let all = self.reasons.as_ref().map_or(&[][..], |(_, all)| all);
+        let found = all.binary_search_by_key(&row, |(row, _)| *row);
+        found.map_or(0.0, |at| all[at].1)
+    }
+
+    /// The words are others now, or their size.
+    pub fn forget(&mut self) {
+        self.widths.clear();
+        self.reasons = None;
     }
 }
 
@@ -57,6 +80,57 @@ pub(crate) struct Drag {
     pub scrolls: bool,
 }
 
+/// The key that closed something. Until it is let go it does nothing more, or the control behind
+/// would hear of it as well.
+#[derive(Debug, Default)]
+pub(crate) struct ClosedBy(Option<Key>);
+
+impl ClosedBy {
+    /// It closes with this event.
+    pub fn note(&mut self, event: &Event) {
+        self.0 = match event {
+            // Tab is meant to go on.
+            Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
+                if *key != Key::Named(Named::Tab) =>
+            {
+                Some(key.clone())
+            }
+            _ => None,
+        };
+    }
+
+    /// Notes a key that goes down in what is open, because the program may close it for that.
+    pub fn follow(&mut self, event: &Event) {
+        self.swallows(event);
+        if matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+            self.note(event);
+        }
+    }
+
+    /// Whether it is that key, still held.
+    pub fn swallows(&mut self, event: &Event) -> bool {
+        if *event == Event::Window(window::Event::Unfocused) {
+            // Its end does not arrive then.
+            self.0 = None;
+        }
+        let Event::Keyboard(
+            keyboard::Event::KeyPressed { key, .. } | keyboard::Event::KeyReleased { key, .. },
+        ) = event
+        else {
+            return false;
+        };
+        let repeat = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed { repeat: true, .. })
+        );
+        let is_held = self.0.as_ref() == Some(key);
+        if is_held && !repeat {
+            self.0 = None;
+        }
+        is_held && repeat
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct State {
     pub open: bool,
@@ -73,6 +147,20 @@ pub(crate) struct State {
     /// The finger that holds the scroll bar, or the pointer, and where on its thumb.
     pub grip: Option<(Option<Finger>, f32)>,
     pub over_bar: bool,
+    pub closed: ClosedBy,
+    /// What stands in the field above, and whether it was typed since the last arrow.
+    typed: Option<String>,
+    pub by_typing: bool,
+    /// The key that is down, in the menu or before it opens.
+    pub down: ClosedBy,
+    /// The key that was down when the menu opened or began anew. While it is held it only moves.
+    pub turned: ClosedBy,
+    /// With another number the menu begins anew.
+    pub page: usize,
+    /// The entries whose submenus the program wants to be open, one for each level.
+    wanted: Vec<usize>,
+    /// The keyboard begins on the entry that is on.
+    pub at_ticked: bool,
     /// The size of the letters that the widths belong to.
     pub size: Pixels,
     signature: u64,
@@ -82,16 +170,101 @@ impl State {
     /// Opens it. With `start` the cursor begins there, else on the first entry, but only for the
     /// keyboard.
     pub fn begin<M>(&mut self, items: &[Item<M>], start: Option<usize>) {
-        let first = || next(items, None, false).filter(|_| !self.pointer);
-        let cursor = start.or_else(first);
+        let level = start.map_or_else(|| self.level(items), |start| Level::at(Some(start)));
         *self = Self {
             open: true,
             pointer: self.pointer,
             anchor: self.anchor,
-            levels: vec![Level::at(cursor)],
+            at_ticked: self.at_ticked,
+            levels: vec![level],
             signature: signature(items),
             ..Self::default()
         };
+    }
+
+    /// It stands below a field with these words: the cursor begins on the value that is chosen, or nowhere.
+    pub fn below<M>(&mut self, items: &[Item<M>], typed: &str) {
+        let is_chosen = |item: &Item<M>| {
+            let entry = item.entry();
+            entry.is_some_and(|entry| entry.checked == Some(true))
+        };
+        self.levels[0].cursor = items.iter().position(is_chosen);
+        self.levels[0].fresh = true;
+        self.typed = Some(typed.to_owned());
+    }
+
+    /// Something else stands in the field now, and leads to its entry.
+    pub fn types<M>(&mut self, items: &[Item<M>], typed: &str) {
+        if self.typed.as_deref() == Some(typed) {
+            return;
+        }
+        self.typed = Some(typed.to_owned());
+        self.by_typing = true;
+        self.leave(0);
+        self.levels[0].cursor = leads_to(items, typed);
+        self.levels[0].fresh = true;
+    }
+
+    /// Shows the page of this number. Another one than before begins anew, and it says so.
+    pub fn turn<M>(&mut self, page: usize, items: &[Item<M>]) -> bool {
+        if self.open && self.page == page {
+            self.follow(items);
+            self.lead(items);
+            return false;
+        }
+        let turned = std::mem::take(&mut self.down);
+        self.begin(items, None);
+        (self.page, self.turned) = (page, turned);
+        self.lead(items);
+        true
+    }
+
+    /// Opens and closes the submenus that the program keeps, when it wants others than before.
+    fn lead<M>(&mut self, items: &[Item<M>]) {
+        let wanted = wanted(items);
+        if wanted == self.wanted {
+            return;
+        }
+        for (at, row) in wanted.iter().enumerate() {
+            let inside =
+                rows(items, &self.levels, at).and_then(|items| items[*row].entry()?.opens());
+            if let Some(inside) = inside
+                && self.levels[at].open != Some(*row)
+            {
+                self.enter(at, *row, inside);
+            }
+        }
+        let at = wanted.len();
+        let open = self.levels.get(at).and_then(|level| level.open);
+        let entry = open.and_then(|row| rows(items, &self.levels, at)?.get(row)?.entry());
+        if entry.is_some_and(|entry| entry.expanded.is_some()) {
+            self.leave(at);
+        }
+        self.wanted = wanted;
+    }
+
+    /// How a menu with these entries begins.
+    fn level<M>(&self, items: &[Item<M>]) -> Level {
+        if self.pointer {
+            return Level::at(None);
+        }
+        let first = || next(items, None, false);
+        if !self.at_ticked {
+            return Level::at(first());
+        }
+        let on = |item: &Item<M>| {
+            item.entry()
+                .is_some_and(|entry| entry.checked == Some(true))
+        };
+        let kept = items.iter().position(on);
+        // Of values none of which is on, the first one is not to be chosen by accident.
+        let mut usable = items.iter().filter_map(Item::entry);
+        let values =
+            usable.all(|entry| entry.checked.is_some() && !entry.stays && !entry.more().acts);
+        Level {
+            kept,
+            ..Level::at(kept.or_else(|| first().filter(|_| !values)))
+        }
     }
 
     pub fn close(&mut self) {
@@ -100,6 +273,8 @@ impl State {
             // The view is also built anew while a finger rests.
             hold: self.hold,
             anchor: self.anchor,
+            at_ticked: self.at_ticked,
+            closed: std::mem::take(&mut self.closed),
             ..Self::default()
         };
     }
@@ -122,7 +297,7 @@ impl State {
             let level = &mut self.levels[at];
             let usable = |at: &usize| items.get(*at).and_then(Item::entry).is_some();
             level.cursor = level.cursor.filter(usable);
-            level.widths.clear();
+            level.forget();
         }
         // The last one that is left has nothing open beside it.
         if let Some(last) = self.levels.last_mut() {
@@ -133,10 +308,10 @@ impl State {
     /// Opens the submenu of an entry, in the place of what was open there.
     pub fn enter<M>(&mut self, at: usize, entry: usize, items: &[Item<M>]) {
         self.leave(at);
-        let cursor = next(items, None, false).filter(|_| !self.pointer);
+        let level = self.level(items);
         self.levels[at].cursor = Some(entry);
         self.levels[at].open = Some(entry);
-        self.levels.push(Level::at(cursor));
+        self.levels.push(level);
     }
 
     /// Closes everything beside this level.
@@ -145,6 +320,20 @@ impl State {
         self.levels[at].open = None;
         self.pressed = None;
         self.rest = None;
+    }
+}
+
+/// The entries whose submenus the program has open, one inside the other.
+fn wanted<M>(mut items: &[Item<M>]) -> Vec<usize> {
+    let mut path = Vec::new();
+    loop {
+        let mut entries = items.iter().map(Item::entry);
+        let is_open = |entry: &Entry<M>| entry.expanded.as_ref().is_some_and(|told| told.0);
+        let found = entries
+            .position(|entry| entry.is_some_and(|entry| is_open(entry) && entry.opens().is_some()));
+        let Some(row) = found else { return path };
+        items = items[row].entry().and_then(Entry::opens).unwrap_or(&[]);
+        path.push(row);
     }
 }
 

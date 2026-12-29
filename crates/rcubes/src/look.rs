@@ -16,8 +16,11 @@
 //!
 //! What the rules of `rcubes` promise, such as the contrast, is then up to the program.
 
+#[cfg(feature = "ribbon")]
+mod arranger;
 mod button;
 mod combo;
+mod dock;
 mod drag;
 mod field;
 mod focus;
@@ -26,9 +29,15 @@ mod head;
 mod knob;
 mod list;
 mod menu;
+mod month;
+mod offers;
 mod palette;
+mod path;
 mod popover;
 mod progress;
+#[cfg(feature = "ribbon")]
+mod ribbon;
+mod sections;
 mod select;
 mod slider;
 mod split;
@@ -40,8 +49,11 @@ mod tiles;
 mod tooltip;
 mod tree;
 
+#[cfg(feature = "ribbon")]
+pub use arranger::Arranger;
 pub use button::Button;
 pub use combo::Combo;
+pub use dock::{Dock, DockStatus};
 pub use drag::{Drag, DragStyle};
 pub use field::{Field, Place};
 pub use focus::{Focus, Ring};
@@ -52,9 +64,16 @@ pub use list::{Bar, BarStatus, Line, List, RowStatus, RowStyle, thumb};
 pub(crate) use list::{ICED_NOTCH, draw_bar};
 pub(crate) use menu::Letters;
 pub use menu::{Menu, MenuStyle};
+pub use month::{DayStatus, DayStyle, Month};
+pub use offers::Offers;
+pub(crate) use offers::Opener;
 pub use palette::{Palette, PaletteStyle};
+pub use path::{PathBar, PathStyle, StepStatus, StepStyle};
 pub use popover::Popover;
 pub use progress::Progress;
+#[cfg(feature = "ribbon")]
+pub use ribbon::{CommandStatus, FieldStatus, Ribbon, RibbonStyle};
+pub use sections::Sections;
 pub use select::Select;
 pub use slider::Slider;
 pub use split::{Split, SplitStatus};

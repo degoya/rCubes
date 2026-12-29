@@ -24,7 +24,7 @@ Each control reports its role, its name and its state. Today tests use that, and
 
 | Name | What it is |
 | --- | --- |
-| `Role` | of `rcubes::access`, not the one of the colours. What it is: `Button`, `Checkbox`, `Field`, `Dialog` and others |
+| `Role` | of `rcubes::access`, not the one of the colours. What it is: `Button`, `Checkbox`, `Field`, `Dialog`, `Region` for a named part of a window, and others |
 | `State` | on, open, disabled, wrong, its value in words, which one of how many, and how a column is sorted |
 | `Info` | the role, the label, a description and the state |
 | `Node` | an `Info` with its place in the window and whether it has the focus |

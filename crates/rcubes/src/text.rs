@@ -9,6 +9,8 @@ mod shortened;
 pub use cut::Cut;
 pub(crate) use cut::shorten;
 pub use hidden::{reveal, reveal_lines};
+#[cfg(test)]
+pub(crate) use shortened::measured;
 pub use shortened::{SHORTENED, Shortened, shortened};
 
 use iced_core::text::{IntoFragment, Renderer};

@@ -4,7 +4,7 @@ use super::*;
 use crate::focus::HELD;
 
 #[derive(Default)]
-struct App {
+pub(super) struct App {
     window: Option<window::Id>,
     open: bool,
     low: bool,
@@ -12,10 +12,12 @@ struct App {
     below: u32,
     name: String,
     size: Option<&'static str>,
+    /// A click inside closes it.
+    closes: bool,
 }
 
 #[derive(Debug, Clone)]
-enum Message {
+pub(super) enum Message {
     Open,
     Focus,
     Close,
@@ -35,7 +37,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             return within(id, focus);
         }
         Message::Close => app.open = false,
-        Message::Click => app.clicks += 1,
+        Message::Click => {
+            app.clicks += 1;
+            app.open &= !app.closes;
+        }
         Message::Below => app.below += 1,
         Message::Name(name) => app.name = name,
         Message::Size(size) => app.size = Some(size),
@@ -81,13 +86,21 @@ fn rig(app: App) -> Rig<App, Message> {
     Rig::new(app, view, update, (400.0, 400.0))
 }
 
-fn open() -> Rig<App, Message> {
+pub(super) fn open() -> Rig<App, Message> {
     let mut rig = rig(App::default());
     rig.named(Named::Tab);
     rig.named(Named::Tab);
     assert_eq!(focused(&mut rig), "More");
     rig.named(Named::Enter);
     assert!(rig.app.open);
+    rig
+}
+
+/// The keyboard is on a button that closes it.
+pub(super) fn closing() -> Rig<App, Message> {
+    let mut rig = open();
+    rig.app.closes = true;
+    assert_eq!(focused(&mut rig), "Inside");
     rig
 }
 

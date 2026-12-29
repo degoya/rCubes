@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
-use iced_core::mouse::{self, Button, Click, ScrollDelta, click::Kind};
+use iced_core::mouse::{self, Button, ScrollDelta};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Event, Layout, Point, Rectangle, Shell, Theme, Widget, renderer, touch,
@@ -14,6 +14,7 @@ use super::super::ends::Ends;
 use super::super::steps::{FINE, Steps, Wheel};
 use super::face;
 use crate::Element;
+use crate::clock::Click;
 use crate::focus::has_focus;
 use crate::look::{self, Focus, KnobStatus};
 
@@ -129,7 +130,7 @@ impl<Message: Clone, R> Turn<'_, Message, R> {
         shell: &mut Shell<'_, Message>,
     ) {
         let click = Click::new(at, Button::Left, hand.click);
-        let usual = self.usual.filter(|_| click.kind() == Kind::Double);
+        let usual = self.usual.filter(|_| click.is_double);
         hand.click = Some(click);
         if let Some(usual) = usual {
             hand.ends.go_on();

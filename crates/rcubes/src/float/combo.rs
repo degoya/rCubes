@@ -638,12 +638,17 @@ where
     ) {
         let place = layout.child(0);
         let kept = tree.state.downcast_mut::<Kept>();
+        if kept.list.closed.swallows(event) {
+            shell.capture_event();
+            return;
+        }
         let before = kept.focused;
         // Nothing was found and nothing says so. The keys still belong to the search.
         if kept.list.open && before && kept.items.is_empty() && !self.look.eager {
             let key = |key| pressed(event, key);
             if key(Named::Escape) {
                 kept.list.close();
+                kept.list.closed.note(event);
                 shell.invalidate_layout();
                 shell.request_redraw();
             }
@@ -778,6 +783,7 @@ where
             items,
             state: list,
             on_close: None,
+            field: None,
             shape: Shape {
                 label: &self.content.info.label,
                 look: &self.look.list,
@@ -791,6 +797,7 @@ where
                     bar: self.look.bar.as_ref(),
                     marks: query.as_ref().filter(|_| self.look.signs),
                 }),
+                again: false,
                 roles: (Role::List, Role::ListItem),
             },
         }));

@@ -31,6 +31,8 @@ pages! {
     choices "Checkbox-radio-switch",
     text_field "Text-field",
     number_field "Number-field",
+    date "Date",
+    time "Time",
     slider "Slider",
     knob "Knob",
     colour_picker "Colour-picker",
@@ -45,8 +47,13 @@ pages! {
     moving "Moving-rows",
     tree "Tree",
     tiles "Tiles",
+    path_bar "Path-bar",
     tabs "Tabs",
+    ribbon "Ribbon",
+    own_ribbon "Own-ribbon",
     split "Split",
+    sections "Sections",
+    dock "Dock",
     shortcut "Shortcut",
     message_bar "Message-bar",
     toasts "Toasts",
@@ -263,8 +270,8 @@ fn every_public_block_has_a_page() {
     }
     let mut missing = Vec::new();
     for module in [
-        "access", "float", "focus", "icon", "input", "layout", "list", "look", "notice", "table",
-        "text", "theme",
+        "access", "date", "dock", "float", "focus", "icon", "input", "layout", "list", "look",
+        "notice", "path", "ribbon", "sections", "table", "text", "theme", "time",
     ] {
         let file = root().join(format!("crates/rcubes/src/{module}.rs"));
         let source = fs::read_to_string(file).expect("a module");
