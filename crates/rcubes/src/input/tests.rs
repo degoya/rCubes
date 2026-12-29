@@ -13,6 +13,9 @@ use crate::icon::Icon;
 use crate::theme::{Colors, Density};
 
 mod color;
+#[cfg(feature = "knob")]
+mod knob;
+mod leave;
 mod number;
 mod slider;
 

@@ -22,7 +22,6 @@
 mod buttons;
 mod dialog;
 mod placed;
-mod search;
 mod settings;
 #[cfg(test)]
 mod tests;

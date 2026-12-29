@@ -10,10 +10,13 @@
 
 mod button;
 mod color;
-mod dots;
+pub(crate) mod dots;
 mod drag;
 mod ends;
 mod field;
+#[cfg(feature = "knob")]
+mod knob;
+mod leave;
 mod numbers;
 mod radio;
 mod slider;
@@ -21,11 +24,17 @@ mod steps;
 #[cfg(test)]
 mod tests;
 mod tick;
+mod whole;
 
 pub use button::{Button, Kind, button, color_button, icon_button};
 pub use color::{ColorPicker, ColorWords, PickedColor, color_picker, remember_color};
 pub(crate) use dots::dotted_if;
+pub(crate) use ends::Ends;
+pub(crate) use field::usual_field;
 pub use field::{Field, field, number};
+pub(crate) use field::{problem, style as field_style};
+#[cfg(feature = "knob")]
+pub use knob::{Knob, knob, knob_grid, knobs};
 pub use numbers::{NumberError, Numbers, Separators};
 pub use radio::{Radio, radio};
 pub use slider::{Slider, slider};

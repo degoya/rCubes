@@ -1,0 +1,217 @@
+//! Rows that stand in each other, such as folders, to open and to close.
+//!
+//! The program keeps what is open and gives the rows that are to be seen, each with its [`Level`];
+//! [`open_rows`] finds them. All else is as in a [`List`]: only the rows in sight are built, and what is
+//! chosen stays when rows come and go.
+
+use std::rc::Rc;
+
+use iced_core::alignment::Vertical;
+use iced_core::widget::Id;
+use iced_core::{Font, Length, Theme, text};
+use iced_widget::{Row, container, space};
+
+use crate::Element;
+use crate::icon::{Icon, icon};
+use crate::list::{Chosen, Event, Keys, List, Sight};
+use crate::look::{self, RowStatus, RowStyle};
+use crate::theme::{Colors, Density, Role};
+
+/// Where a row of a tree stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Level {
+    /// In how many others it is.
+    pub depth: usize,
+    /// Whether what is in it is shown. `None` when nothing is in it.
+    pub open: Option<bool>,
+}
+
+/// The numbers of the rows that are to be seen, of `count` rows in their order, each followed by what
+/// is in it: those in a closed one are left out.
+pub fn open_rows(
+    count: usize,
+    depth: impl Fn(usize) -> usize,
+    is_open: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let mut closed = None;
+    let is_seen = |row: &usize| {
+        let depth = depth(*row);
+        if closed.is_some_and(|closed| depth > closed) {
+            return false;
+        }
+        closed = (!is_open(*row)).then_some(depth);
+        true
+    };
+    (0..count).filter(is_seen).collect()
+}
+
+type Build<'a, Message, R> = Box<dyn Fn(usize) -> Element<'a, Message, R> + 'a>;
+
+/// Rows with a sign that opens and closes them. See the [module](self).
+///
+/// Right opens the row of the cursor and then goes into it, Left closes it and then goes out of it. The
+/// program does it when it hears of [`Event::Turn`]. When a row is closed that the cursor is in, the
+/// cursor goes to that row first.
+pub struct Tree<'a, Key, Message, Renderer = iced_widget::Renderer> {
+    list: List<'a, Key, Message, Renderer>,
+    level: Rc<dyn Fn(usize) -> Level + 'a>,
+    sign: Option<Build<'a, Message, Renderer>>,
+    shape: look::Tree,
+}
+
+impl<'a, Key, Message, Renderer> Tree<'a, Key, Message, Renderer> {
+    /// As [`List::new`], with the level of each row.
+    pub fn new(
+        label: impl Into<String>,
+        keys: Keys<'a, Key>,
+        chosen: &'a Chosen<Key>,
+        level: impl Fn(usize) -> Level + 'a,
+        name: impl Fn(usize) -> String + 'a,
+        row: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        Self {
+            list: List::new(label, keys, chosen, name, row),
+            level: Rc::new(level),
+            sign: None,
+            shape: look::Tree::default(),
+        }
+    }
+
+    fn with(
+        mut self,
+        change: impl FnOnce(List<'a, Key, Message, Renderer>) -> List<'a, Key, Message, Renderer>,
+    ) -> Self {
+        self.list = change(self.list);
+        self
+    }
+
+    /// What is sent when somebody does something. Without it the tree only shows and scrolls.
+    #[must_use]
+    pub fn on_event(self, on_event: impl Fn(Event<Key>) -> Message + 'a) -> Self {
+        self.with(|list| list.on_event(on_event))
+    }
+
+    /// As [`List::on_sight`].
+    #[must_use]
+    pub fn on_sight(self, on_sight: impl Fn(Sight) -> Message + 'a) -> Self {
+        self.with(|list| list.on_sight(on_sight))
+    }
+
+    /// What stands there while there are no rows.
+    #[must_use]
+    pub fn empty(self, content: impl Into<Element<'a, Message, Renderer>>) -> Self {
+        self.with(|list| list.empty(content))
+    }
+
+    /// Another sign before a row than an arrow: that it is loading, or could not be read. A press on it
+    /// still opens or closes the row, if its [`Level::open`] says that something is in it.
+    #[must_use]
+    pub fn sign(mut self, sign: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a) -> Self {
+        self.sign = Some(Box::new(sign));
+        self
+    }
+
+    /// Only one row can be chosen.
+    #[must_use]
+    pub fn single(self) -> Self {
+        self.with(List::single)
+    }
+
+    /// As [`List::id`].
+    #[must_use]
+    pub fn id(self, id: impl Into<Id>) -> Self {
+        self.with(|list| list.id(id))
+    }
+
+    /// How wide it is, else all there is.
+    #[must_use]
+    pub fn width(self, width: impl Into<Length>) -> Self {
+        self.with(|list| list.width(width))
+    }
+
+    /// How high it is, as [`List::height`].
+    #[must_use]
+    pub fn height(self, height: impl Into<Length>) -> Self {
+        self.with(|list| list.height(height))
+    }
+
+    /// How high the rows are.
+    #[must_use]
+    pub fn density(self, density: Density) -> Self {
+        self.with(|list| list.density(density))
+    }
+
+    /// The rows look and behave as the program says.
+    #[must_use]
+    pub fn look(self, look: look::List) -> Self {
+        self.with(|list| list.look(look))
+    }
+
+    /// Where the signs and the content stand.
+    #[must_use]
+    pub fn shape(mut self, shape: look::Tree) -> Self {
+        self.shape = shape;
+        self
+    }
+
+    /// As [`List::row_style`].
+    #[must_use]
+    pub fn row_style(self, style: impl Fn(usize, RowStatus, RowStyle) -> RowStyle + 'a) -> Self {
+        self.with(|list| list.row_style(style))
+    }
+}
+
+/// The arrow of a row with something in it.
+fn arrow<'a, Message: 'a, R>(open: Option<bool>) -> Element<'a, Message, R>
+where
+    R: text::Renderer<Font = Font> + 'a,
+{
+    let Some(open) = open else {
+        return space().into();
+    };
+    let sign = icon(if open { Icon::Expand } else { Icon::Unfold }, 12);
+    let muted = |theme: &Theme| Some(Colors::of(theme).get(Role::TextMuted).into());
+    sign.style(move |theme| iced_widget::text::Style {
+        color: muted(theme),
+    })
+    .into()
+}
+
+impl<'a, Key, Message, R> From<Tree<'a, Key, Message, R>> for Element<'a, Message, R>
+where
+    Key: Ord + Clone + 'static,
+    Message: 'a,
+    R: text::Renderer<Font = Font> + 'a,
+{
+    fn from(tree: Tree<'a, Key, Message, R>) -> Self {
+        let Tree {
+            mut list,
+            level,
+            sign,
+            shape,
+        } = tree;
+        list.tree = Some((shape, Rc::clone(&level)));
+        let row = std::mem::replace(&mut list.row, Box::new(|_| space().into()));
+        list.row = Box::new(move |at| {
+            let level = level(at);
+            let sign = match &sign {
+                Some(sign) => sign(at),
+                None => arrow(level.open),
+            };
+            let parts: [Element<'a, Message, R>; 4] = [
+                space().width(shape.places(level.depth).0).into(),
+                container(sign).center_x(shape.sign).into(),
+                space().width(shape.gap).into(),
+                row(at),
+            ];
+            Row::with_children(parts)
+                .width(Length::Fill)
+                .align_y(Vertical::Center)
+                .into()
+        });
+        list.into()
+    }
+}
+
+#[cfg(test)]
+mod tests;

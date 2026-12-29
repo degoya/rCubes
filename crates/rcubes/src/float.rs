@@ -3,14 +3,17 @@
 //! - [`Tooltip`] explains what the pointer or the focus is on, and shows the whole words of a
 //!   shortened text.
 //! - [`Popover`] opens any content at a control and keeps the focus inside.
-//! - [`Menu`] opens entries at a button, or with a right click at the pointer.
+//! - [`Menu`] opens entries at a button, or with a right click or a finger that rests at the
+//!   pointer.
 //! - [`Select`] shows the chosen one of a list and opens the list.
+//! - [`Combo`] is the same for long lists: what is typed into it finds an entry.
 //!
 //! All of them stand at their control, turn to its other side where the window ends, and stay
 //! inside the window. They move nothing and leave the shape of the view as it is, open or closed.
 //! While something is open the pointer reaches nothing below it. The window needs a
 //! [`focus::Window`](crate::focus::Window), or the focus does not go into a popover.
 
+mod combo;
 mod item;
 mod keys;
 mod menu;
@@ -24,16 +27,22 @@ mod state;
 mod tests;
 mod tooltip;
 
+pub use combo::Combo;
 pub use item::{Entry, Item};
 pub use menu::Menu;
+pub(crate) use open::{Open, Shape};
 pub use popover::Popover;
 pub use select::Select;
-pub use tooltip::Tooltip;
+pub(crate) use state::State as Listed;
+pub use tooltip::{EXPLAINED, TOOLTIP, Tooltip};
 
 use iced_core::{Event, mouse, touch};
 
+/// A finger that moves less than this still rests: no finger is ever quite still.
+pub(crate) const REACH: f32 = 8.0;
+
 /// Whether a button or a finger goes down. iced keeps the pointer where the last finger was.
-fn is_press(event: &Event) -> bool {
+pub(crate) fn is_press(event: &Event) -> bool {
     matches!(
         event,
         Event::Mouse(mouse::Event::ButtonPressed(_))

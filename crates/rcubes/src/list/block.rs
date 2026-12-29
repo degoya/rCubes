@@ -1,0 +1,306 @@
+//! A list as a program puts it together.
+
+use std::borrow::Cow;
+use std::ops::Range;
+use std::rc::Rc;
+
+use iced_core::widget::Id;
+use iced_core::{Element as Any, Length, Theme};
+
+use super::plan::Plan;
+use super::{Chosen, Event, Group, Hand, Heights, Keys, Moves, Place, Scrolled, Sight};
+use crate::Element;
+use crate::focus::key;
+use crate::look::{self, RowStatus, RowStyle};
+use crate::theme::Density;
+use crate::tree::Level;
+
+/// What a single row has besides its look.
+pub(crate) type Restyle<'a> = Rc<dyn Fn(usize, RowStatus, RowStyle) -> RowStyle + 'a>;
+/// The number of a row or of a group, and what it looks like.
+pub(crate) type Build<'a, Message, R> = Box<dyn Fn(usize) -> Any<'a, Message, Theme, R> + 'a>;
+
+/// Several rows stand beside each other, as [tiles](crate::tiles). The plan has their lines then.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Tiled {
+    pub columns: usize,
+    pub width: f32,
+    pub gap: f32,
+    /// The room above the first line.
+    pub lead: f32,
+}
+
+/// The rows stand in each other: where, and how it looks.
+pub(super) type Levels<'a> = (look::Tree, Rc<dyn Fn(usize) -> Level + 'a>);
+
+/// Rows of any content, of which several can be chosen. See the [module](super).
+///
+/// It fills the room it gets and scrolls by itself: do not put it into a scrollable. Tab leads to the
+/// list and then to the controls in the row of the cursor.
+pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
+    pub(super) label: String,
+    pub(super) who: u64,
+    pub(super) id: Option<Id>,
+    pub(super) keys: Keys<'a, Key>,
+    pub(super) chosen: &'a Chosen<Key>,
+    pub(super) name: Box<dyn Fn(usize) -> String + 'a>,
+    pub(crate) row: Build<'a, Message, Renderer>,
+    pub(crate) groups: Cow<'a, [Group]>,
+    pub(super) heading: Option<Build<'a, Message, Renderer>>,
+    pub(crate) heights: Option<Heights<'a>>,
+    pub(super) empty: Option<Element<'a, Message, Renderer>>,
+    pub(super) on_event: Option<Box<dyn Fn(Event<Key>) -> Message + 'a>>,
+    pub(super) on_sight: Option<Box<dyn Fn(Sight) -> Message + 'a>>,
+    pub(super) on_scroll: Option<Box<dyn Fn(Scrolled) -> Message + 'a>>,
+    pub(crate) tree: Option<Levels<'a>>,
+    pub(crate) tiles: Option<Tiled>,
+    pub(crate) several: bool,
+    /// The bar has its room also while there is nothing to scroll, so that a head stands right.
+    pub(crate) steady: bool,
+    /// It does not go where the cursor goes.
+    pub(super) stays: bool,
+    pub(super) size: (Length, Length),
+    pub(super) look: look::List,
+    pub(crate) row_style: Option<Restyle<'a>>,
+    pub(crate) moves: Moves<'a, Key>,
+    /// What stands in the view now, in the order of the state's slots.
+    pub(super) built: Vec<Element<'a, Message, Renderer>>,
+}
+
+impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
+    /// The label says what the list holds. `name` gives the words of a row, for the letters that lead
+    /// to it and for whoever cannot see it; `row` builds its content.
+    pub fn new(
+        label: impl Into<String>,
+        keys: Keys<'a, Key>,
+        chosen: &'a Chosen<Key>,
+        name: impl Fn(usize) -> String + 'a,
+        row: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        let label = label.into();
+        let all = Group {
+            start: 0,
+            len: keys.len(),
+        };
+        Self {
+            who: key(&label),
+            label,
+            id: None,
+            keys,
+            chosen,
+            name: Box::new(name),
+            row: Box::new(row),
+            groups: Cow::Owned(vec![all]),
+            heading: None,
+            heights: None,
+            empty: None,
+            on_event: None,
+            on_sight: None,
+            on_scroll: None,
+            tree: None,
+            tiles: None,
+            several: true,
+            steady: false,
+            stays: false,
+            size: (Length::Fill, Length::Fill),
+            look: look::List::usual(Density::default()),
+            row_style: None,
+            moves: Moves::default(),
+            built: Vec::new(),
+        }
+    }
+
+    /// What is sent when somebody does something. Without it the list only shows and scrolls.
+    #[must_use]
+    pub fn on_event(mut self, on_event: impl Fn(Event<Key>) -> Message + 'a) -> Self {
+        self.on_event = Some(Box::new(on_event));
+        self
+    }
+
+    /// Tells how far the list is scrolled, first when it is there and whenever that is another place
+    /// or height.
+    #[must_use]
+    pub fn on_scroll(mut self, on_scroll: impl Fn(Scrolled) -> Message + 'a) -> Self {
+        self.on_scroll = Some(Box::new(on_scroll));
+        self
+    }
+
+    /// Tells which rows are built, whenever these are others: to load the pictures that they show.
+    #[must_use]
+    pub fn on_sight(mut self, on_sight: impl Fn(Sight) -> Message + 'a) -> Self {
+        self.on_sight = Some(Box::new(on_sight));
+        self
+    }
+
+    /// The list stays where it is when the cursor of [`Chosen`](super::Chosen) goes out of sight. Else
+    /// it follows. Bring a row into sight yourself then, with an operation of iced that scrolls.
+    #[must_use]
+    pub fn stays(mut self) -> Self {
+        self.stays = true;
+        self
+    }
+
+    /// The rows stand in these groups, each below a heading. The groups follow each other and hold
+    /// all rows; one without rows is folded.
+    #[must_use]
+    pub fn groups(
+        mut self,
+        groups: impl Into<Cow<'a, [Group]>>,
+        heading: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        self.groups = groups.into();
+        self.heading = Some(Box::new(heading));
+        self
+    }
+
+    /// How high the rows are, else as the density or the look has them.
+    #[must_use]
+    pub fn heights(mut self, heights: impl Into<Heights<'a>>) -> Self {
+        self.heights = Some(heights.into());
+        self
+    }
+
+    /// What stands there while there are no rows: that nothing was found, or that it is loading.
+    #[must_use]
+    pub fn empty(mut self, content: impl Into<Element<'a, Message, Renderer>>) -> Self {
+        self.empty = Some(content.into());
+        self
+    }
+
+    /// The rows can be dragged to another place, with the pointer or with a finger that stays on one
+    /// first, and moved with Alt and the arrows. All chosen ones go together. The program does it when
+    /// it hears of [`Event::Move`]. Not for rows that are sorted by something else.
+    #[must_use]
+    pub fn sortable(mut self) -> Self {
+        self.moves.sorts = true;
+        self
+    }
+
+    /// The rows can go to other lists, which [take](Self::takes) them. The program keeps the [`Hand`]
+    /// of [`Event::Take`] and gives it to all of them until it is empty again. Lists with the same label
+    /// need an [id](Self::id) of their own.
+    #[must_use]
+    pub fn gives(mut self, hand: Option<&'a Hand>) -> Self {
+        self.moves.gives = Some(hand);
+        self
+    }
+
+    /// What is in the hand can be put between the rows, which is [`Event::Put`].
+    #[must_use]
+    pub fn takes(mut self, hand: Option<&'a Hand>) -> Self {
+        self.moves.takes = hand;
+        self
+    }
+
+    /// The words at the pointer while rows are dragged, from the rows and the place where they would
+    /// go. For what comes from elsewhere there are no rows. Without it they are the number that the
+    /// row gets, and its name.
+    #[must_use]
+    pub fn drag_words(mut self, words: impl Fn(&[Key], &Place<Key>) -> String + 'a) -> Self {
+        self.moves.words = Some(Rc::new(words));
+        self
+    }
+
+    /// Only one row can be chosen.
+    #[must_use]
+    pub fn single(mut self) -> Self {
+        self.several = false;
+        self
+    }
+
+    /// Names the list whatever its label says. Another list at this place begins at its top.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<Id>) -> Self {
+        let id = id.into();
+        self.who = key(&id);
+        self.id = Some(id);
+        self
+    }
+
+    /// How wide it is, else all there is.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.size.0 = width.into();
+        self
+    }
+
+    /// How high it is, else all there is. With `Shrink` as high as its rows, as far as there is room.
+    #[must_use]
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.size.1 = height.into();
+        self
+    }
+
+    /// How high the rows are.
+    #[must_use]
+    pub fn density(mut self, density: Density) -> Self {
+        (self.look.row, self.look.heading) = (density.row(), density.row());
+        self
+    }
+
+    /// Looks and behaves as the program says.
+    #[must_use]
+    pub fn look(mut self, look: look::List) -> Self {
+        self.look = look;
+        self
+    }
+
+    /// Changes the style of single rows, by their numbers: a flagged one on red.
+    #[must_use]
+    pub fn row_style(
+        mut self,
+        style: impl Fn(usize, RowStatus, RowStyle) -> RowStyle + 'a,
+    ) -> Self {
+        self.row_style = Some(Rc::new(style));
+        self
+    }
+
+    pub(super) fn plan(&self) -> Plan<'_> {
+        Plan {
+            groups: &self.groups,
+            heading: match self.heading {
+                Some(_) => f64::from(self.look.heading),
+                None => self.tiles.map_or(0.0, |tiles| f64::from(tiles.lead)),
+            },
+            rows: match &self.heights {
+                Some(heights) => heights.clone(),
+                None => self.look.row.into(),
+            },
+            around: if self.look.whole_rows {
+                (0.0, 0.0)
+            } else {
+                self.look.around
+            },
+        }
+    }
+
+    /// The line that a row stands in, which is the row itself unless they are tiles.
+    pub(super) fn line_of(&self, row: usize) -> usize {
+        row / self.tiles.map_or(1, |tiles| tiles.columns)
+    }
+
+    /// The rows in a line.
+    pub(super) fn rows_of(&self, line: usize) -> Range<usize> {
+        let columns = self.tiles.map_or(1, |tiles| tiles.columns);
+        line * columns..((line + 1) * columns).min(self.keys.len())
+    }
+
+    /// What is in the room of its line that a row does not take: how far it begins from the left, how
+    /// wide it is if that is less than all, and what is free below it.
+    pub(super) fn spot(&self, row: usize) -> (f32, Option<f32>, f32) {
+        self.tiles.map_or((0.0, None, 0.0), |tiles| {
+            let left = (row % tiles.columns) as f32 * (tiles.width + tiles.gap);
+            (left, Some(tiles.width), tiles.gap)
+        })
+    }
+
+    /// Where the ground of a row begins, from its left edge.
+    pub(super) fn ground(&self, row: usize) -> f32 {
+        match &self.tree {
+            Some((shape, level)) if shape.inset => {
+                self.look.sides + shape.places(level(row).depth).1
+            }
+            _ => 0.0,
+        }
+    }
+}

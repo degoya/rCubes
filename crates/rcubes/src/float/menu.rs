@@ -1,20 +1,26 @@
 //! A menu at a button or at the pointer.
 
+use std::time::Duration;
+
 use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::widget::operation::{Outcome, black_box};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Event, Font, Layout, Rectangle, Shell, Size, Theme, Vector, Widget, mouse, overlay,
-    text,
+    text, touch, window,
 };
 
 use super::item::finish;
 use super::open::{Open, Shape};
-use super::state::State;
-use super::{Item, is_press};
+use super::state::{Hold, State};
+use super::{Item, REACH, is_press};
 use crate::Element;
 use crate::access::{self, Role};
+use crate::look;
 use crate::theme::Density;
+
+/// So long a finger rests on a thing before its menu opens.
+const HOLD: Duration = Duration::from_millis(500);
 
 /// A menu above everything else, with the keys of Windows: the arrows, Home and End, Enter and
 /// Space, right and left for submenus, Escape, and a letter for each entry.
@@ -27,7 +33,7 @@ pub struct Menu<'a, Message, Renderer = iced_widget::Renderer> {
     items: Option<Vec<Item<Message>>>,
     on_open: Option<Message>,
     on_close: Message,
-    density: Density,
+    look: look::Menu,
 }
 
 impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
@@ -45,13 +51,14 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
             items: items.map(finish),
             on_open: None,
             on_close,
-            density: Density::default(),
+            look: look::Menu::usual(Density::default()),
         }
     }
 
     /// Belongs to a thing, `content`, and stands at the pointer. A right click sends `on_open`,
-    /// and so do the menu key and Shift+F10 while the focus is inside; then it stands at the
-    /// focus.
+    /// and so does a finger that rests there for half a second; letting it go then presses
+    /// nothing. The menu key and Shift+F10 send it while the focus is inside, and the menu stands
+    /// at the focus.
     pub fn context(
         content: impl Into<Element<'a, Message, Renderer>>,
         label: impl Into<String>,
@@ -68,7 +75,14 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
     /// How high the entries are.
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
-        self.density = density;
+        self.look.row = density.row();
+        self
+    }
+
+    /// Draws it as the program does, instead of its [`density`](Self::density).
+    #[must_use]
+    pub fn look(mut self, look: look::Menu) -> Self {
+        self.look = look;
         self
     }
 }
@@ -82,6 +96,34 @@ fn is_menu_key(event: &Event) -> bool {
         Key::Named(Named::F10) => modifiers.shift(),
         _ => false,
     }
+}
+
+/// Follows the finger that is down. A second one, or one that moves, does not rest.
+fn hold(state: &mut State, event: &Event, cursor: mouse::Cursor, seen: Option<Rectangle>) -> bool {
+    let Event::Touch(event) = event else {
+        return false;
+    };
+    let before = state.hold;
+    match event {
+        touch::Event::FingerPressed { id, position } => {
+            let at = seen.and_then(|seen| cursor.position_over(seen));
+            state.hold = at.filter(|_| before.is_none()).map(|at| Hold {
+                finger: *id,
+                from: *position,
+                at,
+                since: None,
+            });
+            return state.hold.is_some();
+        }
+        touch::Event::FingerMoved { id, position } => {
+            state.hold =
+                before.filter(|hold| hold.finger != *id || hold.from.distance(*position) <= REACH);
+        }
+        touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. } => {
+            state.hold = before.filter(|hold| hold.finger != *id);
+        }
+    }
+    false
 }
 
 /// The control that has the focus.
@@ -108,6 +150,8 @@ where
 
     fn state(&self) -> tree::State {
         let mut state = State::default();
+        // Without the keyboard nothing is marked for it.
+        state.pointer = !self.look.keyboard;
         if let Some(items) = &self.items {
             state.begin(items, None);
         }
@@ -140,21 +184,49 @@ where
         let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
         let press = is_press(event);
         if key || press {
-            state.pointer = press;
+            state.pointer = press || !self.look.keyboard;
         }
         content.update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
-        let Some(on_open) = self.on_open.as_ref().filter(|_| !shell.is_event_captured()) else {
+        let Some(on_open) = &self.on_open else {
             return;
         };
         let bounds = layout.bounds();
+        // A button in the content takes the press for itself, and the finger rests all the same.
+        if hold(state, event, cursor, bounds.intersection(viewport)) {
+            shell.request_redraw();
+        }
+        if shell.is_event_captured() {
+            if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
+                // The menu of a thing inside of this one has just opened.
+                state.hold = None;
+            }
+            return;
+        }
         let right = mouse::Event::ButtonPressed(mouse::Button::Right);
         let place = if *event == Event::Mouse(right) {
             let at = cursor
                 .position_over(bounds)
                 .filter(|at| viewport.contains(*at));
             at.map(|at| Rectangle::new(at, Size::ZERO))
+        } else if let Event::Window(window::Event::RedrawRequested(now)) = event
+            && let Some(resting) = &mut state.hold
+        {
+            let end = *resting.since.get_or_insert(*now) + HOLD;
+            if *now < end {
+                shell.request_redraw_at(end);
+                return;
+            }
+            let (id, position, at) = (resting.finger, resting.from, resting.at);
+            state.hold = None;
+            state.pointer = true;
+            // What lies under the finger is not pressed when it goes up.
+            let lost = Event::Touch(touch::Event::FingerLost { id, position });
+            content.update(
+                child, &lost, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+            Some(Rectangle::new(at, Size::ZERO))
         } else if is_menu_key(event) {
             focused(|operation| content.operate(child, layout, renderer, operation))
         } else {
@@ -188,9 +260,10 @@ where
                 on_close: Some(&self.on_close),
                 shape: Shape {
                     label: &self.label,
-                    row: self.density.row(),
+                    look: &self.look,
                     wide: false,
                     most: None,
+                    typed: None,
                     roles: (Role::Menu, Role::MenuItem),
                 },
             }))),

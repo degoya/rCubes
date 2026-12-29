@@ -15,6 +15,7 @@ use super::{ICON, Kind};
 use crate::focus::Marked;
 use crate::icon::icon;
 use crate::input;
+use crate::look;
 use crate::text::{Size as TextSize, muted, shortened};
 use crate::theme::{Colors, Density, Role, space};
 use crate::{Element, access};
@@ -46,6 +47,7 @@ pub struct Progress<Message> {
     words: Option<String>,
     button: Option<(Marked, Message)>,
     density: Density,
+    look: Option<look::Progress>,
 }
 
 impl<Message> Progress<Message> {
@@ -57,6 +59,7 @@ impl<Message> Progress<Message> {
             words: None,
             button: None,
             density: Density::default(),
+            look: None,
         }
     }
 
@@ -81,6 +84,13 @@ impl<Message> Progress<Message> {
         self.density = density;
         self
     }
+
+    /// Draws only the bar, as the program does.
+    #[must_use]
+    pub fn look(mut self, look: look::Progress) -> Self {
+        self.look = Some(look);
+        self
+    }
 }
 
 impl<'a, Message, R> From<Progress<Message>> for Element<'a, Message, R>
@@ -89,6 +99,19 @@ where
     R: text::Renderer<Font = Font> + 'a,
 {
     fn from(progress: Progress<Message>) -> Self {
+        if let Some(look) = progress.look {
+            let part = match progress.amount {
+                Amount::Part(part) => part,
+                Amount::Unknown => 0.0,
+                Amount::Done => 1.0,
+            };
+            let bar = iced_widget::progress_bar(0.0..=1.0, part)
+                .girth(look.girth)
+                .length(look.length)
+                .style(move |theme| look.paint.style(theme, ()));
+            let role = access::Role::Progress;
+            return said(bar, role, progress.name, None, progress.words);
+        }
         let done = (progress.amount == Amount::Done).then(|| {
             icon(Kind::Success.icon(), ICON).style(|theme: &Theme| iced_widget::text::Style {
                 color: Some(Colors::of(theme).get(Role::Success).into()),

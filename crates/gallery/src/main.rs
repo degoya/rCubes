@@ -3,6 +3,7 @@
 mod app;
 #[cfg(test)]
 mod checks;
+mod looks;
 mod pages;
 #[cfg(test)]
 mod wiki;

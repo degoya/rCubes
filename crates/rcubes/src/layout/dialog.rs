@@ -18,7 +18,7 @@ use super::Buttons;
 use super::placed::{Lay, Placed};
 use crate::Element;
 use crate::float::paint::shadow;
-use crate::focus::{Area, PAUSE, tab};
+use crate::focus::{Area, PAUSE, Wants, tab};
 use crate::icon::Icon;
 use crate::input::icon_button;
 use crate::text::{Cut, Size as Step, shortened};
@@ -292,7 +292,7 @@ where
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(Opened(Instant::now()))
+        tree::State::new(Opened(crate::clock::now()))
     }
 
     fn diff(&self, tree: &mut Tree) {
@@ -315,7 +315,7 @@ where
             Event::Mouse(mouse::Event::ButtonPressed(_))
                 | Event::Touch(touch::Event::FingerPressed { .. })
         );
-        if pressed && tree.state.downcast_ref::<Opened>().0.elapsed() < PAUSE {
+        if pressed && crate::clock::now() - tree.state.downcast_ref::<Opened>().0 < PAUSE {
             shell.capture_event();
             return;
         }
@@ -328,7 +328,10 @@ where
             }) => Some((key, modifiers.is_empty(), *repeat)),
             _ => None,
         };
-        if let Some((Key::Named(Named::Escape), true, repeat)) = key {
+        let child = &mut tree.children[0];
+        if let Some((Key::Named(Named::Escape), true, repeat)) = key
+            && !Wants::of(&mut self.content, child, layout, renderer).escape
+        {
             // Before the content, because a field of iced would only give up the focus.
             if let Some(message) = self.on_escape.as_ref().filter(|_| !repeat) {
                 shell.publish(message.clone());
@@ -336,7 +339,6 @@ where
             shell.capture_event();
             return;
         }
-        let child = &mut tree.children[0];
         let content = self.content.as_widget_mut();
         content.update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,

@@ -11,7 +11,8 @@ use iced_core::{
 use super::key;
 use crate::Element;
 use crate::access::{self, Info, Role};
-use crate::theme::{self, Colors, RADIUS, RING_GAP, RING_WIDTH};
+use crate::look::{Focus, Ring};
+use crate::theme::{self, Colors};
 
 /// What a stop is, for the keys it takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +39,7 @@ pub struct Stop<'a, Message, Renderer = iced_widget::Renderer> {
     id: Option<Id>,
     letter: Option<char>,
     safe: bool,
+    look: Focus,
 }
 
 impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
@@ -64,6 +66,7 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
             id: None,
             letter: None,
             safe: false,
+            look: Focus::default(),
         }
     }
 
@@ -149,6 +152,18 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
     pub fn safe(mut self) -> Self {
         self.safe = true;
         self
+    }
+
+    /// Another ring than the usual one, or none, because the program has the keyboard itself.
+    #[must_use]
+    pub fn look(mut self, look: Focus) -> Self {
+        self.look = look;
+        self
+    }
+
+    /// Whether the keyboard gets there at all.
+    fn is_reached(&self) -> bool {
+        !matches!(self.look, Focus::Program)
     }
 
     /// Another role than the usual one.
@@ -333,7 +348,7 @@ where
     fn diff(&self, tree: &mut Tree) {
         let state = tree.state.downcast_mut::<State>();
         // Another control at this place must not inherit the focus.
-        let same = state.key == self.key && self.is_enabled();
+        let same = state.key == self.key && self.is_enabled() && self.is_reached();
         *state = State {
             focused: state.focused && same,
             key: self.key,
@@ -353,6 +368,7 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        let is_reached = self.is_reached();
         let (state, content) = (
             tree.state.downcast_mut::<State>(),
             self.content.as_widget_mut(),
@@ -364,10 +380,12 @@ where
             // The field comes first, so that what follows is known to be about it.
             content.operate(child, layout, renderer, operation);
             content.operate(child, layout, renderer, &mut focused);
-        } else if state.enabled {
+        } else if state.enabled && is_reached {
             operation.focusable(id, bounds, state);
         }
-        operation.custom(id, bounds, state);
+        if is_reached {
+            operation.custom(id, bounds, state);
+        }
         access::report(operation, id, bounds, &self.info, focused.0);
         if self.kind != Kind::Field {
             content.operate(child, layout, renderer, operation);
@@ -402,7 +420,8 @@ where
             viewport,
         );
         // The field keeps the focus itself. Only a key needs to know it.
-        let is_key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+        let is_key = self.is_reached()
+            && matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
         let in_field = self.kind == Kind::Field
             && is_key
             && has_focus(&mut self.content, &mut tree.children[0], layout, renderer);
@@ -445,13 +464,25 @@ where
         let child = &tree.children[0];
         let content = self.content.as_widget();
         content.draw(child, renderer, theme, style, layout, cursor, viewport);
-        if tree.state.downcast_ref::<State>().focused {
+        if let Focus::Ring(look) = self.look
+            && tree.state.downcast_ref::<State>().focused
+        {
+            let Ring {
+                gap,
+                width,
+                radius,
+                color,
+            } = look;
+            let color = color.map_or_else(
+                || Colors::of(theme).get(theme::Role::Text).into(),
+                |color| color(theme),
+            );
             let ring = renderer::Quad {
-                bounds: layout.bounds().expand(RING_GAP + RING_WIDTH),
+                bounds: layout.bounds().expand(gap + width),
                 border: Border {
-                    color: Colors::of(theme).get(theme::Role::Text).into(),
-                    width: RING_WIDTH,
-                    radius: (RADIUS + RING_GAP + RING_WIDTH).into(),
+                    color,
+                    width,
+                    radius: radius.into(),
                 },
                 ..renderer::Quad::default()
             };

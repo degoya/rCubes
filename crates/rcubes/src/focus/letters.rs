@@ -145,12 +145,12 @@ fn make_room(all: &mut [&mut Marked], at: usize, chosen: &[usize], taken: &mut V
 /// Whether the keys are held that go with a letter: Alt, and on a Mac Control and Option, because
 /// Option alone writes there. AltGr is Control and Alt on Windows, and it writes too.
 pub(super) fn held(modifiers: Modifiers) -> bool {
-    held_on(cfg!(target_os = "macos"), modifiers)
+    held_on(crate::MAC, modifiers)
 }
 
 /// What the tests press together with a letter.
 #[cfg(test)]
-pub(crate) const HELD: Modifiers = if cfg!(target_os = "macos") {
+pub(crate) const HELD: Modifiers = if crate::MAC {
     Modifiers::ALT.union(Modifiers::CTRL)
 } else {
     Modifiers::ALT

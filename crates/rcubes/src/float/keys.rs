@@ -1,7 +1,7 @@
 //! What the keys do in an open menu.
 
 use iced_core::Event;
-use iced_core::keyboard::{self, Key, key::Named};
+use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 
 use super::Item;
 use crate::focus::pressed;
@@ -33,7 +33,13 @@ pub(super) fn next<M>(items: &[Item<M>], from: Option<usize>, back: bool) -> Opt
 }
 
 /// What an event does to a menu whose keyboard is on `cursor`. `None` when it is no key.
-pub(super) fn step<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event) -> Option<Step> {
+/// With `initials` the entries have no letters, only the first one of their words.
+pub(super) fn step<M>(
+    items: &[Item<M>],
+    cursor: Option<usize>,
+    event: &Event,
+    initials: bool,
+) -> Option<Step> {
     let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
         return None;
     };
@@ -53,12 +59,70 @@ pub(super) fn step<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event) -
             run(cursor.filter(opens))
         }
         Key::Named(Named::ArrowLeft) => Step::Back,
-        _ => letter(items, cursor, event),
+        _ => letter(items, cursor, event, initials),
     })
 }
 
+/// What a key does to a list below a field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Below {
+    Step(Step),
+    /// It closes, and the key goes on.
+    Leave,
+}
+
+/// What an event does to a list that stands below a field, which has the letters, the space and
+/// the keys that move its caret. `None` when it is not for the list.
+pub(super) fn below_field<M>(
+    items: &[Item<M>],
+    cursor: Option<usize>,
+    event: &Event,
+    page: usize,
+    tab: bool,
+) -> Option<Below> {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Named(key),
+        modifiers,
+        repeat,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    let entry = |at: &usize| items.get(*at).is_some_and(|item| item.entry().is_some());
+    let to = |at: Option<usize>| Some(Below::Step(Step::Stay(at.or(cursor))));
+    if *key == Named::Tab && (*modifiers - Modifiers::SHIFT).is_empty() {
+        return if tab {
+            to(next(items, cursor, modifiers.shift()))
+        } else {
+            Some(Below::Leave)
+        };
+    }
+    if matches!(key, Named::ArrowUp | Named::ArrowDown) && *modifiers == Modifiers::ALT {
+        return Some(Below::Step(Step::Close));
+    }
+    if !modifiers.is_empty() {
+        return None;
+    }
+    let (at, last) = (cursor.unwrap_or(0), items.len().saturating_sub(1));
+    match key {
+        Named::Escape => Some(Below::Step(Step::Close)),
+        Named::ArrowDown => to(next(items, cursor, false)),
+        Named::ArrowUp => to(next(items, cursor, true)),
+        Named::PageDown => to(Some(at.saturating_add(page.max(1)).min(last)).filter(entry)),
+        Named::PageUp => to(Some(at.saturating_sub(page.max(1))).filter(entry)),
+        Named::Enter => {
+            // The key that opened it may still be down.
+            let run = cursor.filter(entry).filter(|_| !repeat);
+            let run = run.map_or(Step::Stay(cursor), Step::Run);
+            Some(Below::Step(run))
+        }
+        _ => None,
+    }
+}
+
 /// The letter of an entry chooses it. Any other leads to the next entry that begins with it.
-fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event) -> Step {
+fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event, initials: bool) -> Step {
     let Some(pressed) = pressed(event) else {
         return Step::Stay(cursor);
     };
@@ -67,7 +131,7 @@ fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event) -> Step {
             Item::Entry(entry) => entry.label.letter == Some(letter),
             _ => false,
         });
-        if let Some(at) = own {
+        if let Some(at) = own.filter(|_| !initials) {
             return if items[at].entry().is_some() {
                 Step::Run(at)
             } else {
@@ -79,6 +143,10 @@ fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event) -> Step {
             let first = entry.and_then(|entry| entry.label.text.chars().next());
             first.is_some_and(|first| first.to_lowercase().next() == Some(letter))
         };
+        let mut all = (0..items.len()).filter(begins);
+        if let (true, Some(at), None) = (initials, all.next(), all.next()) {
+            return Step::Run(at);
+        }
         let after = cursor.map_or(0, |at| at + 1);
         let found = (after..items.len()).find(begins);
         if let Some(at) = found.or_else(|| (0..items.len()).find(begins)) {
@@ -90,7 +158,7 @@ fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event) -> Step {
 
 #[cfg(test)]
 mod tests {
-    use iced_core::keyboard::{Location, Modifiers, key};
+    use iced_core::keyboard::{Location, key};
 
     use super::*;
     use crate::float::{Entry, item::finish};
@@ -126,12 +194,12 @@ mod tests {
 
     fn named(cursor: Option<usize>, key: Named) -> Step {
         let event = event(Key::Named(key), Modifiers::empty());
-        step(&menu(), cursor, &event).expect("a key")
+        step(&menu(), cursor, &event, false).expect("a key")
     }
 
     fn typed(items: &[Item<()>], cursor: Option<usize>, letter: &str) -> Step {
         let event = event(Key::Character(letter.into()), Modifiers::empty());
-        step(items, cursor, &event).expect("a key")
+        step(items, cursor, &event, false).expect("a key")
     }
 
     #[test]
@@ -160,7 +228,7 @@ mod tests {
         assert_eq!(named(Some(4), Named::ContextMenu), Step::Close);
         assert_eq!(named(Some(4), Named::F10), Step::Stay(Some(4)));
         let shift = event(Key::Named(Named::F10), Modifiers::SHIFT);
-        assert_eq!(step(&menu(), None, &shift), Some(Step::Close));
+        assert_eq!(step(&menu(), None, &shift, false), Some(Step::Close));
         assert_eq!(named(Some(4), Named::Tab), Step::Stay(Some(4)));
     }
 
@@ -198,8 +266,21 @@ mod tests {
     fn a_menu_in_which_nothing_can_be_used_stays() {
         let items = [entry("Edit", false)];
         let down = event(Key::Named(Named::ArrowDown), Modifiers::empty());
-        assert_eq!(step(&items, None, &down), Some(Step::Stay(None)));
+        assert_eq!(step(&items, None, &down, false), Some(Step::Stay(None)));
         assert_eq!(next::<()>(&[], None, false), None);
         assert_eq!(next(&[entry("One", true)], Some(0), true), Some(0));
+    }
+
+    #[test]
+    fn without_letters_the_first_one_of_the_words_counts() {
+        let press = |cursor, letter: &str| {
+            let event = event(Key::Character(letter.into()), Modifiers::empty());
+            step(&menu(), cursor, &event, true)
+        };
+        assert_eq!(press(None, "o"), Some(Step::Run(1)));
+        assert_eq!(press(None, "e"), Some(Step::Stay(Some(4))));
+        assert_eq!(press(Some(4), "e"), Some(Step::Stay(Some(6))));
+        assert_eq!(press(Some(6), "e"), Some(Step::Stay(Some(4))));
+        assert_eq!(press(Some(4), "x"), Some(Step::Stay(Some(4))));
     }
 }

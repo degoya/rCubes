@@ -13,12 +13,21 @@ What the parts are and why. Change this file together with the structure.
 | `theme` | colours by role, contrast, measures, density, the way to iced's theme and back |
 | `icon` | the icons that every program needs |
 | `text` | sizes, shortened text, names that hide something |
-| `input` | buttons, fields for text and numbers with their label, slider, checkbox, radio buttons, switch, colour picker |
+| `input` | buttons, fields for text and numbers with their label, slider, knob, checkbox, radio buttons, switch, colour picker |
 | `focus` | Tab, the ring, arrows, letters, several windows |
 | `access` | label, role and state of every block |
 | `notice` | bar of messages, toasts, progress, empty view, count, parts that fold |
-| `float` | what opens above the rest: tooltip, popover, menu, select |
+| `float` | what opens above the rest: tooltip, popover, menu, select, choice with a search |
 | `layout` | dialogs, rows of buttons, pages of settings |
+| `list` | rows of any content: which are in sight, what is chosen, the scroll bar, wheel, finger, keys and letters |
+| `table` | a list with columns below a head |
+| `palette` | finds one of many things over the window |
+| `tree` | a list whose rows stand in each other |
+| `tiles` | a list with several rows beside each other |
+| `tabs` | titles of pages in a row, with the list of all where they have no room |
+| `split` | two parts with a border between them that moves |
+| `shortcut` | a shortcut as text, in words and in signs; recording one |
+| `look` | how a block looks and behaves where a program has a look of its own, one value for each block, with the style functions of iced. Without one nothing of it runs |
 
 ## Rules for every block
 
@@ -29,7 +38,7 @@ What the parts are and why. Change this file together with the structure.
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
 6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
 7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
-8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. `rcubes-test` is for tests and brings its own renderer and font.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `knob` brings the canvas. `rcubes-test` is for tests and brings its own renderer and font.
 9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
 10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
 
@@ -51,6 +60,13 @@ A field of iced puts its caret at the end whenever it gets the focus. So the win
 - **Escape** comes before the content, because a field of iced would only give up the focus. An open list or menu inside still gets it first.
 - **A row of buttons knows the places**, the program only says what each button is for.
 - **A page of settings is a list** of entries made of the blocks of `input` and `float`. The page reads names, explanations and values from the list for the search and the letters. The program keeps the values and what was typed. What somebody typed into a setting is never looked through.
+- **A list builds its rows when it is laid out**, and only those in sight, because only then it knows its room. It knows a row by a key of the program and never by its number, so what is chosen, what stands at the top and what a control in a row remembers stay with the row when others come or go. The program holds what is chosen (`Chosen`), the list holds where it is scrolled to. It looks through all keys only when something happened, never to draw.
+- **A table is a list below a head**, both from one description of the columns and one calculation of the widths. So a title cannot stand beside its cells.
+- **A list says where rows go, and the program moves them.** What is dragged within a list is known only to the list, like a thumb that is held. What goes from one list to another is kept by the program (`Hand`), because no list knows of another one. A place is named by the row beside it and never by a number, which would be wrong as soon as a filter hides something.
+- **A tree and tiles are lists.** A tree gives each row an indent and a sign, tiles give each line several rows. So choice, scrolling, finger and letters are the same code. The program flattens its tree, because only it knows what is in a folder that is not loaded.
+- **Tabs are one widget**, not a row of buttons: only what measures all of them knows which have room, and a drag goes over all. A tab is known by its key. What does not fit is laid out and not drawn, so its state stays.
+- **A border is a share or a fixed size**, whatever the program gives in, and comes back in the same kind. A window that is too small moves it only on the screen. So nothing is lost, and the program hears only what a person did.
+- **While a shortcut is recorded, all keys belong to the recording.** It tells the window so with the operation that finds the stops, because the window sees Alt with a letter and the arrows before its content does. A dialog and a popover ask the same way before they take Escape, also for a tab, a border, a column or a row that is held (`focus::Wants`). Who has which shortcut only the program knows.
 - **Entries come and go**, by the search or because one depends on another. Each keeps its state by its group and its name.
 
 ## What opens above the rest
@@ -62,6 +78,8 @@ A dialog covers the window, so it lies in a `stack` of the view. A tooltip, a po
 - **The shape stays.** What is open is no child of the layout, open or closed. A popover has one more tree of state behind the one of its control.
 - **Below it the pointer reaches nothing**, because the overlay also answers for what lies beside it. A right click beside a menu closes it and goes on, so another menu opens there.
 - **What a popover opens stays inside of it.** iced asks only the topmost overlay for the pointer, and a tooltip says nowhere; then what lies below the popover had the pointer.
+- **A choice with a search is a field with the list of a select.** The field keeps the focus and the letters, the list takes the arrows. Nobody would save what is typed, so the control keeps it. Only the rows in sight are measured, marked and reported. While the list is open each new view searches all options again, because they may be others: 7 ms with a hundred thousand.
+- **A palette is no overlay** but lies over the page as a dialog does. The program keeps its `Finder`, because it says which commands there are and which were used last. The page tells the finder how many entries fit, so a low window shows fewer and cuts none.
 - **Who keeps what is open:** the program for menus and popovers, because their content depends on it. A select keeps it itself, and so does a menu with its submenus: nobody would save that.
 - **A click belongs to the entry that it went down on.** When the entries change, the rows scroll or a submenu changes in between, it does nothing.
 
@@ -70,6 +88,12 @@ A dialog covers the window, so it lies in a `stack` of the view. A tooltip, a po
 Grey has no hue and black no saturation, and a half typed value is no colour. So the program keeps a `PickedColor` instead of a bare `Rgb`: the place in the area and on the line, and the text. All parts of the picker show this one value, so they cannot differ. What is saved is its `rgb`.
 
 Slider, area and line of the hue are the same widget (`input/drag.rs`) with another face, so drag, keys and the one end for each change have one set of rules. iced has gradients of eight colours at most and the graphics card mixes them in a curve, so the area is put together of narrow columns with exact colours at short distances (`input/color/paint.rs`).
+
+## The knob
+
+An arc and a cap that is lit from above need the canvas of iced, and that brings a library for shapes. So the knob is the feature `knob`, and a program without it builds nothing of both. It is a widget of its own (`input/knob/turn.rs`) and not a `Canvas`, because a stop inside of it has its focus, label and state as every control does. Steps, wheel and the one end for each change are those of the slider; only the drag differs: it counts from where the hand went down, up and down alone, and stops at the ends, so it turns back at once.
+
+The value below it is a field of its own (`input/knob/entry.rs`). It keeps what is being typed until Enter or until the focus goes, because half a number must not turn the knob.
 
 ## Tests
 

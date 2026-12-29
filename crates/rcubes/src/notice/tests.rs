@@ -404,3 +404,39 @@ fn the_button_of_an_empty_pane_is_reached_in_a_low_one() {
     rig.named(Named::Tab);
     rig.find("Add");
 }
+
+#[test]
+fn a_bar_of_the_program_is_only_the_bar_and_says_the_same() {
+    fn view(amount: &Amount) -> Element<'_, ()> {
+        let look = crate::look::Progress::new(iced_widget::progress_bar::primary);
+        let bar = Progress::new("Saving", *amount)
+            .words("2 minutes left")
+            .button(Marked::parse("Cancel"), ())
+            .look(look.girth(6.0).length(90));
+        container(bar).padding(10).into()
+    }
+    let blue = |amount| {
+        let mut rig = Rig::new(amount, view, |_, ()| Task::none(), (200.0, 40.0));
+        assert!(rig.texts().is_empty(), "{:?}", rig.texts());
+        let node = rig.result(access::tree()).expect("a tree").swap_remove(0);
+        assert_eq!(node.info.role, access::Role::Progress);
+        assert_eq!(node.info.label, "Saving");
+        assert_eq!(node.info.state.value.as_deref(), Some("2 minutes left"));
+        assert_eq!((node.bounds.width, node.bounds.height), (90.0, 6.0));
+        assert_eq!(rig.restless(), None);
+        let theme = iced_core::Theme::Light;
+        let fill = theme.palette().primary.into_rgba8();
+        let (size, dots) = rig.picture(&theme, 1.0);
+        let row = &dots[size.width as usize * 4 * 13..][..size.width as usize * 4];
+        row.as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|dot| **dot == fill)
+            .count()
+    };
+    assert_eq!(blue(Amount::Part(0.0)), 0);
+    assert_eq!(blue(Amount::Unknown), 0);
+    let half = blue(Amount::Part(0.5));
+    assert!((43..=45).contains(&half), "{half}");
+    assert!(blue(Amount::Done) >= 88);
+}

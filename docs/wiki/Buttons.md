@@ -54,6 +54,7 @@ Disabled, a button has no fill, pale words and a dotted edge, so it can be told 
 | `.kind(Kind)` | `Main`, `Secondary` (without a call), `Quiet` or `Danger` |
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
+| `.look(look::Button)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.width(Length)` | As wide as its words without a call |
 | `.stop()` | The `Stop` round the `Button`, to give it an `id` or a description |
 

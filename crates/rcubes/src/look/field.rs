@@ -1,0 +1,116 @@
+//! The look of a text field.
+
+use iced_core::{Font, Length, Padding, Pixels, Theme};
+use iced_widget::text_input::{Status, Style};
+
+use super::{Focus, Paint};
+
+/// Where the label of a field stands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Place {
+    /// Above it, this far away.
+    Above(f32),
+    /// Before it, in a column of this width and this far away.
+    Beside(Length, f32),
+    /// Nowhere. `access` still tells it.
+    Hidden,
+}
+
+/// How a program draws its text fields, for [`input::Field::look`](crate::input::Field::look).
+///
+/// The height comes from the text and the padding. The buttons in a field and the lines below it
+/// stay as `rcubes` draws them.
+#[derive(Debug, Clone)]
+pub struct Field {
+    pub(crate) paint: Paint<Status, Style>,
+    pub(crate) padding: Padding,
+    pub(crate) text: Option<Pixels>,
+    pub(crate) font: Option<Font>,
+    pub(crate) place: Place,
+    pub(crate) label: Option<Pixels>,
+    pub(crate) letters: bool,
+    pub(crate) centred: bool,
+    pub(crate) focus: Focus,
+    pub(crate) line: Option<f32>,
+}
+
+impl Field {
+    /// Painted like this, with the padding of iced's own field.
+    pub fn new(style: impl Fn(&Theme, Status) -> Style + 'static) -> Self {
+        Self {
+            paint: Paint::new(style),
+            padding: iced_widget::text_input::DEFAULT_PADDING,
+            text: None,
+            font: None,
+            place: Place::Above(4.0),
+            label: None,
+            letters: false,
+            centred: false,
+            focus: Focus::default(),
+            line: None,
+        }
+    }
+
+    /// Between the edge and the text.
+    #[must_use]
+    pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
+        self.padding = padding.into();
+        self
+    }
+
+    /// The size of the text, else that of the program.
+    #[must_use]
+    pub fn text(mut self, size: impl Into<Pixels>) -> Self {
+        self.text = Some(size.into());
+        self
+    }
+
+    /// How high its line is, whatever the size of the text.
+    pub(crate) fn line(mut self, height: f32) -> Self {
+        self.line = Some(height);
+        self
+    }
+
+    /// The font of the text, else that of the program.
+    #[must_use]
+    pub fn font(mut self, font: Font) -> Self {
+        self.font = Some(font);
+        self
+    }
+
+    /// Where the label stands.
+    #[must_use]
+    pub fn place(mut self, place: Place) -> Self {
+        self.place = place;
+        self
+    }
+
+    /// The size of the label, else that of the program.
+    #[must_use]
+    pub fn label(mut self, size: impl Into<Pixels>) -> Self {
+        self.label = Some(size.into());
+        self
+    }
+
+    /// The letter for Alt is always underlined, not only while Alt is held.
+    #[must_use]
+    pub fn letters(mut self) -> Self {
+        self.letters = true;
+        self
+    }
+
+    /// The text stands in the middle of the field.
+    #[must_use]
+    pub fn centred(mut self) -> Self {
+        self.centred = true;
+        self
+    }
+
+    /// Whether its letter leads there and it takes the arrows. iced's field has the focus and Tab
+    /// anyway.
+    #[must_use]
+    pub fn focus(mut self, focus: Focus) -> Self {
+        self.focus = focus;
+        self
+    }
+}

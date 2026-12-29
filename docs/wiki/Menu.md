@@ -1,6 +1,6 @@
 # Menu
 
-Things to do, at a button or with a right click.
+Things to do, at a button, with a right click or under a finger that rests.
 
 | Light | Dark |
 | --- | --- |
@@ -44,7 +44,7 @@ fn edit(open: bool, hidden: bool) -> Element<'static, Message> {
 }
 ```
 
-`Menu::context` belongs to a thing and opens where the pointer is:
+`Menu::context` belongs to a thing and opens where the pointer or the finger is:
 
 ```rust
 /// The same menu at the pointer, for a row of a list.
@@ -66,14 +66,15 @@ Opened with the pointer it marks no entry and underlines no letter until a key i
 | Call | What it does |
 | --- | --- |
 | `Menu::new(button, label, items, on_close)` | A menu at a button. `items` are the entries while it is open, `None` closes it. The label names the menu, nobody sees it. |
-| `Menu::context(content, label, items, on_open, on_close)` | A menu at the pointer. `on_open` comes with a right click, and with the menu key or Shift+F10 while the focus is inside. |
+| `Menu::context(content, label, items, on_open, on_close)` | A menu at the pointer. `on_open` comes with a right click, with a finger that rests there for half a second, and with the menu key or Shift+F10 while the focus is inside. |
+| `.look(look::Menu)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.density(Density)` | The height of the entries, see [Distances and density](Distances-and-density.md) |
 
 An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries that follow, or an `Item::Line`. Lines at the edge and double ones are left out. An `Entry` becomes an item with `into`:
 
 | Call | What it does |
 | --- | --- |
-| `Entry::new(words, message)` | Closes the menu and sends the message. `None` disables it. |
+| `Entry::new(words, message)` | Closes the menu and sends the message. `None` disables it, then it is pale and has a dotted edge. |
 | `Entry::submenu(words, items)` | Opens more entries beside it. Without anything to choose in it, it is disabled. |
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
 | `.shortcut(keys)` | Shows the keys that do the same. The program itself has to listen for them. |
@@ -94,6 +95,7 @@ An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries t
 
 - `on_close` comes with Escape, with a click beside the menu and before the message of an entry, so your `update` gets both. A right click beside it also reaches what lies below.
 - An `&` in the words marks a letter and is not shown. For words that somebody typed, such as the name of a file, write `&&` for each `&`.
-- A menu that is longer than its room scrolls with the wheel and the keys, not by a finger. Keep it short.
-- A finger cannot open `Menu::context`, there is no long press. Give the same entries a button, too.
+- A menu that is longer than its room scrolls with the wheel, the keys or a finger, and a finger that scrolls chooses nothing. Keep it short all the same.
+- When a resting finger opens `Menu::context`, letting it go presses nothing below it. Nobody sees that a thing has such a menu, so give the same entries a button, too.
+- Fingers are only tested in simulation.
 - Name the thing that is lost: "Delete 3 files". An entry has no colour for danger.

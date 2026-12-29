@@ -1,4 +1,4 @@
-//! A text that shows its letter while Alt is held.
+//! A text that shows its letter.
 
 use std::ops::Range;
 
@@ -7,8 +7,8 @@ use iced_core::text::{self, Alignment, Paragraph as _, Span, Text, Wrapping, par
 use iced_core::widget::text::{Format, Style, draw, layout as lay_out};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Event, Layout, Length, Pixels, Rectangle, Shell, Size, Theme, Vector, Widget,
-    border, keyboard, layout, mouse, renderer, window,
+    Clipboard, Color, Event, Font, Layout, Length, Pixels, Rectangle, Shell, Size, Theme, Vector,
+    Widget, border, keyboard, layout, mouse, renderer, window,
 };
 
 use super::{Marked, letters};
@@ -22,6 +22,8 @@ use crate::theme::{Colors, Role};
 pub struct Label {
     marked: Marked,
     size: Option<Pixels>,
+    font: Option<Font>,
+    always: bool,
     step: Step,
     wrap: Option<Alignment>,
 }
@@ -32,6 +34,8 @@ impl Label {
         Self {
             marked,
             size: None,
+            font: None,
+            always: false,
             step: Step::Body,
             wrap: None,
         }
@@ -41,6 +45,20 @@ impl Label {
     #[must_use]
     pub fn size(mut self, size: impl Into<Pixels>) -> Self {
         self.size = Some(size.into());
+        self
+    }
+
+    /// The font of the text, else that of the program.
+    #[must_use]
+    pub fn font(mut self, font: impl Into<Option<Font>>) -> Self {
+        self.font = font.into();
+        self
+    }
+
+    /// Whether the letter is always underlined, not only while Alt is held.
+    #[must_use]
+    pub fn underlined(mut self, always: bool) -> Self {
+        self.always = always;
         self
     }
 
@@ -64,7 +82,7 @@ struct State<P: text::Paragraph> {
     held: bool,
 }
 
-impl<Message, Renderer: text::Renderer> Widget<Message, Theme, Renderer> for Label {
+impl<Message, Renderer: text::Renderer<Font = Font>> Widget<Message, Theme, Renderer> for Label {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State<Renderer::Paragraph>>()
     }
@@ -91,6 +109,7 @@ impl<Message, Renderer: text::Renderer> Widget<Message, Theme, Renderer> for Lab
         let size = size.unwrap_or_else(|| self.step.of(renderer.default_size()));
         let format = Format {
             size: Some(size),
+            font: self.font,
             align_x: self.wrap.unwrap_or_default(),
             align_y: Vertical::Center,
             wrapping: self.wrap.map_or(Wrapping::None, |_| Wrapping::WordOrGlyph),
@@ -157,13 +176,7 @@ impl<Message, Renderer: text::Renderer> Widget<Message, Theme, Renderer> for Lab
         let (bounds, paragraph) = (layout.bounds(), state.paragraph.raw());
         for part in &self.marked.found {
             for part in place(paragraph, &self.marked.text, part.clone()) {
-                let colors = Colors::of(theme);
-                let quad = renderer::Quad {
-                    bounds: part + Vector::new(bounds.x, bounds.y),
-                    border: border::rounded(2).width(1).color(colors.accent_text()),
-                    ..renderer::Quad::default()
-                };
-                renderer.fill_quad(quad, Color::from(colors.get(Role::Selection)));
+                mark(renderer, theme, part + Vector::new(bounds.x, bounds.y));
             }
         }
         draw(
@@ -174,7 +187,7 @@ impl<Message, Renderer: text::Renderer> Widget<Message, Theme, Renderer> for Lab
             Style::default(),
             viewport,
         );
-        let Some(letter) = self.marked.at.filter(|_| state.held) else {
+        let Some(letter) = self.marked.at.filter(|_| state.held || self.always) else {
             return;
         };
         let parts = place(paragraph, &self.marked.text, letter..letter + 1);
@@ -195,9 +208,24 @@ impl<Message, Renderer: text::Renderer> Widget<Message, Theme, Renderer> for Lab
     }
 }
 
+/// The ground of what a search found, with an edge, so that it is not told by its colour alone.
+pub(crate) fn mark<R: iced_core::Renderer>(renderer: &mut R, theme: &Theme, bounds: Rectangle) {
+    let colors = Colors::of(theme);
+    let quad = renderer::Quad {
+        bounds,
+        border: border::rounded(2).width(1).color(colors.accent_text()),
+        ..renderer::Quad::default()
+    };
+    renderer.fill_quad(quad, Color::from(colors.get(Role::Selection)));
+}
+
 /// Where some letters lie, one place for each line. Only parts of a text tell their place, so it is
 /// laid out once more in three parts. That happens only while Alt is held or a search is on.
-fn place<P: text::Paragraph>(paragraph: &P, text: &str, letters: Range<usize>) -> Vec<Rectangle> {
+pub(crate) fn place<P: text::Paragraph>(
+    paragraph: &P,
+    text: &str,
+    letters: Range<usize>,
+) -> Vec<Rectangle> {
     let byte = |at| {
         text.char_indices()
             .nth(at)
@@ -223,7 +251,7 @@ fn place<P: text::Paragraph>(paragraph: &P, text: &str, letters: Range<usize>) -
 impl<'a, Message, Renderer> From<Label> for Element<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: text::Renderer + 'a,
+    Renderer: text::Renderer<Font = Font> + 'a,
 {
     fn from(label: Label) -> Self {
         Self::new(label)

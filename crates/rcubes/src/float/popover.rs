@@ -13,8 +13,9 @@ use iced_widget::Container;
 use super::place::{self, Side, room};
 use super::{is_press, paint};
 use crate::Element;
-use crate::focus::{self, Area};
-use crate::theme::{Colors, RADIUS_LARGE, Role, space};
+use crate::focus::{self, Area, Wants};
+use crate::look;
+use crate::theme::{Colors, Role};
 
 /// Opens any content at a control, above everything else. It is an [`Area`]: the focus goes
 /// inside, stays there, and comes back to the control afterwards. Escape and a click beside it
@@ -25,7 +26,9 @@ use crate::theme::{Colors, RADIUS_LARGE, Role, space};
 pub struct Popover<'a, Message, Renderer = iced_widget::Renderer> {
     content: Element<'a, Message, Renderer>,
     panel: Option<Element<'a, Message, Renderer>>,
+    label: String,
     on_close: Message,
+    look: look::Popover,
 }
 
 impl<'a, Message, Renderer> Popover<'a, Message, Renderer>
@@ -41,15 +44,20 @@ where
         panel: Option<Element<'a, Message, Renderer>>,
         on_close: Message,
     ) -> Self {
-        let panel = panel.map(|panel| {
-            let inside = Container::new(panel).padding(space::MEDIUM);
-            Area::new(inside, label).into()
-        });
         Self {
             content: content.into(),
             panel,
+            label: label.into(),
             on_close,
+            look: look::Popover::default(),
         }
+    }
+
+    /// Draws it as the program does.
+    #[must_use]
+    pub fn look(mut self, look: look::Popover) -> Self {
+        self.look = look;
+        self
     }
 }
 
@@ -86,6 +94,7 @@ where
                 inside: RefCell::new(Inside { panel, tree }),
                 face: layout.bounds() + moved,
                 on_close: &self.on_close,
+                look: &self.look,
             })));
         }
         let widget = self.content.as_widget_mut();
@@ -121,6 +130,7 @@ struct Panel<'a, 'b, Message, Renderer> {
     inside: RefCell<Inside<'a, 'b, Message, Renderer>>,
     face: Rectangle,
     on_close: &'b Message,
+    look: &'b look::Popover,
 }
 
 fn parts(layout: Layout<'_>) -> (Layout<'_>, Option<Layout<'_>>) {
@@ -140,7 +150,13 @@ where
             panel.layout(inside.tree, renderer, &limits)
         };
         let node = lay_out(room(window));
-        let place = place::at(self.face, node.size(), window, Side::Below, false);
+        let side = if self.look.above {
+            Side::Above
+        } else {
+            Side::Below
+        };
+        let (side, centred) = ((side, self.look.gap), self.look.centred);
+        let place = place::at(self.face, node.size(), window, side, centred);
         let node = if node.size().height > place.height {
             lay_out(place.size())
         } else {
@@ -183,22 +199,35 @@ where
                 cursor = mouse::Cursor::Unavailable;
             }
         }
-        let escape = matches!(
-            event,
+        let escape = match event {
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: Key::Named(Named::Escape),
+                repeat,
                 ..
-            })
-        );
+            }) => Some(*repeat),
+            _ => None,
+        };
+        let alt = focus::pressed(event).is_some_and(|letter| letter.alt);
+        let wants = if escape.is_some() || alt {
+            Wants::of(inside.panel, inside.tree, panel, renderer)
+        } else {
+            Wants::default()
+        };
+        let escape = escape.filter(|_| !wants.escape);
+        if escape == Some(true) {
+            // Still held from before, when it ended something in here.
+            shell.capture_event();
+            return;
+        }
         let press = is_press(event);
         // Below something that the content opened the pointer is unknown, which is not beside.
         let beside = cursor.position().is_some_and(|at| !bounds.contains(at));
-        if escape || press && beside {
+        if escape.is_some() || press && beside {
             shell.publish(self.on_close.clone());
             shell.capture_event();
             return;
         }
-        if focus::pressed(event).is_some_and(|letter| letter.alt) {
+        if alt && !wants.keys {
             // The window leads there, before a field takes it for text.
             return;
         }
@@ -250,8 +279,10 @@ where
     ) {
         let (panel, above) = parts(layout);
         let bounds = panel.bounds();
+        let card = self.look.paint.style(theme, ());
+        let usual = || Colors::of(theme).get(Role::Text).into();
         let style = renderer::Style {
-            text_color: Colors::of(theme).get(Role::Text).into(),
+            text_color: card.text_color.unwrap_or_else(usual),
         };
         let mut inside = self.inside.borrow_mut();
         let covered = match (inside.above(panel, renderer), above) {
@@ -265,7 +296,7 @@ where
         } else {
             cursor
         };
-        paint::card(renderer, theme, bounds, RADIUS_LARGE);
+        paint::card(renderer, bounds, &card);
         renderer.with_layer(bounds, |renderer| {
             let widget = inside.panel.as_widget();
             widget.draw(inside.tree, renderer, theme, &style, panel, below, &bounds);
@@ -283,7 +314,13 @@ where
     Message: Clone + 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    fn from(popover: Popover<'a, Message, Renderer>) -> Self {
+    fn from(mut popover: Popover<'a, Message, Renderer>) -> Self {
+        let label = std::mem::take(&mut popover.label);
+        let padding = popover.look.padding;
+        popover.panel = popover.panel.map(|panel| {
+            let inside = Container::new(panel).padding(padding);
+            Area::new(inside, label).into()
+        });
         Self::new(popover)
     }
 }

@@ -13,6 +13,7 @@ New here? Begin with [Getting started](Getting-started.md).
 | **[Text field](Text-field.md)**<br>one line of text with its label | [![Two text fields](pictures/text-field-light.png)](Text-field.md) |
 | **[Number field](Number-field.md)**<br>a number with its steps and its unit | [![A number field with two arrows](pictures/number-field-light.png)](Number-field.md) |
 | **[Slider](Slider.md)**<br>a value on a line | [![A slider at 40 %](pictures/slider-light.png)](Slider.md) |
+| **[Knob](Knob.md)**<br>a value on a round scale, many beside each other | [![Two knobs, the second one begins in the middle](pictures/knob-light.png)](Knob.md) |
 | **[Colour picker](Colour-picker.md)**<br>any colour, by mouse, keys or text | [![A colour picker below its button](pictures/colour-picker-open-light.png)](Colour-picker.md) |
 
 ## What opens
@@ -23,6 +24,26 @@ New here? Begin with [Getting started](Getting-started.md).
 | **[Popover](Popover.md)**<br>any content at a control | [![An open popover](pictures/popover-light.png)](Popover.md) |
 | **[Menu](Menu.md)**<br>at a button or with a right click | [![An open menu](pictures/menu-light.png)](Menu.md) |
 | **[Select](Select.md)**<br>one of a list | [![An open list](pictures/select-light.png)](Select.md) |
+| **[Choice with a search](Choice-with-search.md)**<br>one of many, found by typing | [![A list with what was found](pictures/combo-light.png)](Choice-with-search.md) |
+| **[Command palette](Command-palette.md)**<br>every command by its name | [![A palette over a window](pictures/palette-light.png)](Command-palette.md) |
+
+## Many things
+
+| Block | |
+| --- | --- |
+| **[List](List.md)**<br>rows of any content, a hundred thousand as quick as ten | [![A list of mails, two of them chosen](pictures/list-light.png)](List.md) |
+| **[Table](Table.md)**<br>rows with columns, to sort, to widen and to rearrange | [![A table of songs, sorted by title](pictures/table-light.png)](Table.md) |
+| **[Moving rows](Moving-rows.md)**<br>with the mouse, a finger or the keyboard, also into another list | [![A song is dragged to another place](pictures/moving-light.png)](Moving-rows.md) |
+| **[Tree](Tree.md)**<br>folders to open and to close | [![Folders in a tree](pictures/tree-light.png)](Tree.md) |
+| **[Tiles](Tiles.md)**<br>pictures beside and below each other | [![Pictures in three columns](pictures/tiles-light.png)](Tiles.md) |
+
+## Parts of a window
+
+| Block | |
+| --- | --- |
+| **[Tabs](Tabs.md)**<br>titles of pages, to choose, close and move | [![Five tabs, one of them chosen](pictures/tabs-light.png)](Tabs.md) |
+| **[Split](Split.md)**<br>two parts with a border that can be moved | [![Two parts with a line between them](pictures/split-light.png)](Split.md) |
+| **[Shortcut](Shortcut.md)**<br>shows a shortcut and records another one | [![Two fields with shortcuts](pictures/shortcut-light.png)](Shortcut.md) |
 
 ## Messages
 
@@ -52,10 +73,11 @@ New here? Begin with [Getting started](Getting-started.md).
 
 - [Colours and themes](Colours-and-themes.md): four looks, and your own
 - [Distances and density](Distances-and-density.md): measures that keep a window calm
+- [Look of your program](Look-of-your-program.md): your own style and distances for every block
 - [Keyboard and focus](Keyboard-and-focus.md): Tab, arrows, letters, and how to reach a control of your own
 - [Accessibility](Accessibility.md): what is there, and what is not
 - [Testing](Testing.md): your windows without a screen
 
 ## State
 
-This is version 0.1 for iced 0.14. It is a first version, and its interface will still change. No person has worked with it on Windows or macOS yet. Lists, tables, trees and tabs are not there yet.
+This is version 0.2 for iced 0.14. It is an early version, and its interface will still change. No person has worked with it on Windows or macOS yet.

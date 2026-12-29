@@ -80,6 +80,7 @@ Without a message they are disabled. Then they have no fill, pale words and a do
 | `.on_choose(message)` | For a `Radio`: what is sent with the new value. Without it the group is disabled. |
 | `.id(Id)` | For a `Radio`: the name for `focus` of iced |
 | `.stop()` | For a `Tick`, which is what `checkbox` and `switch` make: the `Stop` round it, to give it an `id` or a description |
+| `.look(look::Tick)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.density(Density)` | The height of each line, see [Distances and density](Distances-and-density.md) |
 
 ## Keyboard

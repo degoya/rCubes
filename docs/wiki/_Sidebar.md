@@ -8,6 +8,7 @@
 - [Text field](Text-field.md)
 - [Number field](Number-field.md)
 - [Slider](Slider.md)
+- [Knob](Knob.md)
 - [Colour picker](Colour-picker.md)
 
 **What opens**
@@ -16,6 +17,22 @@
 - [Popover](Popover.md)
 - [Menu](Menu.md)
 - [Select](Select.md)
+- [Choice with a search](Choice-with-search.md)
+- [Command palette](Command-palette.md)
+
+**Many things**
+
+- [List](List.md)
+- [Table](Table.md)
+- [Moving rows](Moving-rows.md)
+- [Tree](Tree.md)
+- [Tiles](Tiles.md)
+
+**Parts of a window**
+
+- [Tabs](Tabs.md)
+- [Split](Split.md)
+- [Shortcut](Shortcut.md)
 
 **Messages**
 
@@ -39,6 +56,7 @@
 
 - [Colours and themes](Colours-and-themes.md)
 - [Distances and density](Distances-and-density.md)
+- [Look of your program](Look-of-your-program.md)
 - [Keyboard and focus](Keyboard-and-focus.md)
 - [Accessibility](Accessibility.md)
 - [Testing](Testing.md)

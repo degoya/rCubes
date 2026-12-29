@@ -3,9 +3,10 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-rust-version = "1.101"
+# The oldest Rust that a program may build with.
+rust-version = "1.98"
 authors = ["Alexander Herling"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/degoya/rcubes"
@@ -42,6 +43,7 @@ iced = { version = "0.14", default-features = false, features = [
 [workspace.lints.rust]
 missing_docs = "warn"
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(rcubes_as_mac)'] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

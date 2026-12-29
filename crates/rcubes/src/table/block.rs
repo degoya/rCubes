@@ -1,0 +1,433 @@
+//! A table as a program puts it together.
+
+use std::borrow::Cow;
+use std::rc::Rc;
+
+use iced_core::alignment::{Horizontal, Vertical};
+use iced_core::widget::Id;
+use iced_core::{Font, Length, Point, Theme, text};
+use iced_widget::{Column as Below, Row, container, responsive};
+
+use super::fit::{Width, Wish, fit};
+use super::head::{Head, Title};
+use crate::Element;
+use crate::icon::Glyph;
+use crate::list::{self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Restyle};
+use crate::look::{self, RowStatus, RowStyle};
+use crate::theme::Density;
+
+/// A column: what it is called, how wide it is and what can be done with it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Column<Id> {
+    pub(super) id: Id,
+    pub(super) title: String,
+    pub(super) width: Width,
+    pub(super) align: Horizontal,
+    pub(super) sorts: bool,
+    pub(super) leaves: Option<i32>,
+    pub(super) sign: Option<(Glyph, f32)>,
+}
+
+impl<Id> Column<Id> {
+    /// The id is what the program knows the column by.
+    pub fn new(id: Id, title: impl Into<String>, width: Width) -> Self {
+        let leaves = match width {
+            Width::Fixed { .. } => Some(0),
+            Width::Rest { .. } => None,
+        };
+        Self {
+            id,
+            title: title.into(),
+            width,
+            align: Horizontal::Left,
+            sorts: true,
+            leaves,
+            sign: None,
+        }
+    }
+
+    /// Its title and its cells stand at the right, as numbers do.
+    #[must_use]
+    pub fn right(mut self) -> Self {
+        self.align = Horizontal::Right;
+        self
+    }
+
+    /// The table cannot be sorted by it.
+    #[must_use]
+    pub fn unsorted(mut self) -> Self {
+        self.sorts = false;
+        self
+    }
+
+    /// Where the window is too narrow for all columns, the one with the lowest number goes first, of
+    /// equal ones the last. A fixed one has 0. `None` always stays, as one that takes the rest.
+    #[must_use]
+    pub fn leaves(mut self, order: impl Into<Option<i32>>) -> Self {
+        self.leaves = order.into();
+        self
+    }
+
+    /// A sign so large in place of the title, which is then its hint. For a narrow column.
+    #[must_use]
+    pub fn sign(mut self, sign: impl Into<Glyph>, size: f32) -> Self {
+        self.sign = Some((sign.into(), size));
+        self
+    }
+}
+
+/// What somebody wants of the columns.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum Event<Id> {
+    /// Sort by this one. When the table is sorted by it already, the other way round.
+    Sort(Id),
+    /// It gets this width, while it is dragged again and again. `None` is its usual one.
+    Width(Id, Option<f32>),
+    /// It goes to the place before the other one, or to the end.
+    Move {
+        /// The column.
+        id: Id,
+        /// The one after it then.
+        before: Option<Id>,
+    },
+    /// A right click on a title or the menu key. The place for a menu with all columns, to show and to
+    /// hide them.
+    Menu {
+        /// The column.
+        id: Id,
+        /// Where the menu belongs, in the window.
+        at: Point,
+    },
+}
+
+type Name<'a> = Rc<dyn Fn(usize) -> String + 'a>;
+type Cell<'a, Id, Message, R> = Rc<dyn Fn(usize, &Id) -> Element<'a, Message, R> + 'a>;
+type Tell<'a, Event, Message> = Rc<dyn Fn(Event) -> Message + 'a>;
+type Part<'a, Of, Message, R> = Rc<dyn Fn(Of) -> Element<'a, Message, R> + 'a>;
+
+/// The room before and behind the cells, and what puts them into it.
+type Around<'a, Message, R> = (
+    f32,
+    f32,
+    Rc<dyn Fn(usize, Element<'a, Message, R>) -> Element<'a, Message, R> + 'a>,
+);
+type Widths<'a, Of> = Rc<dyn Fn(f32) -> Vec<(Of, f32)> + 'a>;
+type Groups<'a, Message, R> = (Cow<'a, [Group]>, Part<'a, usize, Message, R>);
+
+/// Rows with columns below a head. See the [module](super).
+///
+/// All that a [`List`] does with its rows, it does, too.
+pub struct Table<'a, Key, Of, Message, Renderer = iced_widget::Renderer> {
+    label: String,
+    id: Option<Id>,
+    keys: Keys<'a, Key>,
+    chosen: &'a Chosen<Key>,
+    columns: Vec<Column<Of>>,
+    name: Name<'a>,
+    cell: Cell<'a, Of, Message, Renderer>,
+    sorted: Option<(Of, bool)>,
+    on_event: Option<Tell<'a, list::Event<Key>, Message>>,
+    on_columns: Option<Tell<'a, Event<Of>, Message>>,
+    groups: Option<Groups<'a, Message, Renderer>>,
+    heights: Option<Heights<'a>>,
+    empty: Option<Part<'a, (), Message, Renderer>>,
+    several: bool,
+    look: look::List,
+    head: look::Head,
+    row_style: Option<Restyle<'a>>,
+    moves: Moves<'a, Key>,
+    around: Option<Around<'a, Message, Renderer>>,
+    widths: Option<Widths<'a, Of>>,
+}
+
+impl<'a, Key, Of, Message, Renderer> Table<'a, Key, Of, Message, Renderer>
+where
+    Key: Ord + Clone + 'static,
+    Of: Clone + PartialEq + 'static,
+    Message: 'a,
+    Renderer: text::Renderer<Font = Font> + 'a,
+{
+    /// The label says what the table holds. `name` gives the words of a row, for the letters that lead
+    /// to it and for whoever cannot see it; `cell` builds what a row has in a column.
+    pub fn new(
+        label: impl Into<String>,
+        keys: Keys<'a, Key>,
+        chosen: &'a Chosen<Key>,
+        columns: Vec<Column<Of>>,
+        name: impl Fn(usize) -> String + 'a,
+        cell: impl Fn(usize, &Of) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            id: None,
+            keys,
+            chosen,
+            columns,
+            name: Rc::new(name),
+            cell: Rc::new(cell),
+            sorted: None,
+            on_event: None,
+            on_columns: None,
+            groups: None,
+            heights: None,
+            empty: None,
+            several: true,
+            look: look::List::usual(Density::default()),
+            head: look::Head::usual(Density::default()),
+            row_style: None,
+            moves: Moves::default(),
+            around: None,
+            widths: None,
+        }
+    }
+
+    /// The column that the rows are sorted by, and whether from small to large.
+    #[must_use]
+    pub fn sorted(mut self, by: Of, ascending: bool) -> Self {
+        self.sorted = Some((by, ascending));
+        self
+    }
+
+    /// What is sent when somebody does something with the rows, as with [`List::on_event`].
+    #[must_use]
+    pub fn on_event(mut self, on_event: impl Fn(list::Event<Key>) -> Message + 'a) -> Self {
+        self.on_event = Some(Rc::new(on_event));
+        self
+    }
+
+    /// What is sent when somebody does something with the columns. Without it the head only shows.
+    #[must_use]
+    pub fn on_columns(mut self, on_columns: impl Fn(Event<Of>) -> Message + 'a) -> Self {
+        self.on_columns = Some(Rc::new(on_columns));
+        self
+    }
+
+    /// The rows stand in groups, as with [`List::groups`].
+    #[must_use]
+    pub fn groups(
+        mut self,
+        groups: impl Into<Cow<'a, [Group]>>,
+        heading: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        self.groups = Some((groups.into(), Rc::new(heading)));
+        self
+    }
+
+    /// How high the rows are, else as the density or the look has them.
+    #[must_use]
+    pub fn heights(mut self, heights: impl Into<Heights<'a>>) -> Self {
+        self.heights = Some(heights.into());
+        self
+    }
+
+    /// What stands there while there are no rows.
+    #[must_use]
+    pub fn empty(mut self, content: impl Fn() -> Element<'a, Message, Renderer> + 'a) -> Self {
+        self.empty = Some(Rc::new(move |()| content()));
+        self
+    }
+
+    /// The rows can go to another place, as with [`List::sortable`].
+    #[must_use]
+    pub fn sortable(mut self) -> Self {
+        self.moves.sorts = true;
+        self
+    }
+
+    /// The rows can go to other lists, as with [`List::gives`].
+    #[must_use]
+    pub fn gives(mut self, hand: Option<&'a Hand>) -> Self {
+        self.moves.gives = Some(hand);
+        self
+    }
+
+    /// What is in the hand can be put between the rows, as with [`List::takes`].
+    #[must_use]
+    pub fn takes(mut self, hand: Option<&'a Hand>) -> Self {
+        self.moves.takes = hand;
+        self
+    }
+
+    /// The words at the pointer while rows are dragged, as with [`List::drag_words`].
+    #[must_use]
+    pub fn drag_words(mut self, words: impl Fn(&[Key], &Place<Key>) -> String + 'a) -> Self {
+        self.moves.words = Some(Rc::new(words));
+        self
+    }
+
+    /// Only one row can be chosen.
+    #[must_use]
+    pub fn single(mut self) -> Self {
+        self.several = false;
+        self
+    }
+
+    /// Names the rows whatever the label says, as with [`List::id`].
+    #[must_use]
+    pub fn id(mut self, id: impl Into<Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// How high the rows and the head are.
+    #[must_use]
+    pub fn density(mut self, density: Density) -> Self {
+        (self.look.row, self.look.heading) = (density.row(), density.row());
+        self.head.height = density.row();
+        self
+    }
+
+    /// The rows look and behave as the program says.
+    #[must_use]
+    pub fn look(mut self, look: look::List) -> Self {
+        self.look = look;
+        self
+    }
+
+    /// The head looks as the program says.
+    #[must_use]
+    pub fn head(mut self, look: look::Head) -> Self {
+        self.head = look;
+        self
+    }
+
+    /// As [`List::row_style`].
+    #[must_use]
+    pub fn row_style(
+        mut self,
+        style: impl Fn(usize, RowStatus, RowStyle) -> RowStyle + 'a,
+    ) -> Self {
+        self.row_style = Some(Rc::new(style));
+        self
+    }
+
+    /// Puts the cells of a row into something: a mark before them, a line of text below them, buttons
+    /// over them. `before` and `behind` say how much of the width that takes, so that the head stands
+    /// above the cells.
+    #[must_use]
+    pub fn around(
+        mut self,
+        (before, behind): (f32, f32),
+        row: impl Fn(usize, Element<'a, Message, Renderer>) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        self.around = Some((before, behind, Rc::new(row)));
+        self
+    }
+
+    /// Another rule for the widths than that of [`Width`]: from the room for all columns with their
+    /// gaps, which ones are shown, in which order, and how wide. The [`Width`] of a column still says
+    /// from where and how far it is dragged.
+    #[must_use]
+    pub fn widths(mut self, widths: impl Fn(f32) -> Vec<(Of, f32)> + 'a) -> Self {
+        self.widths = Some(Rc::new(widths));
+        self
+    }
+
+    /// The columns that have room in a table so wide, with their widths.
+    fn shown(&self, width: f32) -> Vec<(Column<Of>, f32)> {
+        let sorted = self.sorted.as_ref().map(|(by, _)| by);
+        let wishes = self.columns.iter().map(|column| Wish {
+            width: column.width,
+            // Else nobody could see any more why the rows stand as they do.
+            leaves: match column.leaves {
+                Some(_) if sorted == Some(&column.id) => Some(i32::MAX),
+                leaves => leaves,
+            },
+        });
+        let wishes: Vec<_> = wishes.collect();
+        let look = &self.look;
+        let mut taken = 2.0 * (look.padding.1 + look.sides) + look.bar.room();
+        if let Some((before, behind, _)) = &self.around {
+            taken += before + behind;
+        }
+        if let Some(widths) = &self.widths {
+            let own = widths((width - taken).max(0.0)).into_iter();
+            let own = own.filter_map(|(id, width)| {
+                let column = self.columns.iter().find(|column| column.id == id)?;
+                Some((column.clone(), width))
+            });
+            return own.collect();
+        }
+        let shown = fit(&wishes, width - taken, self.head.gap).into_iter();
+        let shown = shown.map(|(at, width)| (self.columns[at].clone(), width));
+        shown.collect()
+    }
+
+    fn view(&self, width: f32) -> Element<'a, Message, Renderer> {
+        let shown = self.shown(width);
+        let titles = shown.iter().map(|(column, width)| Title {
+            sorted: (self.sorted.as_ref())
+                .filter(|(by, _)| *by == column.id)
+                .map(|(_, ascending)| *ascending),
+            column: column.clone(),
+            width: *width,
+        });
+        let before = self.around.as_ref().map_or(0.0, |(before, ..)| *before);
+        let left = self.look.padding.1 + self.look.sides + before;
+        let titles = titles.collect();
+        let head = Head::new(titles, left, self.head.clone(), self.on_columns.clone());
+
+        let (cell, gap) = (Rc::clone(&self.cell), self.head.gap);
+        let around = self.around.clone();
+        let columns: Vec<_> = shown
+            .into_iter()
+            .map(|(column, width)| (column.id, column.align, width))
+            .collect();
+        let row = move |at: usize| -> Element<'a, Message, Renderer> {
+            let cells = columns.iter().map(|(id, align, width)| {
+                container(cell(at, id))
+                    .width(*width)
+                    .height(Length::Fill)
+                    .align_x(*align)
+                    .align_y(Vertical::Center)
+                    // Whatever is in it, it never runs below the next column.
+                    .clip(true)
+                    .into()
+            });
+            let cells: Vec<Element<'a, Message, Renderer>> = cells.collect();
+            let cells = Row::with_children(cells).spacing(gap).into();
+            match &around {
+                Some((_, _, around)) => around(at, cells),
+                None => cells,
+            }
+        };
+        let name = Rc::clone(&self.name);
+        let name = move |at: usize| name(at);
+        let keys = self.keys.clone();
+        let mut list = List::new(self.label.clone(), keys, self.chosen, name, row);
+        list = list.look(self.look.clone());
+        list.steady = true;
+        list.several = self.several;
+        list.heights = self.heights.clone();
+        list.row_style = self.row_style.clone();
+        list.moves = self.moves.clone();
+        if let Some(id) = &self.id {
+            list = list.id(id.clone());
+        }
+        if let Some(on_event) = self.on_event.clone() {
+            list = list.on_event(move |event| on_event(event));
+        }
+        if let Some((groups, heading)) = self.groups.clone() {
+            list = list.groups(groups, move |at| heading(at));
+        }
+        if let Some(empty) = self.empty.as_ref().filter(|_| self.keys.is_empty()) {
+            list = list.empty(empty(()));
+        }
+        let parts: [Element<'a, Message, Renderer>; 2] = [head.into(), list.into()];
+        Below::with_children(parts).into()
+    }
+}
+
+impl<'a, Key, Of, Message, R> From<Table<'a, Key, Of, Message, R>> for Element<'a, Message, R>
+where
+    Key: Ord + Clone + 'static,
+    Of: Clone + PartialEq + 'static,
+    Message: 'a,
+    R: text::Renderer<Font = Font> + 'a,
+{
+    fn from(table: Table<'a, Key, Of, Message, R>) -> Self {
+        // The widths follow from the room, which is known only when it is laid out.
+        responsive::<Message, Theme, R>(move |size| table.view(size.width)).into()
+    }
+}

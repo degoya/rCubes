@@ -1,21 +1,28 @@
 //! What is on or off: a checkbox and a switch.
 
-use iced_core::text::{Alignment, Renderer};
-use iced_core::{Color, Font, Length, border};
+use iced_core::text::{Alignment, LineHeight, Renderer, Shaping};
+use iced_core::{Color, Font, Length, Theme, border};
+use iced_widget::checkbox::{Icon as Sign, Status as Boxed};
 use iced_widget::container::Style;
+use iced_widget::toggler::Status as Switched;
 use iced_widget::{Row, Space, container};
 
 use super::button::plain;
 use super::dots::dotted_if;
 use super::strut;
+use super::whole::{Ink, Whole};
 use crate::Element;
 use crate::access;
 use crate::focus::{Label, Marked, Stop};
 use crate::icon::{self, Icon};
+use crate::look;
 use crate::theme::{Colors, Density, RADIUS, Rgb, Role, space};
 
 /// The height of a box, a circle and a switch.
 pub(super) const MARK: f32 = 16.0;
+
+/// In a box with a look of its own that is only partly on.
+const DASH: char = '\u{2013}';
 
 /// How a checkbox is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +49,7 @@ pub struct Tick<Message> {
     pub(crate) is_switch: bool,
     on_toggle: Option<Message>,
     density: Density,
+    look: Option<look::Tick>,
 }
 
 /// A box before its words, for what counts once it is confirmed. The program says what `on_toggle`
@@ -57,6 +65,7 @@ pub fn checkbox<Message>(
         is_switch: false,
         on_toggle,
         density: Density::default(),
+        look: None,
     }
 }
 
@@ -80,6 +89,13 @@ impl<Message> Tick<Message> {
         self
     }
 
+    /// Draws it as the program does, instead of its [`density`](Self::density).
+    #[must_use]
+    pub fn look(mut self, look: look::Tick) -> Self {
+        self.look = Some(look);
+        self
+    }
+
     /// The control as a stop, for what else there is to say, such as an id or a description.
     pub fn stop<'a, R>(self) -> Stop<'a, Message, R>
     where
@@ -89,13 +105,25 @@ impl<Message> Tick<Message> {
         let disabled = self.on_toggle.is_none();
         let on = self.check == Check::On;
         let (name, letter) = (self.words.text.clone(), self.words.letter);
-        let mark = if self.is_switch {
-            track(on, disabled)
+        let focus = self.look.as_ref().map(|look| look.focus);
+        let face = if let Some(look) = self.look {
+            painted(
+                look,
+                self.words,
+                (self.check, self.is_switch),
+                &self.on_toggle,
+            )
         } else {
-            square(self.check, disabled)
+            let mark = if self.is_switch {
+                track(on, disabled)
+            } else {
+                square(self.check, disabled)
+            };
+            pressed(mark, self.words, self.density, self.on_toggle.clone())
         };
-        let face = pressed(mark, self.words, self.density, self.on_toggle.clone());
-        let stop = Stop::toggle(face, name, self.on_toggle).letter(letter);
+        let stop = Stop::toggle(face, name, self.on_toggle)
+            .letter(letter)
+            .look(focus.unwrap_or_default());
         let stop = match self.check {
             Check::Mixed => stop.mixed(),
             _ => stop.checked(on),
@@ -116,6 +144,94 @@ where
     fn from(tick: Tick<Message>) -> Self {
         tick.stop().into()
     }
+}
+
+/// iced's own control with the look of a program. The words act like the box: when the button goes
+/// down.
+fn painted<'a, Message, R>(
+    look: look::Tick,
+    words: Marked,
+    (check, is_switch): (Check, bool),
+    on_toggle: &Option<Message>,
+) -> Element<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    let look::Tick {
+        checkbox,
+        switch,
+        size,
+        gap,
+        text,
+        font,
+        letters,
+        partly,
+        ..
+    } = look;
+    let on = check != Check::Off;
+    let toggle = |message: Message| move |_| message.clone();
+    let enabled = on_toggle.is_some();
+    // no-keyboard: the stop goes round both
+    let (mark, ink): (Element<'a, Message, R>, Ink) = if is_switch {
+        let own = switch.clone();
+        // no-keyboard: the same
+        let mark = iced_widget::toggler(on)
+            .size(size)
+            .style(move |theme, status| switch.style(theme, status))
+            .on_toggle_maybe(on_toggle.clone().map(toggle));
+        let ink = move |theme: &Theme, over| {
+            let status = match (enabled, over) {
+                (false, _) => Switched::Disabled { is_toggled: on },
+                (true, true) => Switched::Hovered { is_toggled: on },
+                (true, false) => Switched::Active { is_toggled: on },
+            };
+            own.style(theme, status).text_color
+        };
+        (mark.into(), Box::new(ink))
+    } else {
+        let own = checkbox.clone();
+        // no-keyboard: the same
+        let mark = iced_widget::checkbox(on)
+            .size(size)
+            .style(move |theme, status| checkbox.style(theme, status))
+            .on_toggle_maybe(on_toggle.clone().map(toggle));
+        // iced knows only on and off. Another sign in the box makes the third.
+        let mark = if check == Check::Mixed {
+            mark.icon(Sign {
+                font: partly.map_or(font.unwrap_or_default(), |glyph| glyph.font),
+                code_point: partly.map_or(DASH, |glyph| glyph.code),
+                size: None,
+                line_height: LineHeight::default(),
+                shaping: Shaping::Advanced,
+            })
+        } else {
+            mark
+        };
+        let ink = move |theme: &Theme, over| {
+            let status = match (enabled, over) {
+                (false, _) => Boxed::Disabled { is_checked: on },
+                (true, true) => Boxed::Hovered { is_checked: on },
+                (true, false) => Boxed::Active { is_checked: on },
+            };
+            own.style(theme, status).text_color
+        };
+        (mark.into(), Box::new(ink))
+    };
+    if words.text.is_empty() {
+        return mark;
+    }
+    let label = Label::new(words).font(font).underlined(letters);
+    let label = match text {
+        Some(size) => label.size(size),
+        None => label,
+    };
+    let content = Row::new()
+        .push(mark)
+        .push(label.wrap(Alignment::Default))
+        .spacing(gap)
+        .align_y(iced_core::Alignment::Center);
+    Whole { content, ink }.into()
 }
 
 /// A mark and its words, both to be clicked.

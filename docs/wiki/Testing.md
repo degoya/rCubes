@@ -126,6 +126,7 @@ fn the_source_keeps_the_rules() {
 - `Rig::new` takes an `update` that returns a `Task`. When yours returns nothing, end it with `Task::none()` as above.
 - The tests draw with their own font and without a graphics card, so a picture is the same on every machine. Your program may look a little different.
 - A letter is held with Alt, and on a Mac with Ctrl+Option. A test that always presses Alt fails there.
+- `Chord::shown` gives signs on a Mac, such as `⌘F`. For a picture that is the same on every system use `Chord::words`.
 - A dialog takes no click for 0.4 seconds after it opened. A test that clicks in it has to wait. With `.unasked()` it also has to wait before its first key.
 - A field with the focus is no window at rest, because its caret blinks.
 - Tasks that wait, for example for the network, do not run to their end here.

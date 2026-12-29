@@ -1,19 +1,19 @@
 # Getting started
 
-rCubes needs iced 0.14 and Rust 1.101 or later.
+rCubes needs iced 0.14 and Rust 1.98 or later.
 
 ## Add it
 
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = "0.1"
+rcubes = "0.2"
 
 [dev-dependencies]
-rcubes-test = "0.1"
+rcubes-test = "0.2"
 ```
 
-This is a first version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number, the [changelog](https://github.com/degoya/rcubes/blob/main/CHANGELOG.md) names it.
+This is an early version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number, the [changelog](https://github.com/degoya/rcubes/blob/main/CHANGELOG.md) names it.
 
 The newest state, before it is a version, comes from GitHub:
 

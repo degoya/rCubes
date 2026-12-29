@@ -1,12 +1,14 @@
 //! Shows the chosen one of a list, and opens the list.
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
+use iced_core::text::{LineHeight, Shaping};
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Alignment, Clipboard, Event, Font, Layout, Length, Rectangle, Shell, Size, Theme, Vector,
     Widget, border, layout, mouse, overlay, renderer, text, window,
 };
-use iced_widget::{Container, Row};
+use iced_widget::pick_list::{Handle, Icon as Sign};
+use iced_widget::{Container, Row, Space, Stack};
 
 use super::open::{Open, Shape};
 use super::state::State;
@@ -14,8 +16,9 @@ use super::{Entry, Item, is_press};
 use crate::Element;
 use crate::access::Role;
 use crate::focus::{Focused, Marked, Stop, neighbours};
-use crate::icon::{Icon, icon};
+use crate::icon::{Glyph, Icon, icon};
 use crate::input::dotted_if;
+use crate::look;
 use crate::text::{muted, shortened};
 use crate::theme::{Colors, Density, RADIUS, Role as Color, space};
 
@@ -38,6 +41,9 @@ pub struct Select<'a, T, Message> {
     enabled: bool,
     description: Option<String>,
     id: Option<Id>,
+    on_open: Option<Message>,
+    on_close: Option<Message>,
+    look: Option<look::Select>,
 }
 
 impl<'a, T, Message> Select<'a, T, Message> {
@@ -61,6 +67,9 @@ impl<'a, T, Message> Select<'a, T, Message> {
             density: Density::default(),
             description: None,
             id: None,
+            on_open: None,
+            on_close: None,
+            look: None,
         }
     }
 
@@ -83,6 +92,30 @@ impl<'a, T, Message> Select<'a, T, Message> {
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
         self.density = density;
+        self
+    }
+
+    /// Draws it as the program does, instead of its [`density`](Self::density).
+    #[must_use]
+    pub fn look(mut self, look: look::Select) -> Self {
+        self.look = Some(look);
+        self
+    }
+
+    /// What is sent when its list opens, for a program that looks up the options anew then. It needs
+    /// at least one before: without options it is disabled and does not open.
+    #[must_use]
+    pub fn on_open(mut self, on_open: Message) -> Self {
+        self.on_open = Some(on_open);
+        self
+    }
+
+    /// What is sent when its list closes. After a choice it comes besides the message of the value,
+    /// but not with a [`look`](Self::look): the list of iced sends only that of the value then. It
+    /// does not come when the select leaves the view while its list is open.
+    #[must_use]
+    pub fn on_close(mut self, on_close: Message) -> Self {
+        self.on_close = Some(on_close);
         self
     }
 
@@ -121,7 +154,10 @@ where
     Message: Clone + 'a,
     Renderer: text::Renderer<Font = Font> + 'a,
 {
-    fn from(select: Select<'a, T, Message>) -> Self {
+    fn from(mut select: Select<'a, T, Message>) -> Self {
+        if let Some(look) = select.look.take() {
+            return painted(select, look);
+        }
         let chosen = select.chosen.as_ref();
         let send = |option: &T| (select.on_select)(option.clone());
         let items = select.options.iter().map(|option| {
@@ -160,8 +196,82 @@ where
                 Some(id) => stop.id(id),
                 None => stop,
             },
-            density: select.density,
+            list: look::Menu::usual(select.density),
+            on_open: select.on_open,
+            on_close: select.on_close,
         })
+    }
+}
+
+/// iced's own pick list with the look of a program.
+fn painted<'a, T, Message, Renderer>(
+    select: Select<'a, T, Message>,
+    look: look::Select,
+) -> Element<'a, Message, Renderer>
+where
+    T: ToString + Clone + PartialEq + 'a,
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = Font> + 'a,
+{
+    let chosen = select.chosen.as_ref();
+    let send = |option: &T| (select.on_select)(option.clone());
+    let (before, after) = neighbours(&select.options, chosen);
+    let (before, after) = (before.map(send), after.map(send));
+    let value = chosen.map(ToString::to_string).unwrap_or_default();
+    let look::Select {
+        face,
+        list,
+        padding,
+        text,
+        font,
+        handle,
+        focus,
+    } = look;
+    // no-keyboard: the stop goes round it
+    let mut field = iced_widget::pick_list(select.options, select.chosen, select.on_select)
+        .placeholder(select.placeholder)
+        .width(select.width)
+        .padding(padding)
+        .style(move |theme, status| face.style(theme, status))
+        .menu_style(move |theme| list.style(theme, ()));
+    if let Some(size) = text {
+        field = field.text_size(size);
+    }
+    if let Some(font) = font {
+        field = field.font(font);
+    }
+    if let Some((Glyph { code, font }, size)) = handle {
+        field = field.handle(Handle::Static(Sign {
+            font,
+            code_point: code,
+            size: Some(size),
+            line_height: LineHeight::Relative(1.0),
+            shaping: Shaping::Basic,
+        }));
+    }
+    if let Some(on_open) = select.on_open {
+        field = field.on_open(on_open);
+    }
+    if let Some(on_close) = select.on_close {
+        field = field.on_close(on_close);
+    }
+    // iced has no disabled one, so something lies over it that takes the pointer.
+    let cover = (!select.enabled).then(|| {
+        let space = Space::new().width(Length::Fill).height(Length::Fill);
+        iced_widget::opaque(space)
+    });
+    let field = Stack::new().push(field).push(cover);
+    let mut stop = Stop::choice(field, select.label.text, before, after)
+        .value(value)
+        .letter(select.label.letter)
+        .enabled(select.enabled)
+        .look(focus);
+    if let Some(description) = select.description {
+        stop = stop.description(description);
+    }
+    match select.id {
+        Some(id) => stop.id(id).into(),
+        None => stop.into(),
     }
 }
 
@@ -169,13 +279,17 @@ where
 struct Closed<'a, Message, Renderer> {
     content: Stop<'a, Message, Renderer>,
     items: Vec<Item<Message>>,
-    density: Density,
+    list: look::Menu,
+    on_open: Option<Message>,
+    on_close: Option<Message>,
 }
 
 #[derive(Default)]
 struct Kept {
     list: State,
     over: bool,
+    /// Whether the program knows it to be open.
+    told: bool,
 }
 
 impl<Message, Renderer> Closed<'_, Message, Renderer>
@@ -293,6 +407,17 @@ where
         viewport: &Rectangle,
     ) {
         let kept = tree.state.downcast_mut::<Kept>();
+        // The list closes itself in many ways, and each of them ends in a frame.
+        if std::mem::replace(&mut kept.told, kept.list.open) != kept.list.open {
+            let message = if kept.told {
+                &self.on_open
+            } else {
+                &self.on_close
+            };
+            if let Some(message) = message {
+                shell.publish(message.clone());
+            }
+        }
         let child = &mut tree.children[0];
         let stop = self.stop_mut();
         stop.update(
@@ -408,9 +533,10 @@ where
             on_close: None,
             shape: Shape {
                 label: &self.content.info.label,
-                row: self.density.row(),
+                look: &self.list,
                 wide: true,
                 most: Some(MOST),
+                typed: None,
                 roles: (Role::List, Role::ListItem),
             },
         })))

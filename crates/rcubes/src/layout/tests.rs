@@ -131,9 +131,9 @@ fn seen<App, Message: Send + 'static>(rig: &mut Rig<App, Message>, words: &str) 
     rig.texts().iter().any(|(text, _)| text == words)
 }
 
-/// Until a dialog takes clicks. It reads the real clock.
+/// Until a dialog takes clicks.
 fn wait() {
-    std::thread::sleep(std::time::Duration::from_millis(450));
+    crate::clock::pass(crate::focus::PAUSE);
 }
 
 fn left(rig: &mut Rig<App, Message>, label: &str) -> f32 {
@@ -170,31 +170,24 @@ fn the_page_keeps_its_scrolling_its_caret_and_its_words() {
 /// Whoever clicks twice on "Delete …" has the red button of the question under the second click.
 #[test]
 fn the_second_click_of_a_double_click_answers_nothing() {
-    // On a busy computer a round may take longer than the dialog waits, and then says nothing.
-    let quick = (0..50).any(|_| {
-        let begun = std::time::Instant::now();
-        let mut rig = rig(&[Open::Delete]);
-        let at = nodes(&mut rig)
-            .into_iter()
-            .find(|node| node.info.label == "Delete")
-            .unwrap()
-            .bounds
-            .center();
-        rig.click(at);
-        let id = iced_core::touch::Finger(0);
-        use iced_core::touch::Event::{FingerLifted, FingerPressed};
-        rig.send(Event::Touch(FingerPressed { id, position: at }));
-        rig.send(Event::Touch(FingerLifted { id, position: at }));
-        if begun.elapsed() >= crate::focus::PAUSE {
-            return false;
-        }
-        assert!(rig.app.sent.is_empty(), "{:?}", rig.app.sent);
-        wait();
-        rig.click(at);
-        assert_eq!(rig.app.sent, ["delete"]);
-        true
-    });
-    assert!(quick, "never in time");
+    let mut rig = rig(&[Open::Delete]);
+    let at = nodes(&mut rig)
+        .into_iter()
+        .find(|node| node.info.label == "Delete")
+        .unwrap()
+        .bounds
+        .center();
+    rig.click(at);
+    let id = iced_core::touch::Finger(0);
+    use iced_core::touch::Event::{FingerLifted, FingerPressed};
+    rig.send(Event::Touch(FingerPressed { id, position: at }));
+    rig.send(Event::Touch(FingerLifted { id, position: at }));
+    crate::clock::pass(crate::focus::PAUSE - std::time::Duration::from_millis(1));
+    rig.click(at);
+    assert!(rig.app.sent.is_empty(), "{:?}", rig.app.sent);
+    wait();
+    rig.click(at);
+    assert_eq!(rig.app.sent, ["delete"]);
 }
 
 #[test]

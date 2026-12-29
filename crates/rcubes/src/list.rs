@@ -1,0 +1,61 @@
+//! Long lists. Only the rows in sight are built, so that a hundred thousand are as quick as ten.
+//!
+//! The program keeps the rows and what is [`Chosen`], and does the [`Event`]s that a [`List`] tells.
+//! Rows are known by their keys and not by their numbers: when others come or go above, the list stays
+//! where it is, and so does what is chosen.
+//!
+//! ```
+//! use iced_widget::text;
+//! use rcubes::Element;
+//! use rcubes::list::{Arrows, Chosen, Event, Keys, List};
+//!
+//! struct Songs {
+//!     names: Vec<String>,
+//!     chosen: Chosen<usize>,
+//! }
+//!
+//! impl Songs {
+//!     fn keys(&self) -> Keys<'_, usize> {
+//!         // A program with ids takes those: they stay when the songs are sorted.
+//!         Keys::new(self.names.len(), |row| row)
+//!     }
+//!
+//!     fn view(&self) -> Element<'_, Event<usize>> {
+//!         List::new("Songs", self.keys(), &self.chosen, |row| self.names[row].clone(), |row| {
+//!             text(&self.names[row]).into()
+//!         })
+//!         .on_event(|event| event)
+//!         .into()
+//!     }
+//!
+//!     fn update(&mut self, event: Event<usize>) {
+//!         let mut chosen = std::mem::take(&mut self.chosen);
+//!         chosen.follow(&event, Arrows::Choose, &self.keys());
+//!         self.chosen = chosen;
+//!     }
+//! }
+//! ```
+
+mod bar;
+mod block;
+mod chosen;
+mod event;
+mod hand;
+mod keys;
+mod place;
+mod plan;
+mod sort;
+#[cfg(test)]
+mod tests;
+mod wheel;
+mod widget;
+
+pub(crate) use bar::{Extent, Hit};
+pub use block::List;
+pub(crate) use block::{Restyle, Tiled};
+pub use chosen::{Arrows, Chosen, Keys};
+pub use event::{Event, Scrolled, Sight};
+pub use place::Place;
+pub use plan::{Group, Heights, count_tall};
+pub use sort::Hand;
+pub(crate) use sort::Moves;

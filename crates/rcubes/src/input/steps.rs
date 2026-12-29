@@ -5,7 +5,7 @@ use iced_core::mouse::ScrollDelta;
 /// Dots of a touchpad for one step.
 const NOTCH: f32 = 20.0;
 /// A drag moves so much of the usual way while Shift is held.
-const FINE: f64 = 0.1;
+pub(super) const FINE: f64 = 0.1;
 
 /// Values from one end to the other in steps.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -55,7 +55,12 @@ impl Steps {
 
     /// The step that is closest to a part of the way. The high end counts as one, too.
     pub fn at(self, part: f64) -> f64 {
-        let value = self.within(self.low + part * (self.high - self.low));
+        self.near(self.low + part * (self.high - self.low))
+    }
+
+    /// The step that is closest to a value.
+    pub fn near(self, value: f64) -> f64 {
+        let value = self.within(value);
         let step = self.low + ((value - self.low) / self.step).round() * self.step;
         if step > self.high || self.high - value < (step - value).abs() {
             self.high

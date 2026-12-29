@@ -6,8 +6,9 @@ use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::mouse::{self, Button, Click, click};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Event, Layout, Length, Point, Rectangle, Shell, Size, Theme, Widget, layout,
-    renderer, touch,
+    Clipboard, Event, Layout, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget, layout,
+    renderer,
+    touch::{self, Finger},
 };
 
 use super::ends::Ends;
@@ -46,6 +47,9 @@ struct Hand {
     now: Pair<f64>,
     /// While it is held: where the pointer was last, and the parts of the way without steps.
     held: Option<(Point, Pair<f64>)>,
+    /// What holds it when it is no mouse, and the way from where its events are to where that is in
+    /// here, because of what is scrolled.
+    finger: Option<(Finger, Vector)>,
     click: Option<Click>,
     shift: bool,
     over: bool,
@@ -77,9 +81,8 @@ impl<Message: Clone, R> Drag<'_, Message, R> {
         hand.ends.end(self.on_end.as_ref(), shell);
     }
 
-    /// The axis for the keys that go up and down.
     fn up(&self) -> usize {
-        usize::from(self.steps[1].has_way())
+        up(&self.steps)
     }
 
     fn steps(&self, fine: bool) -> &Pair<Steps> {
@@ -91,34 +94,6 @@ impl<Message: Clone, R> Drag<'_, Message, R> {
         // Nobody wants to see steps between colours.
         let steps = self.steps(shift || self.face != Face::Line);
         [0, 1].map(|axis| steps[axis].at(parts[axis]))
-    }
-
-    /// Where a key leads.
-    fn leads(&self, now: Pair<f64>, key: &Key, modifiers: Modifiers) -> Option<Pair<f64>> {
-        let Key::Named(key) = key else {
-            return None;
-        };
-        if !(modifiers - Modifiers::SHIFT).is_empty() {
-            return None;
-        }
-        let up = self.up();
-        let steps = self.steps(modifiers.shift());
-        let page = self.steps[up].page();
-        let (axis, value) = match key {
-            Named::ArrowRight => (0, steps[0].moved(now[0], 1.0)),
-            Named::ArrowLeft => (0, steps[0].moved(now[0], -1.0)),
-            Named::ArrowUp => (up, steps[up].moved(now[up], 1.0)),
-            Named::ArrowDown => (up, steps[up].moved(now[up], -1.0)),
-            Named::PageUp => (up, self.steps[up].moved(now[up], page)),
-            Named::PageDown => (up, self.steps[up].moved(now[up], -page)),
-            Named::Home => (0, steps[0].low),
-            Named::End => (0, steps[0].high),
-            Named::Delete => (0, steps[0].within(self.usual?)),
-            _ => return None,
-        };
-        let mut to = now;
-        to[axis] = value;
-        Some(to)
     }
 
     fn parts(&self, value: Pair<f64>) -> Pair<f64> {
@@ -167,6 +142,56 @@ impl<Message: Clone, R> Drag<'_, Message, R> {
             parts
         };
         hand.held = Some((at, parts));
+    }
+}
+
+/// Where a key leads from `now`. `usual` is what Delete brings back.
+pub(super) fn leads(
+    steps: &Pair<Steps>,
+    fine: &Pair<Steps>,
+    usual: Option<f64>,
+    now: Pair<f64>,
+    key: &Key,
+    modifiers: Modifiers,
+) -> Option<Pair<f64>> {
+    let Key::Named(key) = key else {
+        return None;
+    };
+    if !(modifiers - Modifiers::SHIFT).is_empty() {
+        return None;
+    }
+    let up = up(steps);
+    let whole = steps;
+    let steps = if modifiers.shift() { fine } else { steps };
+    let page = whole[up].page();
+    let (axis, value) = match key {
+        Named::ArrowRight => (0, steps[0].moved(now[0], 1.0)),
+        Named::ArrowLeft => (0, steps[0].moved(now[0], -1.0)),
+        Named::ArrowUp => (up, steps[up].moved(now[up], 1.0)),
+        Named::ArrowDown => (up, steps[up].moved(now[up], -1.0)),
+        Named::PageUp => (up, whole[up].moved(now[up], page)),
+        Named::PageDown => (up, whole[up].moved(now[up], -page)),
+        Named::Home => (0, steps[0].low),
+        Named::End => (0, steps[0].high),
+        Named::Delete => (0, steps[0].within(usual?)),
+        _ => return None,
+    };
+    let mut to = now;
+    to[axis] = value;
+    Some(to)
+}
+
+/// The axis for the keys that go up and down.
+fn up(steps: &Pair<Steps>) -> usize {
+    usize::from(steps[1].has_way())
+}
+
+fn of_finger(event: &touch::Event) -> (Finger, Point) {
+    match *event {
+        touch::Event::FingerPressed { id, position }
+        | touch::Event::FingerMoved { id, position }
+        | touch::Event::FingerLifted { id, position }
+        | touch::Event::FingerLost { id, position } => (id, position),
     }
 }
 
@@ -257,6 +282,26 @@ where
             hand.over = over;
             shell.request_redraw();
         }
+        let cursor = match event {
+            // The pointer may be at another finger.
+            Event::Touch(event) if hand.held.is_some() => {
+                let (id, position) = of_finger(event);
+                let Some((_, moved)) = hand.finger.filter(|(finger, _)| *finger == id) else {
+                    if matches!(event, touch::Event::FingerPressed { .. }) && over {
+                        shell.capture_event();
+                    }
+                    return;
+                };
+                mouse::Cursor::Available(position + moved)
+            }
+            // Some systems move the pointer along with the first finger.
+            Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::ButtonReleased(_))
+                if hand.held.is_some() && hand.finger.is_some() =>
+            {
+                return;
+            }
+            _ => cursor,
+        };
         match event {
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 hand.shift = modifiers.shift();
@@ -268,6 +313,13 @@ where
                 if let Some(at) = cursor.position_over(bounds)
                     && !shell.is_event_captured()
                 {
+                    hand.finger = match event {
+                        Event::Touch(event) => {
+                            let (id, position) = of_finger(event);
+                            Some((id, at - position))
+                        }
+                        _ => None,
+                    };
                     self.press(hand, at, bounds, shell);
                     shell.capture_event();
                     shell.request_redraw();
@@ -316,7 +368,8 @@ where
                 if hand.held.is_none() =>
             {
                 let used = shell.is_event_captured();
-                let leads = self.leads(hand.now, key, *modifiers);
+                let now = hand.now;
+                let leads = leads(&self.steps, &self.fine, self.usual, now, key, *modifiers);
                 if let Some(value) = leads
                     && !used
                     && has_focus(&mut self.content, child, layout, renderer)

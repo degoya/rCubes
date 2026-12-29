@@ -1,6 +1,6 @@
 # rCubes
 
-Building blocks for desktop programs with [iced](https://iced.rs): buttons, fields, a slider, a colour picker, menus, dialogs, messages and pages of settings. Everything works with the keyboard, and every text keeps enough contrast, only disabled ones are paler. A second package has tools that test your windows without a screen.
+Building blocks for desktop programs with [iced](https://iced.rs): lists and tables with a hundred thousand rows, trees, tabs, buttons, fields, sliders, a knob, a colour picker, menus, a command palette, dialogs, messages and pages of settings. Everything works with the keyboard, and every text keeps enough contrast, only disabled ones are paler. A second package has tools that test your windows without a screen.
 
 ![The gallery in dark colours: buttons and text fields](https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/pictures/window-dark.png)
 
@@ -19,7 +19,7 @@ cargo run --locked -p gallery
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = "0.1"
+rcubes = "0.2"
 ```
 
 With `rcubes = { git = "https://github.com/degoya/rcubes" }` you get the newest state from GitHub instead.
@@ -61,7 +61,7 @@ On Windows a debug build of a larger window can need more than the usual 1 MiB o
 - **Your program keeps the state.** A block draws and reports, nothing more.
 - **There are no texts in the library.** Your program gives them in, in its languages.
 - **Colours go by role**, ten of them. Light, dark and two looks of high contrast are ready, and your own are checked for contrast.
-- **No `unsafe` and no C code** in these packages. `rcubes` switches on only `advanced` of iced, so your program alone chooses how it draws.
+- **No `unsafe` and no C code** in these packages. `rcubes` switches on only `advanced` of iced, so your program alone chooses how it draws. The feature `knob` adds the canvas of iced for the round knob.
 - **[`rcubes-test`](https://crates.io/crates/rcubes-test)** finds text that nobody can read, controls that the keyboard does not reach, windows that draw at rest, and changed pictures.
 
 [docs/architecture.md](https://github.com/degoya/rcubes/blob/main/docs/architecture.md) has the rules behind this, [docs/design.md](https://github.com/degoya/rcubes/blob/main/docs/design.md) how the blocks look.
@@ -70,9 +70,10 @@ On Windows a debug build of a larger window can need more than the usual 1 MiB o
 
 | rCubes | iced | Rust |
 | --- | --- | --- |
+| 0.2 | 0.14 | 1.98 |
 | 0.1 | 0.14 | 1.101 |
 
-This is a first version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number. Lists, tables, trees and tabs are not there yet.
+This is an early version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number.
 
 What nobody has checked:
 

@@ -1,14 +1,19 @@
-//! What somebody typed to find a setting.
+//! What somebody typed to find something.
 
 use std::ops::Range;
 
 use crate::focus::small;
 
 /// The words that were typed, in small letters.
-pub(super) struct Query(Vec<Vec<char>>);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Query(Vec<String>);
 
-fn letters(text: &str) -> Vec<char> {
-    // One for one, so that the places stay those of the text.
+/// A text in small letters, one for one, so that the places stay those of the text.
+pub(crate) fn folded(text: &str) -> String {
+    if text.is_ascii() {
+        // Most texts, and many times faster.
+        return text.to_ascii_lowercase();
+    }
     let small = |letter| small(letter).unwrap_or(letter);
     text.chars().map(small).collect()
 }
@@ -16,25 +21,28 @@ fn letters(text: &str) -> Vec<char> {
 impl Query {
     /// `None` when nothing was typed.
     pub fn new(text: &str) -> Option<Self> {
-        let words: Vec<_> = text.split_whitespace().map(letters).collect();
+        let words: Vec<_> = text.split_whitespace().map(folded).collect();
         (!words.is_empty()).then_some(Self(words))
     }
 
     /// Whether each word stands in one of the texts.
     pub fn finds<'a>(&self, texts: impl IntoIterator<Item = &'a str>) -> bool {
-        let texts: Vec<_> = texts.into_iter().map(letters).collect();
-        let stands = |word: &Vec<char>| {
-            let mut texts = texts.iter();
-            texts.any(|text| text.windows(word.len()).any(|part| part == word))
-        };
-        self.0.iter().all(stands)
+        let texts: Vec<_> = texts.into_iter().map(folded).collect();
+        self.finds_in(&texts.join("\n"))
+    }
+
+    /// The same for a text that is [`folded`] already. Texts that are put together need a space
+    /// between them, because no word has one.
+    pub fn finds_in(&self, folded: &str) -> bool {
+        self.0.iter().all(|word| folded.contains(word.as_str()))
     }
 
     /// Where the words stand in a text, counted in characters, in order and never one over another.
     pub fn marks(&self, text: &str) -> Vec<Range<usize>> {
-        let text = letters(text);
+        let text: Vec<char> = folded(text).chars().collect();
         let mut hit = vec![false; text.len()];
         for word in &self.0 {
+            let word: Vec<char> = word.chars().collect();
             for (at, part) in text.windows(word.len()).enumerate() {
                 if part == word {
                     hit[at..at + word.len()].fill(true);

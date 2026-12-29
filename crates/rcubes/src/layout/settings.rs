@@ -6,13 +6,13 @@ use iced_core::{Color, Font, Length, Padding, Point, Size, Theme};
 use iced_widget::{Column, Container, container};
 
 use super::placed::{Lay, Placed};
-use super::search::Query;
 use crate::Element;
 use crate::access::Role;
 use crate::float::Select;
 use crate::focus::{Label, Marked, complete, key};
 use crate::input::{Button, Field, Tick};
 use crate::notice::{empty, said};
+use crate::search::Query;
 use crate::text::Size as Step;
 use crate::theme::{Colors, Density, Role as Ink, space};
 

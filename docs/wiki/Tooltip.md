@@ -46,6 +46,7 @@ Round a [shortened text](Text.md), `Tooltip::whole` shows all of it, and nothing
 | --- | --- |
 | `Tooltip::new(control, words)` | Explains the control. When a text in it is shortened, the whole text stands before the words. |
 | `Tooltip::whole(content)` | Shows only what is shortened in the content |
+| `.look(look::Tooltip)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.above()` | Stands above the control, below it without a call. Where it has no room it takes the other side, if there is more. |
 
 ## Keyboard
@@ -60,5 +61,6 @@ Round a [shortened text](Text.md), `Tooltip::whole` shows all of it, and nothing
 - A click takes the words away, too. Clicks go through them to what lies below.
 - The keyboard shows it only round something that takes the focus. The name in the example is a plain text, so only the pointer shows all of it.
 - A disabled control is passed over by the keyboard. The pointer still shows its words, so they can say why it is disabled.
-- Put nothing there that somebody has to know: it is only for those who wait. On a touch screen it is not checked.
+- Put nothing there that somebody has to know: it is only for those who wait. A finger never shows it.
+- An operation of your own, such as one of a test, finds what is explained by the name `EXPLAINED` and the words that show by the name `TOOLTIP`.
 - It holds only text, in the size of a note and at most 340 wide. Longer text takes more lines. For anything else take a [popover](Popover.md).

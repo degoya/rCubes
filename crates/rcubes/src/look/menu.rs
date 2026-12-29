@@ -1,0 +1,273 @@
+//! The look of a menu.
+
+use std::time::Duration;
+
+use iced_core::text::Shaping;
+use iced_core::{Border, Color, Font, Pixels, Theme};
+use iced_widget::container;
+
+use super::{Focus, Paint};
+use crate::float::paint::usual_card;
+use crate::theme::{Colors, Density, RADIUS, RADIUS_LARGE, Role, space};
+
+/// The colours of a menu.
+#[derive(Debug, Clone, Copy)]
+pub struct MenuStyle {
+    /// Its ground, its edge and its shadow.
+    pub card: container::Style,
+    /// The words and the icon of an entry.
+    pub text: Color,
+    /// The keys behind the words.
+    pub keys: Color,
+    /// The tick of an entry that is on.
+    pub tick: Color,
+    /// The ground of the entry that the pointer or the keyboard is on.
+    pub lit: Color,
+    /// The words on that ground.
+    pub lit_text: Color,
+    /// The edge of that ground.
+    pub lit_border: Border,
+    /// An entry that cannot be chosen, with its icon and its keys.
+    pub disabled: Color,
+    /// The words above a part.
+    pub heading: Color,
+    /// The line between two parts.
+    pub line: Color,
+    /// The mark at the right of a menu that scrolls.
+    pub thumb: Color,
+}
+
+impl MenuStyle {
+    /// Those of `rcubes`, for `..MenuStyle::of(theme)`.
+    pub fn of(theme: &Theme) -> Self {
+        let colors = Colors::of(theme);
+        let color = |role| colors.get(role).into();
+        let (text, muted): (Color, Color) = (color(Role::Text), color(Role::TextMuted));
+        Self {
+            card: usual_card(theme, RADIUS_LARGE),
+            text,
+            keys: muted,
+            tick: text,
+            lit: color(Role::Selection),
+            lit_text: text,
+            lit_border: Border::default().rounded(RADIUS),
+            disabled: muted.scale_alpha(0.7),
+            heading: muted,
+            line: color(Role::Border),
+            thumb: muted,
+        }
+    }
+}
+
+/// When the letters of the entries are underlined.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Letters {
+    Keyboard,
+    Always,
+    /// Entries have no letters. The first one of the words counts instead.
+    Never,
+}
+
+/// How a program draws its menus, for [`float::Menu::look`](crate::float::Menu::look).
+#[derive(Debug, Clone)]
+pub struct Menu {
+    pub(crate) paint: Paint<(), MenuStyle>,
+    pub(crate) row: f32,
+    pub(crate) padding: f32,
+    pub(crate) sides: f32,
+    pub(crate) line: (f32, f32),
+    pub(crate) text: Option<Pixels>,
+    pub(crate) font: Option<Font>,
+    pub(crate) heading: (Option<Pixels>, Option<Font>),
+    pub(crate) icon: (Option<Pixels>, f32),
+    pub(crate) keys: f32,
+    pub(crate) keys_text: Option<Pixels>,
+    pub(crate) width: (f32, f32),
+    pub(crate) highest: f32,
+    pub(crate) rest: Duration,
+    pub(crate) letters: Letters,
+    pub(crate) ring: bool,
+    pub(crate) dots: bool,
+    pub(crate) on_press: bool,
+    pub(crate) right_passes: bool,
+    pub(crate) ticked_stays: bool,
+    pub(crate) keyboard: bool,
+    pub(crate) shaping: Shaping,
+}
+
+impl Menu {
+    /// That of `rcubes`.
+    pub(crate) fn usual(density: Density) -> Self {
+        Self {
+            paint: Paint::new(|theme, ()| MenuStyle::of(theme)),
+            row: density.row(),
+            padding: space::TINY,
+            sides: space::SMALL,
+            line: (9.0, 0.0),
+            text: None,
+            font: None,
+            heading: (None, None),
+            icon: (None, space::SMALL),
+            keys: space::LARGE,
+            keys_text: None,
+            width: (160.0, f32::INFINITY),
+            highest: f32::INFINITY,
+            rest: Duration::from_millis(250),
+            letters: Letters::Keyboard,
+            ring: true,
+            dots: true,
+            on_press: false,
+            right_passes: true,
+            ticked_stays: false,
+            keyboard: true,
+            shaping: Shaping::Advanced,
+        }
+    }
+
+    /// Painted like this. Nothing but the colours tells where the keyboard is and what is
+    /// disabled: the ring and the dots of `rcubes` are off.
+    pub fn new(style: impl Fn(&Theme) -> MenuStyle + 'static) -> Self {
+        Self {
+            paint: Paint::new(move |theme, ()| style(theme)),
+            ring: false,
+            dots: false,
+            shaping: Shaping::default(),
+            ..Self::usual(Density::default())
+        }
+    }
+
+    /// How high an entry is, and the room left and right of its words.
+    #[must_use]
+    pub fn row(mut self, height: f32, sides: f32) -> Self {
+        (self.row, self.sides) = (height, sides);
+        self
+    }
+
+    /// Between the edge of the menu and its entries.
+    #[must_use]
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.padding = padding;
+        self
+    }
+
+    /// How much height a line between two parts takes, and the room left and right of it.
+    #[must_use]
+    pub fn line(mut self, height: f32, sides: f32) -> Self {
+        self.line = (height, sides);
+        self
+    }
+
+    /// The size of the words, else that of the program.
+    #[must_use]
+    pub fn text(mut self, size: impl Into<Pixels>) -> Self {
+        self.text = Some(size.into());
+        self
+    }
+
+    /// The font of the words, else that of the program.
+    #[must_use]
+    pub fn font(mut self, font: Font) -> Self {
+        self.font = Some(font);
+        self
+    }
+
+    /// Sets the words with kerning. Else they are set as iced does it by default, which leaves it
+    /// out where it can.
+    #[must_use]
+    pub fn kerning(mut self) -> Self {
+        self.shaping = Shaping::Advanced;
+        self
+    }
+
+    /// The size and the font of the words above a part, else those of the entries.
+    #[must_use]
+    pub fn heading(mut self, size: impl Into<Pixels>, font: Font) -> Self {
+        self.heading = (Some(size.into()), Some(font));
+        self
+    }
+
+    /// The size of ticks and icons, else that of the words, and the room behind each.
+    #[must_use]
+    pub fn icon(mut self, size: impl Into<Pixels>, gap: f32) -> Self {
+        self.icon = (Some(size.into()), gap);
+        self
+    }
+
+    /// Between the words and the keys.
+    #[must_use]
+    pub fn keys_gap(mut self, gap: f32) -> Self {
+        self.keys = gap;
+        self
+    }
+
+    /// The size of the keys, else that of the words.
+    #[must_use]
+    pub fn keys_text(mut self, size: impl Into<Pixels>) -> Self {
+        self.keys_text = Some(size.into());
+        self
+    }
+
+    /// At least and at most this wide. Longer words are shortened. Twice the same is a fixed width.
+    #[must_use]
+    pub fn width(mut self, least: f32, most: f32) -> Self {
+        self.width = (least, most.max(least));
+        self
+    }
+
+    /// At most this high, then it scrolls.
+    #[must_use]
+    pub fn highest(mut self, height: f32) -> Self {
+        self.highest = height;
+        self
+    }
+
+    /// How long the pointer rests before a submenu opens.
+    #[must_use]
+    pub fn rest(mut self, rest: Duration) -> Self {
+        self.rest = rest;
+        self
+    }
+
+    /// The letters of the entries are always underlined, not only for the keyboard.
+    #[must_use]
+    pub fn letters(mut self) -> Self {
+        self.letters = Letters::Always;
+        self
+    }
+
+    /// The entries have no letters of their own. The first letter of the words chooses an entry
+    /// that is the only one with it, and else goes from one to the next.
+    #[must_use]
+    pub fn first_letters(mut self) -> Self {
+        self.letters = Letters::Never;
+        self
+    }
+
+    /// An entry acts when the button goes down, not when it comes up again.
+    #[must_use]
+    pub fn on_press(mut self) -> Self {
+        self.on_press = true;
+        self
+    }
+
+    /// A right click beside the menu only closes it. Else it also reaches what lies there.
+    #[must_use]
+    pub fn right_click_stays(mut self) -> Self {
+        self.right_passes = false;
+        self
+    }
+
+    /// Choosing the entry that is on already only closes the menu.
+    #[must_use]
+    pub fn ticked_stays(mut self) -> Self {
+        self.ticked_stays = true;
+        self
+    }
+
+    /// With [`Focus::Program`] all keys go on to the program while the menu is open.
+    #[must_use]
+    pub fn focus(mut self, focus: Focus) -> Self {
+        self.keyboard = !matches!(focus, Focus::Program);
+        self
+    }
+}

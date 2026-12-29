@@ -32,11 +32,22 @@ pages! {
     text_field "Text-field",
     number_field "Number-field",
     slider "Slider",
+    knob "Knob",
     colour_picker "Colour-picker",
     tooltip "Tooltip",
     popover "Popover",
     menu "Menu",
     select "Select",
+    combo "Choice-with-search",
+    palette "Command-palette",
+    list "List",
+    table "Table",
+    moving "Moving-rows",
+    tree "Tree",
+    tiles "Tiles",
+    tabs "Tabs",
+    split "Split",
+    shortcut "Shortcut",
     message_bar "Message-bar",
     toasts "Toasts",
     progress "Progress",
@@ -50,10 +61,11 @@ pages! {
     distances "Distances-and-density",
     keyboard "Keyboard-and-focus",
     testing "Testing",
+    looks "Look-of-your-program",
 }
 
 /// What is held together with the letter of a control. A test that takes Alt is red on a Mac.
-pub const LETTER: Modifiers = if cfg!(target_os = "macos") {
+pub const LETTER: Modifiers = if cfg!(any(target_os = "macos", rcubes_as_mac)) {
     Modifiers::ALT.union(Modifiers::CTRL)
 } else {
     Modifiers::ALT
@@ -251,7 +263,8 @@ fn every_public_block_has_a_page() {
     }
     let mut missing = Vec::new();
     for module in [
-        "access", "float", "focus", "icon", "input", "layout", "notice", "text", "theme",
+        "access", "float", "focus", "icon", "input", "layout", "list", "look", "notice", "table",
+        "text", "theme",
     ] {
         let file = root().join(format!("crates/rcubes/src/{module}.rs"));
         let source = fs::read_to_string(file).expect("a module");

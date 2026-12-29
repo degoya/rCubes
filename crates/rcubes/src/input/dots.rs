@@ -62,7 +62,7 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Dots {
 }
 
 /// Draws the dots on the inside of the edge of an area.
-pub(super) fn draw(
+pub(crate) fn draw(
     renderer: &mut impl iced_core::Renderer,
     colors: &Colors,
     area: Rectangle,

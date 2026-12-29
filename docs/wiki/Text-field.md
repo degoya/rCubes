@@ -85,6 +85,8 @@ A password, a unit, and a field that is disabled:
 | `field(label, text)` | A `Field` under its label |
 | `.on_input(message)` | What is sent with the whole text after each change. Without it the field is disabled. |
 | `.on_submit(message)` | What Enter sends |
+| `.on_leave(message)` | What Enter, Tab and a click elsewhere send, for a field that is there only while somebody types. The two keys do nothing else then. |
+| `.on_cancel(message)` | What Escape sends, in place of `.on_leave(message)` |
 | `.placeholder(example)` | An example while the field is empty |
 | `.help(words)` | An explanation below the field |
 | `.error(words)` | What is wrong, or `None`. It colours the edge and stands below the field, before the explanation. |
@@ -93,6 +95,7 @@ A password, a unit, and a field that is disabled:
 | `.secret()` | Dots instead of the text |
 | `.id(Id)` | The name for `focus` of iced |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
+| `.look(look::Field)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.width(Length)` | The width with the unit. Without a call it takes all the room there is. |
 
 ## Keyboard
@@ -107,7 +110,7 @@ A password, a unit, and a field that is disabled:
 
 ## Take care
 
-- A field does not tell the program that somebody has left it. Check the text with each letter, with Enter, or when the page is saved.
+- A field that stays on its page does not tell whether somebody has left it: with `.on_leave(message)`, Tab stays in the field until the program takes it away. Check the text with each letter, with Enter, or when the page is saved.
 - Say in `.error(words)` how to put it right. Do not call half a text wrong while somebody still types.
 - What somebody must know belongs into `.help(words)`. A placeholder goes with the first letter.
 - `.clear(name, message)` does not empty anything itself. Without the `focus` in the example the focus is lost, because the cross is gone.

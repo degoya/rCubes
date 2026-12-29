@@ -18,45 +18,75 @@ pub(super) enum Side {
 
 /// All the room that there can be.
 pub(super) fn room(window: Size) -> Size {
+    within(window, GAP)
+}
+
+/// The window without its edge.
+pub(super) fn within(window: Size, edge: f32) -> Size {
     Size::new(
-        (window.width - 2.0 * GAP).max(0.0),
-        (window.height - 2.0 * GAP).max(0.0),
+        (window.width - 2.0 * edge).max(0.0),
+        (window.height - 2.0 * edge).max(0.0),
     )
 }
 
 /// On the wanted side of `face`, or on the other one where it does not fit and there is more room.
 /// It begins where the face begins, or has the same middle, but always lies inside the window and
-/// is made smaller where it has to be.
+/// is made smaller where it has to be. `gap` lies between both.
 pub(super) fn at(
     face: Rectangle,
     size: Size,
     window: Size,
-    side: Side,
+    side: (Side, f32),
     centred: bool,
 ) -> Rectangle {
-    let width = size.width.min(room(window).width);
+    at_edge(face, size, window, side, centred, GAP)
+}
+
+/// The same, so close to the edge of the window.
+pub(super) fn at_edge(
+    face: Rectangle,
+    size: Size,
+    window: Size,
+    (side, gap): (Side, f32),
+    centred: bool,
+    edge: f32,
+) -> Rectangle {
+    let width = size.width.min(within(window, edge).width);
     let x = if centred {
         face.center_x() - width / 2.0
     } else {
         face.x
     };
-    let x = x.min(window.width - width - GAP).max(GAP);
+    let x = x.min(window.width - width - edge).max(edge);
     // What is scrolled out of sight counts as at the edge that it left over.
     let top = face.y.clamp(0.0, window.height);
     let bottom = (face.y + face.height).clamp(0.0, window.height);
-    let above = (top - 2.0 * GAP).max(0.0);
-    let below = (window.height - bottom - 2.0 * GAP).max(0.0);
+    let above = (top - gap - edge).max(0.0);
+    let below = (window.height - bottom - gap - edge).max(0.0);
     let is_below = match side {
         Side::Below => size.height <= below || below >= above,
         Side::Above => size.height > above && below > above,
     };
     let (y, height) = if is_below {
-        (bottom + GAP, size.height.min(below))
+        (bottom + gap, size.height.min(below))
     } else {
         let height = size.height.min(above);
-        (top - GAP - height, height)
+        (top - gap - height, height)
     };
     Rectangle::new(Point::new(x, y), Size::new(width, height))
+}
+
+/// Right below `face`, or right above it when there is more room, as the lists of iced.
+pub(super) fn roomier(face: Rectangle, size: Size, window: Size) -> Rectangle {
+    let above = face.y;
+    let below = window.height - face.y - face.height;
+    let height = size.height.min(above.max(below)).max(0.0);
+    let y = if below > above {
+        face.y + face.height
+    } else {
+        face.y - height
+    };
+    Rectangle::new(Point::new(face.x, y), Size::new(size.width, height))
 }
 
 /// Beside the entry `face` of a menu, its first row at the height of the entry: right of it, left
@@ -90,7 +120,13 @@ mod tests {
     }
 
     fn below(face: Rectangle, width: f32, height: f32) -> Rectangle {
-        at(face, Size::new(width, height), WINDOW, Side::Below, false)
+        at(
+            face,
+            Size::new(width, height),
+            WINDOW,
+            (Side::Below, GAP),
+            false,
+        )
     }
 
     #[test]
@@ -112,7 +148,7 @@ mod tests {
         assert_eq!(low.y + low.height, 266.0);
         let above = |y| {
             let size = Size::new(20.0, 30.0);
-            at(face(100.0, y), size, WINDOW, Side::Above, true)
+            at(face(100.0, y), size, WINDOW, (Side::Above, GAP), true)
         };
         assert_eq!(above(100.0).y, 66.0);
         assert_eq!(above(20.0).y, 44.0, "no room above");

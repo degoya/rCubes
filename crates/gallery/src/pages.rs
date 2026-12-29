@@ -4,16 +4,23 @@ use iced::{Element, Task};
 
 use crate::app::{App, Texts};
 
+mod arrange;
 mod colours;
 mod dialog;
+mod find;
 mod float;
 mod focus;
 mod input;
+mod knob;
+mod list;
+mod looks;
 mod notice;
 mod number;
+mod order;
 mod pick;
 mod settings;
 mod text;
+mod tree;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
@@ -25,9 +32,16 @@ pub enum Page {
     Notice,
     Float,
     Number,
+    Knob,
     Pick,
+    List,
+    Order,
+    Tree,
+    Find,
+    Arrange,
     Dialog,
     Settings,
+    Looks,
 }
 
 /// The state of all pages.
@@ -38,9 +52,16 @@ pub struct State {
     notice: notice::State,
     float: float::State,
     number: number::State,
+    knob: knob::State,
     pick: pick::State,
+    list: list::State,
+    order: order::State,
+    tree: tree::State,
+    find: find::State,
+    arrange: arrange::State,
     dialog: dialog::State,
     settings: settings::State,
+    looks: looks::State,
 }
 
 #[derive(Debug, Clone)]
@@ -50,9 +71,16 @@ pub enum Message {
     Notice(notice::Message),
     Float(float::Message),
     Number(number::Message),
+    Knob(knob::Message),
     Pick(pick::Message),
+    List(list::Message),
+    Order(order::Message),
+    Tree(tree::Message),
+    Find(find::Message),
+    Arrange(arrange::Message),
     Dialog(dialog::Message),
     Settings(settings::Message),
+    Looks(looks::Message),
 }
 
 impl State {
@@ -63,8 +91,15 @@ impl State {
             Message::Notice(message) => self.notice.update(message),
             Message::Float(message) => self.float.update(message),
             Message::Number(message) => self.number.update(message),
+            Message::Knob(message) => self.knob.update(message),
             Message::Pick(message) => self.pick.update(message),
+            Message::List(message) => self.list.update(message),
+            Message::Order(message) => self.order.update(message),
+            Message::Tree(message) => self.tree.update(message),
+            Message::Find(message) => self.find.update(message),
+            Message::Arrange(message) => self.arrange.update(message),
             Message::Dialog(message) => self.dialog.update(message),
+            Message::Looks(message) => self.looks.update(message),
             Message::Settings(message) => {
                 return self.settings.update(message).map(Message::Settings);
             }
@@ -74,7 +109,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 17] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -82,9 +117,16 @@ impl Page {
         Self::Notice,
         Self::Float,
         Self::Number,
+        Self::Knob,
         Self::Pick,
+        Self::List,
+        Self::Order,
+        Self::Tree,
+        Self::Find,
+        Self::Arrange,
         Self::Dialog,
         Self::Settings,
+        Self::Looks,
     ];
 
     pub fn name(self) -> Texts {
@@ -111,14 +153,51 @@ impl Page {
                 "Desplegables",
             ],
             Self::Number => ["Number", "Zahl", "Nombre", "Número"],
+            Self::Knob => [
+                "Knobs",
+                "Drehregler",
+                "Boutons rotatifs",
+                "Mandos giratorios",
+            ],
             Self::Pick => [
                 "Pick a colour",
                 "Farbe wählen",
                 "Choisir une couleur",
                 "Elegir un color",
             ],
+            Self::List => ["Lists", "Listen", "Listes", "Listas"],
+            Self::Tree => [
+                "Tree and tiles",
+                "Baum und Kacheln",
+                "Arborescence et vignettes",
+                "Árbol y mosaicos",
+            ],
+            Self::Find => [
+                "Find by typing",
+                "Tippen und finden",
+                "Trouver en tapant",
+                "Buscar escribiendo",
+            ],
+            Self::Arrange => [
+                "Tabs and shortcuts",
+                "Tabs und Kürzel",
+                "Onglets et raccourcis",
+                "Pestañas y atajos",
+            ],
+            Self::Order => [
+                "Moving rows",
+                "Umsortieren",
+                "Déplacer des lignes",
+                "Mover filas",
+            ],
             Self::Dialog => ["Dialogs", "Dialoge", "Dialogues", "Diálogos"],
             Self::Settings => ["Settings", "Einstellungen", "Réglages", "Ajustes"],
+            Self::Looks => [
+                "As in rCommander",
+                "Wie in rCommander",
+                "Comme dans rCommander",
+                "Como en rCommander",
+            ],
         }
     }
 
@@ -131,15 +210,25 @@ impl Page {
             Self::Notice => notice::view(app).map(Message::Notice),
             Self::Float => float::view(app).map(Message::Float),
             Self::Number => number::view(app).map(Message::Number),
+            Self::Knob => knob::view(app).map(Message::Knob),
             Self::Pick => pick::view(app).map(Message::Pick),
+            Self::List => list::view(app).map(Message::List),
+            Self::Order => order::view(app).map(Message::Order),
+            Self::Tree => tree::view(app).map(Message::Tree),
+            Self::Find => find::view(app).map(Message::Find),
+            Self::Arrange => arrange::view(app).map(Message::Arrange),
             Self::Dialog => dialog::view(app).map(Message::Dialog),
             Self::Settings => settings::view(app).map(Message::Settings),
+            Self::Looks => looks::view(app).map(Message::Looks),
         }
     }
 
-    /// The dialog that the page has opened. It lies over the whole window.
+    /// The dialog or the palette that the page has opened. It lies over the whole window.
     pub fn over(self, app: &App) -> Option<Element<'_, Message>> {
-        let open = (self == Self::Dialog).then(|| dialog::over(app)).flatten();
-        open.map(|open| open.map(Message::Dialog))
+        match self {
+            Self::Dialog => dialog::over(app).map(|open| open.map(Message::Dialog)),
+            Self::Find => find::over(app).map(|open| open.map(Message::Find)),
+            _ => None,
+        }
     }
 }

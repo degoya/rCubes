@@ -9,25 +9,36 @@ use iced_core::text::{
 };
 use iced_core::widget::text::{Style, StyleFn, draw};
 use iced_core::widget::{Id, Operation, Tree, tree};
-use iced_core::{Layout, Length, Rectangle, Theme, Widget, layout, mouse, renderer};
+use iced_core::{
+    Layout, Length, Pixels, Rectangle, Theme, Vector, Widget, layout, mouse, renderer,
+};
 
 use super::{Cut, Size, cut, hidden};
 use crate::Element;
+use crate::focus::{mark, place};
+use crate::search::Query;
 
 /// A [`Shortened`] that has too little room gives its text to [`Operation::text`] under this name,
-/// and under none when all of it shows. The text is always the whole one, so whoever lies around
+/// and under none when all of it shows. The text is the whole one, so whoever lies around
 /// the block, or a program that asks its window, can show it: in a hint, for the pointer and for
-/// the keyboard.
+/// the keyboard. With [`Shortened::tells_shown`] it is what shows.
 pub const SHORTENED: Id = Id::new("rcubes.text.shortened");
 
 /// Text that ends in an ellipsis where its room is too small, made by [`shortened`].
 pub struct Shortened<'a, R: Renderer> {
     words: Cow<'a, str>,
+    /// What is told in their place when they are short.
+    long: Option<String>,
+    silent: bool,
+    shown: bool,
     cut: Cut,
     size: Size,
+    points: Option<Pixels>,
+    shaping: Shaping,
     font: Option<R::Font>,
     width: Length,
     style: StyleFn<'a, Theme>,
+    found: Option<Query>,
 }
 
 /// Text that shortens itself to its room, measured in its real font. It loses its end when
@@ -36,11 +47,17 @@ pub struct Shortened<'a, R: Renderer> {
 pub fn shortened<'a, R: Renderer>(words: impl IntoFragment<'a>) -> Shortened<'a, R> {
     Shortened {
         words: words.into_fragment(),
+        long: None,
+        silent: false,
+        shown: false,
         cut: Cut::End,
         size: Size::Body,
+        points: None,
+        shaping: Shaping::Advanced,
         font: None,
         width: Length::Shrink,
         style: Box::new(|_| Style::default()),
+        found: None,
     }
 }
 
@@ -52,10 +69,50 @@ impl<'a, R: Renderer> Shortened<'a, R> {
         self
     }
 
+    /// Tells these words and not its own when it is short, such as the path of a name.
+    pub(crate) fn told(mut self, words: String) -> Self {
+        self.long = Some(words);
+        self
+    }
+
+    /// Tells only what is left of the words, and not the whole of them. That is for a program whose
+    /// tests compare the texts of a page with the room they have. A hint and a screen reader do not
+    /// get the whole text then.
+    #[must_use]
+    pub fn tells_shown(mut self) -> Self {
+        self.shown = true;
+        self
+    }
+
+    /// Tells nothing, because it only makes room.
+    pub(crate) fn silent(mut self) -> Self {
+        self.silent = true;
+        self
+    }
+
     /// The size, from the default text size of the window.
     #[must_use]
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Exactly so large, whatever the size of the window.
+    #[must_use]
+    pub fn points(mut self, points: impl Into<Pixels>) -> Self {
+        self.points = Some(points.into());
+        self
+    }
+
+    /// How the letters are set, for a program that sets all its texts this way.
+    pub(crate) fn shaping(mut self, shaping: Shaping) -> Self {
+        self.shaping = shaping;
+        self
+    }
+
+    /// Marks what a search found, in what is left of the words.
+    pub(crate) fn found(mut self, query: Option<&Query>) -> Self {
+        self.found = query.cloned();
         self
     }
 
@@ -88,6 +145,7 @@ struct State<P: Paragraph> {
     /// The words with everything written out that would hide.
     whole: String,
     short: bool,
+    room: f32,
     paragraph: Plain<P>,
 }
 
@@ -107,6 +165,7 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
             cut: Cut::End,
             whole: String::new(),
             short: false,
+            room: 0.0,
             paragraph: Plain::default(),
         })
     }
@@ -119,6 +178,7 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
         let state = tree.state.downcast_mut::<State<R::Paragraph>>();
         layout::sized(limits, self.width, Length::Shrink, |limits| {
             let room = limits.max().width;
+            state.room = room;
             let wrapping = match self.cut {
                 Cut::Lines(_) => Wrapping::WordOrGlyph,
                 _ => Wrapping::None,
@@ -126,12 +186,12 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
             let format = Text {
                 content: (),
                 bounds: iced_core::Size::new(room, f32::INFINITY),
-                size: self.size.of(renderer.default_size()),
+                size: (self.points).unwrap_or_else(|| self.size.of(renderer.default_size())),
                 line_height: LineHeight::default(),
                 font: self.font.unwrap_or_else(|| renderer.default_font()),
                 align_x: Alignment::Default,
                 align_y: Vertical::Top,
-                shaping: Shaping::Advanced,
+                shaping: self.shaping,
                 wrapping,
             };
             let paragraph = &mut state.paragraph;
@@ -176,9 +236,18 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
         _: &R,
         operation: &mut dyn Operation,
     ) {
+        if self.silent {
+            return;
+        }
         let state = tree.state.downcast_ref::<State<R::Paragraph>>();
         let id = state.short.then_some(SHORTENED);
-        operation.text(id.as_ref(), layout.bounds(), &state.whole);
+        let long = self.long.as_ref().filter(|_| state.short);
+        let words = if self.shown {
+            state.paragraph.content()
+        } else {
+            long.unwrap_or(&state.whole)
+        };
+        operation.text(id.as_ref(), layout.bounds(), words);
     }
 
     fn draw(
@@ -192,10 +261,23 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
-        // Not even the ellipsis may lie on a neighbour.
-        if let Some(seen) = bounds.intersection(viewport) {
-            let state = tree.state.downcast_ref::<State<R::Paragraph>>();
+        let state = tree.state.downcast_ref::<State<R::Paragraph>>();
+        // Not even the ellipsis may lie on a neighbour. The last letter may reach a little over its own
+        // width, where there is room.
+        let width = (bounds.width + 1.0).min(state.room).max(bounds.width);
+        if let Some(seen) = (Rectangle { width, ..bounds }).intersection(viewport) {
             let paragraph = state.paragraph.raw();
+            if let Some(query) = &self.found {
+                let words = state.paragraph.content();
+                for part in query.marks(words) {
+                    for part in place(paragraph, words, part) {
+                        let part = part + Vector::new(bounds.x, bounds.y);
+                        if let Some(part) = part.intersection(&seen) {
+                            mark(renderer, theme, part);
+                        }
+                    }
+                }
+            }
             draw(
                 renderer,
                 style,
@@ -279,6 +361,23 @@ mod tests {
             rig.app.words = "Short".to_owned();
             let (text, _, short) = told(&mut rig);
             assert_eq!((text.as_str(), short), ("Short", false));
+        }
+    }
+
+    #[test]
+    fn a_program_can_hear_what_shows() {
+        let view = |_: &()| -> rcubes_test::Element<'_, ()> {
+            shortened(LONG).cut(Cut::Middle).tells_shown().into()
+        };
+        for (width, short) in [(1000.0, false), (120.0, true)] {
+            let mut rig = Rig::new((), view, |(), ()| Task::none(), (width, 200.0));
+            let mut told = Told::default();
+            rig.operate(&mut told);
+            let (words, _, id) = told.0.pop().expect("one text");
+            assert_eq!(
+                (words.contains('…'), words == LONG, id),
+                (short, !short, short)
+            );
         }
     }
 

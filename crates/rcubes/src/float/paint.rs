@@ -4,27 +4,36 @@ use iced_core::alignment::Vertical;
 use iced_core::text::{Alignment, LineHeight, Paragraph, Renderer, Shaping, Text, Wrapping};
 use iced_core::{Border, Color, Pixels, Point, Rectangle, Shadow, Size, Theme, Vector, renderer};
 
+use iced_widget::container::Style;
+
 use crate::theme::{Colors, Role};
 
 /// The ground of what lies above the window, with its edge and its shadow.
-pub(super) fn card<R: iced_core::Renderer>(
-    renderer: &mut R,
-    theme: &Theme,
-    bounds: Rectangle,
-    radius: f32,
-) {
-    let colors = Colors::of(theme);
+pub(super) fn card<R: iced_core::Renderer>(renderer: &mut R, bounds: Rectangle, style: &Style) {
     let quad = renderer::Quad {
         bounds,
+        border: style.border,
+        shadow: style.shadow,
+        snap: style.snap,
+    };
+    let ground = style.background.unwrap_or(Color::TRANSPARENT.into());
+    renderer.fill_quad(quad, ground);
+}
+
+/// The one of `rcubes` itself.
+pub(crate) fn usual_card(theme: &Theme, radius: f32) -> Style {
+    let colors = Colors::of(theme);
+    Style {
+        text_color: Some(colors.get(Role::Text).into()),
+        background: Some(Color::from(colors.get(Role::Surface)).into()),
         border: Border {
             color: colors.field_border().into(),
             width: 1.0,
             radius: radius.into(),
         },
         shadow: shadow(),
-        ..renderer::Quad::default()
-    };
-    renderer.fill_quad(quad, Color::from(colors.get(Role::Surface)));
+        ..Style::default()
+    }
 }
 
 /// Below what lies above the window.
@@ -52,10 +61,13 @@ pub(super) fn fill<R: iced_core::Renderer>(
     renderer.fill_quad(quad, color);
 }
 
+/// How words are set: their size, their font, and whether with kerning.
+pub(super) type Set<Font> = (Pixels, Font, Shaping);
+
 fn line<Content, Font>(
     content: Content,
     bounds: Size,
-    (size, font): (Pixels, Font),
+    (size, font, shaping): Set<Font>,
 ) -> Text<Content, Font> {
     Text {
         content,
@@ -65,28 +77,33 @@ fn line<Content, Font>(
         font,
         align_x: Alignment::Default,
         align_y: Vertical::Center,
-        shaping: Shaping::Advanced,
+        shaping,
         wrapping: Wrapping::None,
     }
 }
 
 /// How wide some words are on one line.
-pub(super) fn width<R: Renderer>(words: &str, size: Pixels, font: R::Font) -> f32 {
+pub(super) fn width<R: Renderer>(words: &str, set: Set<R::Font>) -> f32 {
     if words.is_empty() {
         return 0.0;
     }
-    R::Paragraph::with_text(line(words, Size::INFINITE, (size, font))).min_width()
+    laid::<R>(words, set).min_width()
+}
+
+/// One line with all the room it needs.
+pub(super) fn laid<R: Renderer>(words: &str, set: Set<R::Font>) -> R::Paragraph {
+    R::Paragraph::with_text(line(words, Size::INFINITE, set))
 }
 
 /// Writes one line that has room in `clip`. `at` is its left edge and its middle.
 pub(super) fn write<R: Renderer>(
     renderer: &mut R,
     words: String,
-    style: (Pixels, R::Font),
+    set: Set<R::Font>,
     (at, color): (Point, Color),
     clip: Rectangle,
 ) {
     // Not less than the words need, or they break into lines.
     let room = Size::new(clip.x + clip.width - at.x + 1.0, clip.height);
-    renderer.fill_text(line(words, room, style), at, color, clip);
+    renderer.fill_text(line(words, room, set), at, color, clip);
 }

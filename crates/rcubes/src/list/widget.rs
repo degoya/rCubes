@@ -1,0 +1,562 @@
+//! A list as iced sees it.
+
+use std::any::Any;
+
+use iced_core::layout::{self, Limits, Node};
+use iced_core::widget::operation::{Focusable, Scrollable, TextInput};
+use iced_core::widget::{Id, Operation, Tree, tree};
+use iced_core::{
+    Border, Clipboard, Color, Event, Font, Layout, Length, Point, Rectangle, Shell, Size, Theme,
+    Vector, Widget, mouse, overlay, renderer, text,
+};
+
+use super::bar::Extent;
+use super::hand::{Slot, State, With};
+use super::plan::Item;
+use super::{Chosen, List};
+use crate::Element;
+use crate::access::{self, Info, Role};
+use crate::focus::Held;
+use crate::look::{BarStatus, Focus, RowStatus, draw_bar};
+use crate::theme::{self, Colors};
+
+impl<'a, Key, Message, R> List<'a, Key, Message, R>
+where
+    Key: Ord + Clone + 'static,
+    R: iced_core::Renderer,
+{
+    /// Where the list stands after its rows may have changed: what was at the top is there again, and
+    /// a cursor that went somewhere is in sight.
+    fn stand(&self, state: &mut State<Key>, extent: Extent) {
+        let plan = self.plan();
+        if let Some((at, key, over, high)) = &mut state.top
+            && state.offset > 0.0
+        {
+            // The rows are looked through only when they did change.
+            let same = self.keys.get(*at).as_ref() == Some(key);
+            let row = if same { Some(*at) } else { self.keys.find(key) };
+            if let Some(row) = row
+                && let Some(top) = plan.top_of(self.line_of(row))
+            {
+                let now = plan.rows.at(self.line_of(row));
+                // Tiles are as high as their width makes them.
+                let is_other = self.tiles.is_some() && *over > 0.0 && *high > 0.0;
+                state.offset = top + if is_other { *over * now / *high } else { *over };
+                *at = row;
+            } else {
+                state.top = None;
+            }
+        }
+        if state.followed.as_ref() != self.chosen.cursor() {
+            state.followed = self.chosen.cursor().cloned();
+            let cursor = state.followed.as_ref().filter(|_| !self.stays);
+            let row = cursor.and_then(|key| self.keys.find(key));
+            // The room above tiles does not come along, as far as the gap below them makes up for it.
+            let spare = self
+                .tiles
+                .map_or(0.0, |tiles| plan.heading.min(f64::from(tiles.gap)).max(0.0));
+            // Below the last line that gap may be taken away.
+            let last = row.is_some_and(|row| self.line_of(row) + 1 == plan.len());
+            let spare = if last {
+                (spare + plan.around.1.min(0.0)).max(0.0)
+            } else {
+                spare
+            };
+            let to = row.and_then(|row| {
+                plan.offset_to_show(self.line_of(row), state.offset + spare, extent.page)
+            });
+            if let Some(to) = to.map(|to| to - spare) {
+                state.top = None;
+                state.offset = if self.look.whole_rows {
+                    let step = plan.rows.at(0);
+                    (to / step).ceil() * step
+                } else {
+                    to
+                };
+            }
+        }
+        // The program may have scrolled it anywhere.
+        state.offset = if self.look.whole_rows {
+            extent.held(state.offset)
+        } else {
+            state.offset.clamp(0.0, extent.farthest())
+        };
+        state.laid = (state.offset, extent.farthest());
+    }
+
+    /// Whether there is nothing but what stands there without rows.
+    fn is_bare(&self) -> bool {
+        self.keys.is_empty() && self.heading.is_none()
+    }
+
+    /// What is in sight, and where it belongs inside of the bounds.
+    fn in_sight(&self, state: &mut State<Key>, bounds: Rectangle) -> Vec<(Slot<Key>, Rectangle)> {
+        self.stand(state, self.places(bounds, 0.0).extent);
+        let places = self.places(bounds, state.offset);
+        if self.is_bare() {
+            let empty = self.empty.as_ref().map(|_| (Slot::Empty, places.rows));
+            return empty.into_iter().collect();
+        }
+        let plan = self.plan();
+        // The first row that is at least partly in sight, below a heading that is.
+        let top = plan.row_at(state.offset);
+        let top = top.or_else(|| plan.row_at(state.offset + plan.heading));
+        // Another width gives a line other tiles. The one that was at the top is kept until the next
+        // scrolling, or it would be another one with each step.
+        if self.tiles.is_none() || state.top.is_none() {
+            state.top = top.and_then(|line| {
+                let over = state.offset - plan.top_of(line)?;
+                let row = self.rows_of(line).start;
+                Some((row, self.keys.get(row)?, over, plan.rows.at(line)))
+            });
+        }
+        let page = places.extent.page;
+        let shown = match self.tiles {
+            // A line of pictures costs more than a row of words.
+            Some(_) => plan.visible_with(state.offset, page, 1),
+            None => plan.visible(state.offset, page),
+        };
+        let mut top = shown.above;
+        let mut parts = Vec::new();
+        for item in shown.items {
+            let place = |height: f64| Rectangle {
+                y: places.seen(top),
+                height: height as f32,
+                ..places.rows
+            };
+            top += match item {
+                Item::Heading(at) => {
+                    parts.push((Slot::Heading(at), place(plan.heading)));
+                    plan.heading
+                }
+                Item::Row(line) => {
+                    let height = plan.rows.at(line);
+                    parts.extend(self.rows_of(line).filter_map(|row| {
+                        let whole = place(height);
+                        let (left, width, below) = self.spot(row);
+                        let place = Rectangle {
+                            x: whole.x + left,
+                            width: width.unwrap_or(whole.width),
+                            height: whole.height - below,
+                            ..whole
+                        };
+                        Some((Slot::Row(row, self.keys.get(row)?), place))
+                    }));
+                    height
+                }
+            };
+        }
+        parts
+    }
+
+    fn content(&mut self, slot: &Slot<Key>) -> Option<Element<'a, Message, R>> {
+        match slot {
+            Slot::Row(row, _) => Some((self.row)(*row)),
+            Slot::Heading(at) => self.heading.as_ref().map(|heading| heading(*at)),
+            Slot::Empty => self.empty.take(),
+        }
+    }
+}
+
+/// How a row is painted now.
+fn status<Key: Ord + Clone>(
+    chosen: &Chosen<Key>,
+    state: &State<Key>,
+    row: usize,
+    key: &Key,
+) -> RowStatus {
+    RowStatus {
+        chosen: chosen.contains(key),
+        cursor: chosen.cursor() == Some(key),
+        focused: state.focused,
+        hovered: state.over.as_ref() == Some(key),
+        odd: row % 2 == 1,
+    }
+}
+
+/// Lets through what an operation hears of a row, without its controls: Tab would else go through
+/// those of all rows in sight. One that was clicked and has the focus is heard, or nobody could take
+/// the focus from it.
+struct Words<'o>(&'o mut dyn Operation);
+
+impl Operation for Words<'_> {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        self.0.traverse(&mut |inner| visit(&mut Words(inner)));
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        if state.is_focused() {
+            self.0.focusable(id, bounds, state);
+        }
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        self.0.container(id, bounds);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content: Rectangle,
+        moved: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        self.0.scrollable(id, bounds, content, moved, state);
+    }
+
+    fn text_input(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn TextInput) {
+        self.0.text_input(id, bounds, state);
+    }
+
+    fn text(&mut self, id: Option<&Id>, bounds: Rectangle, text: &str) {
+        self.0.text(id, bounds, text);
+    }
+
+    fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
+        if state.is::<access::Node>() {
+            self.0.custom(id, bounds, state);
+        }
+    }
+}
+
+impl<Key, Message, R> Widget<Message, Theme, R> for List<'_, Key, Message, R>
+where
+    Key: Ord + Clone + 'static,
+    R: text::Renderer<Font = Font>,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State<Key>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::<Key>::new(self.who))
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let state = tree.state.downcast_mut::<State<Key>>();
+        if state.who != self.who {
+            *state = State::new(self.who);
+            tree.children.clear();
+        }
+        state.focused &= self.takes_keys();
+        // The rows follow in the layout, which knows what is in sight.
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.size.0, self.size.1)
+    }
+
+    fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &Limits) -> Node {
+        let (width, height) = self.size;
+        let state = tree.state.downcast_mut::<State<Key>>();
+        // The same view may be laid out more than once, and there is only one of it.
+        if state.slots.first() == Some(&Slot::Empty)
+            && let Some(content) = self.built.pop()
+        {
+            self.empty = Some(content);
+        }
+        let mut inside = self.plan().total() as f32;
+        if self.is_bare() && height == Length::Shrink {
+            let places = self.places(Rectangle::with_size(limits.max()), 0.0);
+            let room = Limits::new(Size::ZERO, places.rows.size());
+            if let Some(empty) = &mut self.empty {
+                let mut tree = Tree::new(&*empty);
+                let node = empty.as_widget_mut().layout(&mut tree, renderer, &room);
+                inside = node.size().height;
+            }
+        }
+        let rows = inside + 2.0 * self.look.padding.0;
+        let size = limits.resolve(width, height, Size::new(limits.max().width, rows));
+        let parts = self.in_sight(state, Rectangle::with_size(size));
+
+        let slots = std::mem::take(&mut state.slots);
+        let mut before: Vec<_> = slots.into_iter().zip(tree.children.drain(..)).collect();
+        self.built.clear();
+        let mut nodes = Vec::new();
+        for (slot, place) in parts {
+            let Some(mut content) = self.content(&slot) else {
+                continue;
+            };
+            let known = before.iter().position(|(other, _)| other.is(&slot));
+            let mut child = match known {
+                // What a control in the row remembers goes with the row and not with its place.
+                Some(at) => before.swap_remove(at).1,
+                None => Tree::new(&content),
+            };
+            if known.is_some() {
+                child.diff(&content);
+            }
+            let sides = match slot {
+                Slot::Empty => 0.0,
+                Slot::Row(..) | Slot::Heading(_) => self.look.sides,
+            };
+            let below = match slot {
+                Slot::Row(..) => self.look.below(),
+                _ => 0.0,
+            };
+            let height = (place.height - below).max(0.0);
+            let room = Size::new((place.width - 2.0 * sides).max(0.0), height);
+            let limits = Limits::new(Size::ZERO, room);
+            let node = content
+                .as_widget_mut()
+                .layout(&mut child, renderer, &limits);
+            let y = ((height - node.size().height) / 2.0).max(0.0);
+            let node = node.move_to(Point::new(sides, y));
+            nodes.push(Node::with_children(place.size(), vec![node]).move_to(place.position()));
+            state.slots.push(slot);
+            tree.children.push(child);
+            self.built.push(content);
+        }
+        layout::Node::with_children(size, nodes)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &R,
+        operation: &mut dyn Operation,
+    ) {
+        let state = tree.state.downcast_mut::<State<Key>>();
+        let (id, bounds) = (self.id.as_ref(), layout.bounds());
+        let info = Info {
+            role: Role::List,
+            label: self.label.clone(),
+            description: None,
+            state: access::State::default(),
+        };
+        if self.takes_keys() {
+            operation.focusable(id, bounds, state);
+        }
+        access::report(operation, id, bounds, &info, state.focused);
+        if self.holds(state) {
+            operation.custom(None, bounds, &mut Held);
+        }
+        let places = self.places(bounds, state.laid.0);
+        let content = Rectangle {
+            y: places.seen(0.0),
+            height: places.extent.total as f32,
+            ..places.rows
+        };
+        // The rows stand where they are seen, so there is nothing to move.
+        operation.scrollable(id, places.rows, content, Vector::ZERO, state);
+        operation.traverse(&mut |operation| {
+            let parts = self.built.iter_mut().zip(&mut tree.children);
+            let slots = state.slots.iter().zip(layout.children());
+            for ((part, child), (slot, place)) in parts.zip(slots) {
+                let Some(inner) = place.children().next() else {
+                    continue;
+                };
+                let part = part.as_widget_mut();
+                let Slot::Row(row, key) = slot else {
+                    part.operate(child, inner, renderer, operation);
+                    continue;
+                };
+                let status = status(self.chosen, state, *row, key);
+                let level = self.tree.as_ref().map(|(_, level)| level(*row));
+                let info = Info {
+                    role: Role::Row,
+                    label: (self.name)(*row),
+                    description: None,
+                    state: access::State {
+                        expanded: level.and_then(|level| level.open),
+                        level: level.map(|level| level.depth + 1),
+                        checked: Some(status.chosen),
+                        position: Some((row + 1, self.keys.len())),
+                        ..access::State::default()
+                    },
+                };
+                let focused = status.focused && status.cursor;
+                access::report(operation, None, place.bounds(), &info, focused);
+                if status.cursor {
+                    part.operate(child, inner, renderer, operation);
+                } else {
+                    part.operate(child, inner, renderer, &mut Words(operation));
+                }
+            }
+        });
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &R,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let state = tree.state.downcast_mut::<State<Key>>();
+        let mut with = With {
+            renderer,
+            clipboard,
+            shell,
+            viewport,
+        };
+        self.handle(state, &mut tree.children, event, layout, cursor, &mut with);
+        self.tell_scroll(state, layout.bounds(), shell);
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &R,
+    ) -> mouse::Interaction {
+        let state = tree.state.downcast_ref::<State<Key>>();
+        let places = self.places(layout.bounds(), state.laid.0);
+        if let Some(drags) = self.grabbing(state, &places, self.pointer(state, cursor)) {
+            return drags;
+        }
+        if !cursor.is_over(places.rows) {
+            return mouse::Interaction::default();
+        }
+        let parts = self.built.iter().zip(&tree.children).zip(layout.children());
+        let each = parts.filter_map(|((part, child), place)| {
+            let place = place.children().next()?;
+            let part = part.as_widget();
+            Some(part.mouse_interaction(child, place, cursor, viewport, renderer))
+        });
+        each.max().unwrap_or_default()
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut R,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let state = tree.state.downcast_ref::<State<Key>>();
+        let bounds = layout.bounds();
+        let places = self.places(bounds, state.laid.0);
+        let Some(seen) = places.rows.intersection(viewport) else {
+            return;
+        };
+        let pointer = self.pointer(state, cursor);
+        // A row that is partly in sight must not take the pointer outside.
+        let cursor = if cursor.is_over(seen) {
+            cursor
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        let mut has_cursor = false;
+        renderer.with_layer(seen, |renderer| {
+            let parts = self.built.iter().zip(&tree.children);
+            let slots = state.slots.iter().zip(layout.children());
+            for ((part, child), (slot, place)) in parts.zip(slots) {
+                let at = place.bounds();
+                let Some(inside) = at.intersection(&seen) else {
+                    continue;
+                };
+                let mut style = *style;
+                if let Slot::Row(row, key) = slot {
+                    let status = status(self.chosen, state, *row, key);
+                    has_cursor |= status.cursor;
+                    let ground = self.ground(*row);
+                    let at = Rectangle {
+                        x: at.x + ground,
+                        width: (at.width - ground).max(0.0),
+                        height: (at.height - self.look.below()).max(0.0),
+                        ..at
+                    };
+                    let mut look = self.look.paint.style(theme, status);
+                    if let Some(own) = &self.row_style {
+                        look = own(*row, status, look);
+                    }
+                    style.text_color = look.text.unwrap_or(style.text_color);
+                    look.draw(renderer, at);
+                }
+                if let Some(place) = place.children().next() {
+                    let part = part.as_widget();
+                    part.draw(child, renderer, theme, &style, place, cursor, &inside);
+                }
+                // Above the edge of the ground, which may lie between two dots.
+                if let (Slot::Row(..), Some((line, color))) = (slot, &self.look.line) {
+                    let quad = renderer::Quad {
+                        bounds: Rectangle {
+                            // As a rule of iced: never between two dots.
+                            y: (at.y + at.height - line.below - line.height).round(),
+                            height: line.height,
+                            ..at
+                        },
+                        snap: true,
+                        ..renderer::Quad::default()
+                    };
+                    renderer.fill_quad(quad, color.style(theme, ()));
+                }
+            }
+        });
+        self.draw_hand(state, renderer, theme, &places, pointer, viewport);
+        if places.extent.scrolls() {
+            let status = match (state.grip, state.over_thumb) {
+                (Some(_), _) => BarStatus::Dragged,
+                (None, true) => BarStatus::Hovered,
+                (None, false) => BarStatus::Resting,
+            };
+            let rail = self.look.rail.style(theme, status);
+            // Above the shadow of what is dragged.
+            renderer.with_layer(*viewport, |renderer| {
+                draw_bar(renderer, &rail, places.track, places.thumb());
+            });
+        }
+        // The row of the cursor shows where the keyboard is. When it is out of sight, this does.
+        if let Focus::Ring(ring) = self.look.focus
+            && state.focused
+            && !has_cursor
+        {
+            let color = ring.color.map_or_else(
+                || Colors::of(theme).get(theme::Role::Text).into(),
+                |color| color(theme),
+            );
+            let quad = renderer::Quad {
+                bounds,
+                border: Border {
+                    color,
+                    width: ring.width,
+                    radius: ring.radius.into(),
+                },
+                ..renderer::Quad::default()
+            };
+            renderer.fill_quad(quad, Color::TRANSPARENT);
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &R,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, R>> {
+        let parts = self.built.iter_mut().zip(&mut tree.children);
+        let each = parts.zip(layout.children()).filter_map(|(part, place)| {
+            let place = place.children().next()?;
+            let (part, child) = part;
+            let part = part.as_widget_mut();
+            part.overlay(child, place, renderer, viewport, translation)
+        });
+        let all: Vec<_> = each.collect();
+        (!all.is_empty()).then(|| overlay::Group::with_children(all).overlay())
+    }
+}
+
+impl<'a, Key, Message, R> From<List<'a, Key, Message, R>> for Element<'a, Message, R>
+where
+    Key: Ord + Clone + 'static,
+    Message: 'a,
+    R: text::Renderer<Font = Font> + 'a,
+{
+    fn from(list: List<'a, Key, Message, R>) -> Self {
+        Self::new(list)
+    }
+}

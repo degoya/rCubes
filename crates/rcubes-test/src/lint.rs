@@ -188,7 +188,8 @@ fn is_from_iced(call: &Call, names: &[&str]) -> bool {
             || before == "iced_widget::"
             || before == "widget::"
             || before.ends_with("::widget::")
-            || (name.contains("::") && before.ends_with("::"))
+            // `look::Button::new(` only says how one looks.
+            || (name.contains("::") && before.ends_with("::") && !before.ends_with("look::"))
     };
     !call.method && names.iter().any(of_iced)
 }

@@ -1,6 +1,6 @@
 //! The kinds of buttons.
 
-use iced_core::text::{Alignment, Renderer};
+use iced_core::text::{Alignment, LineHeight, Renderer};
 use iced_core::{Border, Color, Font, Length, Theme, border};
 use iced_widget::button::{Status, Style};
 use iced_widget::{Row, container};
@@ -10,7 +10,8 @@ use super::dots::dotted_if;
 use super::{ICON, strut};
 use crate::Element;
 use crate::focus::{Label, Marked, Stop};
-use crate::icon::{self, Icon};
+use crate::icon::{self, Glyph};
+use crate::look;
 use crate::theme::{Colors, Density, RADIUS, Rgb, Role, space};
 
 /// The room for one line of words. What is left of the height lies above and below all lines.
@@ -34,7 +35,7 @@ pub enum Kind {
 #[derive(Debug, Clone)]
 pub struct Button<Message> {
     pub(crate) label: Marked,
-    icon: Option<Icon>,
+    icon: Option<Glyph>,
     /// The icon alone, without the words.
     alone: bool,
     /// A colour before the words, and what it is for. Then the words say the colour.
@@ -43,6 +44,7 @@ pub struct Button<Message> {
     on_press: Option<Message>,
     density: Density,
     width: Length,
+    look: Option<look::Button>,
 }
 
 /// A button with words. Words without room take more lines. Without a message it is disabled.
@@ -59,13 +61,14 @@ pub fn button<Message>(words: impl Into<Marked>, on_press: Option<Message>) -> B
         on_press,
         density: Density::default(),
         width: Length::Shrink,
+        look: None,
     }
 }
 
 /// A square and quiet button that shows only an icon. Nobody sees its name here, so it belongs into
 /// a hint, too.
 pub fn icon_button<Message>(
-    icon: Icon,
+    icon: impl Into<Glyph>,
     name: impl Into<String>,
     on_press: Option<Message>,
 ) -> Button<Message> {
@@ -101,8 +104,8 @@ impl<Message> Button<Message> {
 
     /// A picture before the words.
     #[must_use]
-    pub fn icon(mut self, icon: Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<Glyph>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -120,6 +123,14 @@ impl<Message> Button<Message> {
         self
     }
 
+    /// Draws it as the program does, instead of its [`kind`](Self::kind) and its
+    /// [`density`](Self::density).
+    #[must_use]
+    pub fn look(mut self, look: look::Button) -> Self {
+        self.look = Some(look);
+        self
+    }
+
     /// The button as a stop, for what else there is to say: an id, that it is the safe answer, or
     /// whether what belongs to it is open.
     pub fn stop<'a, R>(self) -> Stop<'a, Message, R>
@@ -129,10 +140,19 @@ impl<Message> Button<Message> {
     {
         let (name, letter) = (self.label.text.clone(), self.label.letter);
         let on_press = self.on_press.clone();
+        let focus = self
+            .look
+            .as_ref()
+            .map(|look| look.focus)
+            .unwrap_or_default();
         if let Some((_, label)) = self.shows.clone() {
-            return Stop::button(self.face(), label, on_press).value(name);
+            return Stop::button(self.face(), label, on_press)
+                .value(name)
+                .look(focus);
         }
-        Stop::button(self.face(), name, on_press).letter(letter)
+        Stop::button(self.face(), name, on_press)
+            .letter(letter)
+            .look(focus)
     }
 
     /// The button without the stop, for what has the keyboard already.
@@ -150,7 +170,13 @@ impl<Message> Button<Message> {
             on_press,
             density,
             width,
+            look,
         } = self;
+        if let Some(look) = look {
+            let color = shows.map(|(color, _)| sample(color, look.icon.0));
+            let label = (!alone).then_some(label);
+            return painted(look, (label, icon), color, width, on_press);
+        }
         let (height, disabled) = (density.control(), on_press.is_none());
         let icon = icon.map(|icon| icon::icon(icon, ICON));
         let face = if alone {
@@ -194,6 +220,70 @@ where
     fn from(button: Button<Message>) -> Self {
         button.stop().into()
     }
+}
+
+/// The button of a program with a look of its own.
+fn painted<'a, Message, R>(
+    look: look::Button,
+    (label, icon): (Option<Marked>, Option<Glyph>),
+    color: Option<Element<'a, Message, R>>,
+    width: Length,
+    on_press: Option<Message>,
+) -> Element<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    let words = label.map(|label| {
+        let label = Label::new(label).font(look.font).underlined(look.letters);
+        let label = match look.text {
+            Some(size) => label.size(size),
+            None => label,
+        };
+        if look.wrap {
+            label.wrap(if look.left {
+                Alignment::Default
+            } else {
+                Alignment::Center
+            })
+        } else {
+            label
+        }
+    });
+    let icon = icon.map(|icon| {
+        let icon = icon::icon(icon, look.icon);
+        let icon = match look
+            .text
+            .map(|size| LineHeight::default().to_absolute(size))
+        {
+            Some(line) if !look.whole_icon => icon.line_height(line),
+            _ => icon,
+        };
+        let (color, enabled) = (look.icon_color.clone(), on_press.is_some());
+        icon.style(move |theme| iced_widget::text::Style {
+            color: color.as_ref().map(|color| color.style(theme, enabled)),
+        })
+    });
+    let face = Row::new()
+        .push(color)
+        .push(icon)
+        .push(words)
+        .spacing(look.gap)
+        .align_y(iced_core::Alignment::Center);
+    let face = if width == Length::Shrink {
+        container(face)
+    } else if look.left {
+        container(face).width(Length::Fill)
+    } else {
+        container(face).center_x(Length::Fill)
+    };
+    // no-keyboard: the stop goes round it
+    iced_widget::button(face)
+        .padding(look.padding)
+        .width(width)
+        .style(move |theme, status| look.paint.style(theme, status))
+        .on_press_maybe(on_press)
+        .into()
 }
 
 /// What a disabled one lacks here has its dotted edge instead.

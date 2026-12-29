@@ -60,6 +60,8 @@ A value is anything with `ToString`, `Clone` and `PartialEq`. While nothing is c
 | --- | --- |
 | `Select::new(label, options, chosen, on_select)` | The label is not shown, it names the select and gives it its letter. `on_select` makes the message from a value. Without options it is disabled. |
 | `.placeholder(words)` | Stands there while nothing is chosen |
+| `.look(look::Select)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+| `.on_open(message)`, `.on_close(message)` | What is sent when the list opens and closes, for values that are looked up anew then. The select needs at least one before, else it is disabled and does not open. No `.on_close(message)` comes when it leaves the view while it is open. With a `look::Select`, a choice sends only its own message and no `.on_close(message)`. |
 | `.width(Length)` | All there is without a call. A value without room is [shortened](Text.md). |
 | `.density(Density)` | The height, also of the entries, see [Distances and density](Distances-and-density.md) |
 | `.enabled(bool)` | `false` disables it |
@@ -89,7 +91,7 @@ In the open list:
 
 - Show the label above it, as in the example. In a [page of settings](Settings-page.md) that is done for you.
 - The arrows send a message for each step. When a change costs much, do the work a little later.
-- A list of more than twelve values scrolls with the wheel and the keys, not by a finger. It has no search.
+- A list of more than twelve values scrolls with the wheel, the keys or a finger. For many there is the [choice with a search](Choice-with-search.md).
 - A click beside the list closes it. Choosing the value that is chosen already sends no message.
 - Whether the list is open is no state of your program, the select keeps it.
 - Two or three values that fit on the page are quicker to read as [radio buttons](Checkbox-radio-switch.md).

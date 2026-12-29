@@ -10,25 +10,27 @@ use iced_core::time::Instant;
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Event, Layout, Overlay, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
+    Clipboard, Event, Font, Layout, Overlay, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
     keyboard, layout, mouse, overlay, renderer, window,
 };
 
-use super::place::{self, Side, room};
+use super::place::{self, GAP, Side};
 use super::{is_press, paint};
 use crate::Element;
 use crate::access::{self, Info, Role, State as Told};
+use crate::look;
 use crate::text::{SHORTENED, Size as TextSize};
-use crate::theme::{self, Colors, RADIUS, space};
+use crate::theme::{self, Colors};
 
-/// So long the pointer or the focus rests on a control before its words show.
-const DELAY: Duration = Duration::from_millis(500);
-const PADDING: Size = Size::new(space::SMALL, space::TINY);
-/// Longer texts break into lines.
-const WIDEST: f32 = 340.0;
+/// The name under which operations see the words of a [`Tooltip`] while they show, for
+/// `Operation::container` and the place of all of them.
+pub const TOOLTIP: Id = Id::new("tooltip");
+/// The name under which operations see each control that a [`Tooltip`] explains, also while no words
+/// show.
+pub const EXPLAINED: Id = Id::new("explained");
 
 /// Goes round a control and explains it, when the pointer has rested on it or the keyboard has
-/// brought the focus there. A click or a key takes the words away until the pointer or the focus
+/// brought the focus there. A finger does not show it. A click or a key takes the words away until the pointer or the focus
 /// comes anew. Clicks go through them.
 ///
 /// Where a text in the control is [shortened](crate::text::shortened), the whole text comes first.
@@ -36,6 +38,7 @@ pub struct Tooltip<'a, Message, Renderer = iced_widget::Renderer> {
     content: Element<'a, Message, Renderer>,
     words: Cow<'a, str>,
     side: Side,
+    look: look::Tooltip,
 }
 
 impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer> {
@@ -48,7 +51,15 @@ impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer> {
             content: content.into(),
             words: words.into_fragment(),
             side: Side::Below,
+            look: look::Tooltip::default(),
         }
+    }
+
+    /// Draws it as the program does.
+    #[must_use]
+    pub fn look(mut self, look: look::Tooltip) -> Self {
+        self.look = look;
+        self
     }
 
     /// Shows only what is shortened in the content, and nothing when all of it has room.
@@ -71,6 +82,8 @@ struct State<P: Paragraph> {
     quiet: bool,
     /// The last thing that went down was a button or a finger, so a focus is none of the keyboard.
     clicked: bool,
+    /// The last one was a finger. The pointer stays where it was, but rests on nothing.
+    finger: bool,
     since: Option<Instant>,
     /// What shows now.
     shown: Option<String>,
@@ -91,7 +104,13 @@ impl<P: Paragraph> State<P> {
     }
 
     /// Looks what belongs there now, once for each frame. Returns when to look again.
-    fn look(&mut self, focused: bool, words: String, now: Instant) -> Option<Instant> {
+    fn look(
+        &mut self,
+        focused: bool,
+        words: String,
+        now: Instant,
+        delay: Duration,
+    ) -> Option<Instant> {
         if focused && !self.focused && !self.clicked {
             self.begin();
         }
@@ -101,7 +120,7 @@ impl<P: Paragraph> State<P> {
             self.shown = None;
             return None;
         }
-        let end = *self.since.get_or_insert(now) + DELAY;
+        let end = *self.since.get_or_insert(now) + delay;
         if self.shown.is_none() && now < end {
             return Some(end);
         }
@@ -135,9 +154,9 @@ impl Operation for Look {
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Tooltip<'_, Message, Renderer>
 where
-    Renderer: text::Renderer,
+    Renderer: text::Renderer<Font = Font>,
 {
-    pass_on!(children, size, layout, operate, mouse_interaction, draw);
+    pass_on!(children, size, layout, mouse_interaction, draw);
 
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State<Renderer::Paragraph>>()
@@ -149,6 +168,7 @@ where
             focused: false,
             quiet: false,
             clicked: false,
+            finger: false,
             since: None,
             shown: None,
             paragraph: Plain::default(),
@@ -157,6 +177,18 @@ where
 
     fn diff(&self, tree: &mut Tree) {
         tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        operation.container(Some(&EXPLAINED), layout.bounds());
+        let content = self.content.as_widget_mut();
+        content.operate(&mut tree.children[0], layout, renderer, operation);
     }
 
     fn update(
@@ -177,14 +209,28 @@ where
         let press = is_press(event);
         if key || press {
             state.clicked = press;
-            state.hide();
+            if !self.look.stays {
+                state.hide();
+            }
+        }
+        match event {
+            Event::Touch(_) => {
+                state.finger = true;
+                // The next frame takes the words away.
+                if state.shown.is_some() {
+                    shell.request_redraw();
+                }
+            }
+            Event::Mouse(_) => state.finger = false,
+            _ => {}
         }
         let frame = match event {
             Event::Window(window::Event::RedrawRequested(now)) => Some(*now),
             _ => None,
         };
         if frame.is_some() || matches!(event, Event::Mouse(_)) {
-            let over = cursor.is_over(layout.bounds()) && cursor.is_over(*viewport);
+            let over =
+                !state.finger && cursor.is_over(layout.bounds()) && cursor.is_over(*viewport);
             if over != state.over {
                 state.over = over;
                 if over {
@@ -204,8 +250,9 @@ where
             content.operate(child, layout, renderer, &mut look);
             let own = (!self.words.is_empty()).then(|| self.words.to_string());
             let words: Vec<_> = look.shortened.into_iter().chain(own).collect();
+            let focused = look.focused && !self.look.pointer_only;
             let before = state.shown.clone();
-            if let Some(again) = state.look(look.focused, words.join("\n"), now) {
+            if let Some(again) = state.look(focused, words.join("\n"), now, self.look.delay) {
                 shell.request_redraw_at(again);
             }
             if state.shown != before {
@@ -237,6 +284,7 @@ where
             paragraph: &mut state.paragraph,
             face: layout.bounds() + moved,
             side: self.side,
+            look: &self.look,
         })))
     }
 }
@@ -246,29 +294,49 @@ struct Shown<'b, P: Paragraph> {
     paragraph: &'b mut Plain<P>,
     face: Rectangle,
     side: Side,
+    look: &'b look::Tooltip,
 }
 
 impl<Message, Renderer> Overlay<Message, Theme, Renderer> for Shown<'_, Renderer::Paragraph>
 where
-    Renderer: text::Renderer,
+    Renderer: text::Renderer<Font = Font>,
 {
     fn layout(&mut self, renderer: &Renderer, window: Size) -> layout::Node {
-        let most = room(window).width.min(WIDEST) - 2.0 * PADDING.width;
+        let edge = self.look.edge.unwrap_or(GAP);
+        let most = place::within(window, edge).width.min(self.look.widest);
+        let most = most - self.look.padding.x();
         self.paragraph.update(text::Text {
             content: self.words,
             bounds: Size::new(most.max(0.0), f32::INFINITY),
-            size: TextSize::Note.of(renderer.default_size()),
+            size: (self.look.text).unwrap_or_else(|| TextSize::Note.of(renderer.default_size())),
             line_height: LineHeight::default(),
-            font: renderer.default_font(),
+            font: self.look.font.unwrap_or_else(|| renderer.default_font()),
             align_x: Alignment::Default,
             align_y: Vertical::Top,
-            shaping: Shaping::Advanced,
+            shaping: if self.look.usual {
+                Shaping::Advanced
+            } else {
+                Shaping::default()
+            },
             wrapping: Wrapping::WordOrGlyph,
         });
         let text = self.paragraph.min_bounds();
         // A whole dot, so that rounding breaks no line.
-        let size = Size::new(text.width.ceil(), text.height) + PADDING * 2.0;
-        let place = place::at(self.face, size, window, self.side, true);
+        let width = if self.look.usual {
+            text.width.ceil()
+        } else {
+            text.width
+        };
+        let size = Size::new(width, text.height).expand(self.look.padding);
+        let side = (self.side, self.look.gap);
+        let mut place = place::at_edge(self.face, size, window, side, true, edge);
+        if self.look.edge.is_some() && place.height < size.height {
+            place.height = size.height;
+            place.y = match self.side {
+                Side::Above => edge,
+                Side::Below => (window.height - size.height - edge).max(edge),
+            };
+        }
         let card = layout::Node::new(place.size()).move_to(place.position());
         layout::Node::with_children(window, vec![card])
     }
@@ -281,6 +349,7 @@ where
             description: None,
             state: Told::default(),
         };
+        operation.container(Some(&TOOLTIP), bounds);
         access::report(operation, None, bounds, &info, false);
         operation.text(None, bounds, self.words);
     }
@@ -294,9 +363,12 @@ where
         _: mouse::Cursor,
     ) {
         let bounds = layout.child(0).bounds();
-        paint::card(renderer, theme, bounds, RADIUS);
-        let at = Point::new(bounds.x + PADDING.width, bounds.y + PADDING.height);
-        let color = Colors::of(theme).get(theme::Role::Text).into();
+        let card = self.look.paint.style(theme, ());
+        paint::card(renderer, bounds, &card);
+        let padding = self.look.padding;
+        let at = Point::new(bounds.x + padding.left, bounds.y + padding.top);
+        let usual = || Colors::of(theme).get(theme::Role::Text).into();
+        let color = card.text_color.unwrap_or_else(usual);
         renderer.fill_paragraph(self.paragraph.raw(), at, color, bounds);
     }
 }
@@ -304,7 +376,7 @@ where
 impl<'a, Message, Renderer> From<Tooltip<'a, Message, Renderer>> for Element<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: text::Renderer + 'a,
+    Renderer: text::Renderer<Font = Font> + 'a,
 {
     fn from(tooltip: Tooltip<'a, Message, Renderer>) -> Self {
         Self::new(tooltip)

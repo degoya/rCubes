@@ -28,12 +28,14 @@ mod stop;
 #[cfg(test)]
 mod tests;
 mod walk;
+mod wants;
 mod window;
 
 pub use area::Area;
 pub(crate) use area::Edge;
 pub(crate) use guard::PAUSE;
 pub use label::Label;
+pub(crate) use label::{mark, place};
 #[cfg(test)]
 pub(crate) use letters::HELD;
 pub use letters::{Marked, assign};
@@ -41,6 +43,7 @@ pub(crate) use letters::{complete, pressed, small};
 pub(crate) use stop::Focused;
 pub use stop::Stop;
 pub(crate) use stop::has_focus;
+pub(crate) use wants::{Held, Wants};
 #[cfg(test)]
 pub(crate) use window::name as name_of;
 pub(crate) use window::tab;

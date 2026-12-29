@@ -66,6 +66,7 @@ Without `.on_change(message)` it is disabled. The knob is empty and dotted then:
 | `.id(Id)` | The name for `focus` of iced |
 | `.density(Density)` | How high the part is that can be clicked, see [Distances and density](Distances-and-density.md) |
 | `.width(Length)` | Without a call it takes all the room there is |
+| `.look(look::Slider)` | Your own style, also upright. Only the line then, without label and words, see [Look of your program](Look-of-your-program.md) |
 
 ## Keyboard
 
@@ -87,4 +88,4 @@ With the mouse, a click on the line leads there, and the wheel goes in steps whi
 - The program makes the words, also the sign for the parts of a number in its language.
 - When the label changes, it counts as another slider and loses the focus. Then it needs an `.id(Id)`.
 - The wheel over a slider changes its value and does not scroll the page. On a long page somebody may do that by accident.
-- There is no upright slider, none with two knobs, and no marks on the line. For an exact value take a [number field](Number-field.md).
+- Upright it is only with a `look::Slider`. There is none with two knobs, and there are no marks on the line. For an exact value take a [number field](Number-field.md).

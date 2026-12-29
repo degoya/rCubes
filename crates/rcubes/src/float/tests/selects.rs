@@ -183,3 +183,69 @@ fn a_disabled_one_does_not_open() {
     assert!(!is_open(&mut rig));
     assert!(node(&mut rig, "Size").info.state.disabled);
 }
+
+#[test]
+fn a_finger_scrolls_the_list_and_chooses_nothing() {
+    let mut rig = rig(None);
+    rig.app.many = true;
+    rig.named(Named::Enter);
+    let from = rig.find("Row 5");
+    touch(&mut rig, from);
+    slide(&mut rig, Point::new(from.x, from.y - 90.0));
+    lift(&mut rig, Point::new(from.x, from.y - 90.0));
+    assert!(is_open(&mut rig));
+    assert_eq!(rig.app.sent, 0);
+    assert!((node(&mut rig, "Row 5").bounds.center_y() - from.y + 90.0).abs() < 1.0);
+}
+
+/// With the list of `rcubes` and with that of iced.
+#[test]
+fn it_tells_when_its_list_opens_and_closes() {
+    #[derive(Default)]
+    struct Told {
+        own: bool,
+        heard: Vec<&'static str>,
+    }
+    fn view(app: &Told) -> Element<'_, &'static str> {
+        let select = Select::new("Size", SIZES, Some("Large"), |size| size)
+            .on_open("open")
+            .on_close("close");
+        let list = iced_widget::overlay::menu::default;
+        let look = crate::look::Select::new(iced_widget::pick_list::default, list);
+        let select = if app.own { select.look(look) } else { select };
+        Window::new(container(select).padding(10)).into()
+    }
+    load_icons();
+    for own in [false, true] {
+        let update = |app: &mut Told, message| {
+            app.heard.push(message);
+            Task::none()
+        };
+        let app = Told {
+            own,
+            ..Told::default()
+        };
+        let mut rig = Rig::new(app, view, update, (300.0, 400.0));
+        let field = Point::new(100.0, 25.0);
+        rig.click(field);
+        rig.frame();
+        assert_eq!(rig.app.heard, ["open"], "{own}");
+        rig.click(Point::new(290.0, 390.0));
+        rig.frame();
+        assert_eq!(rig.app.heard, ["open", "close"], "{own}");
+        rig.click(field);
+        rig.frame();
+        rig.click(Point::new(100.0, 60.0));
+        rig.frame();
+        rig.frame();
+        rig.app.heard.sort_unstable();
+        // That of iced says nothing more after a choice.
+        let wanted: &[_] = if own {
+            &["Small", "close", "open", "open"]
+        } else {
+            &["Small", "close", "close", "open", "open"]
+        };
+        assert_eq!(rig.app.heard, wanted, "{own}");
+        assert_eq!(rig.restless(), None);
+    }
+}

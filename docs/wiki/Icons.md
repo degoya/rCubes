@@ -10,7 +10,7 @@ Pictures for what programs do again and again. Each one is named by its meaning,
 use iced::widget::{column, row, text};
 use iced::{Center, Font};
 use rcubes::Element;
-use rcubes::icon::{Icon, icon, labelled};
+use rcubes::icon::{Glyph, Icon, icon, labelled};
 use rcubes::input;
 use rcubes::text::{Cut, shortened};
 use rcubes::theme::space;
@@ -68,7 +68,7 @@ The icons are a font, `FONT` of `rcubes::icon`. Give it to your program once, or
 | R | `Icon::Redo`, `Icon::Refresh`, `Icon::Rename`, `Icon::Reset` |
 | S | `Icon::Save`, `Icon::Search`, `Icon::Send`, `Icon::Settings`, `Icon::Share`, `Icon::Show`, `Icon::Sort`, `Icon::Stop`, `Icon::Success`, `Icon::Sync` |
 | T | `Icon::Theme` |
-| U | `Icon::Undo`, `Icon::Unlock`, `Icon::Upload`, `Icon::User` |
+| U | `Icon::Undo`, `Icon::Unfold`, `Icon::Unlock`, `Icon::Upload`, `Icon::User` |
 | W | `Icon::Warning` |
 
 `COUNT` says how many there are.
@@ -84,20 +84,21 @@ The icons are a font, `FONT` of `rcubes::icon`. Give it to your program once, or
 
 ## Icons of your own
 
-Your program can bring a font of its own, given with a second `.font(…)`. Its icons are texts in that font:
+Your program can bring a font of its own, given with a second `.font(…)`. An icon of it is a `Glyph`, the letter and its font:
 
 ```rust
 /// An icon of the program's own font, which has the name of its family.
+const OWN: Glyph = Glyph {
+    code: '\u{e000}',
+    font: Font::with_name("My Icons"),
+};
+
 fn own_icon<'a>() -> Element<'a, Message> {
-    text('\u{e000}')
-        .font(Font::with_name("My Icons"))
-        .size(16)
-        .line_height(1.0)
-        .into()
+    labelled(OWN, 16, "Mix").into()
 }
 ```
 
-What takes an `Icon`, such as `.icon(Icon)` and `labelled`, does not take these. Put them beside the words with a `row!` of iced.
+`icon`, `labelled` and `.icon(…)` take such a `Glyph` like an `Icon`.
 
 ## Keyboard
 

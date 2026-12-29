@@ -12,6 +12,7 @@ use super::area::Edge;
 use super::arrows::{self, Arrow};
 use super::letters::Pressed;
 use super::stop::{Kind, State};
+use crate::shortcut::Recording;
 use crate::theme::{RING_GAP, RING_WIDTH};
 
 /// Runs an operation over the content of the window.
@@ -127,6 +128,8 @@ pub(super) struct Survey {
     rows: usize,
     in_row: bool,
     count: usize,
+    /// A shortcut is being recorded, so no key does anything else.
+    pub records: bool,
 }
 
 impl Survey {
@@ -141,6 +144,7 @@ impl Survey {
             rows: 0,
             in_row: false,
             count: 0,
+            records: false,
         };
         run(&mut survey);
         survey
@@ -289,6 +293,8 @@ impl Operation for Survey {
                     self.in_row = begins;
                 }
             }
+        } else if state.is::<Recording>() {
+            self.records = true;
         } else if let Some(state) = state.downcast_ref::<State>() {
             let field = state.kind == Kind::Field;
             let row = (self.in_row && state.kind == Kind::Button).then_some(self.rows);

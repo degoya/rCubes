@@ -30,14 +30,20 @@ pub enum Role {
     Menu,
     /// An entry of a menu.
     MenuItem,
-    /// The entries of a select.
+    /// The rows of a list or the entries of a select.
     List,
     /// An entry of such a list.
     ListItem,
+    /// Moves the border between two parts.
+    Splitter,
+    /// The tabs of a row.
+    Tabs,
     /// Shows one page of several.
     Tab,
     /// A row of a list or a table.
     Row,
+    /// The title of a column of a table.
+    Column,
     /// Names what follows it.
     Heading,
     /// Asks something and keeps the focus until it is answered.
@@ -65,6 +71,12 @@ pub struct State {
     pub invalid: bool,
     /// What it holds, in words.
     pub value: Option<String>,
+    /// Which of how many it is, counted from 1, also of those that are not built.
+    pub position: Option<(usize, usize)>,
+    /// How deep it is in a tree, counted from 1.
+    pub level: Option<usize>,
+    /// The rows are sorted by this column, from small to large or the other way round.
+    pub ascending: Option<bool>,
 }
 
 /// All there is to say about a control.

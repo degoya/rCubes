@@ -62,6 +62,7 @@ Done, the bar is full and has a tick. It stays until the program takes it away:
 | `.words(words)` | What more there is to say, in small letters below the bar |
 | `.button(words, message)` | Its one button, "Cancel" while it runs and "Close" at the end |
 | `.density(Density)` | The height of the button, see [Distances and density](Distances-and-density.md) |
+| `.look(look::Progress)` | Only the bar, in your own style. The name and the words are not shown then, only [told](Accessibility.md), and the button is left out, see [Look of your program](Look-of-your-program.md) |
 
 | `Amount` | What it shows |
 | --- | --- |

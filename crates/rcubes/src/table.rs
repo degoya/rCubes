@@ -1,0 +1,14 @@
+//! A list with columns and a head.
+//!
+//! The head and the cells take their widths from the same columns, so they cannot differ. The program
+//! sorts its rows and keeps the widths, the order and which columns there are; the table tells with an
+//! [`Event`] what somebody wants of them.
+
+mod block;
+mod fit;
+mod head;
+#[cfg(test)]
+mod tests;
+
+pub use block::{Column, Event, Table};
+pub use fit::Width;

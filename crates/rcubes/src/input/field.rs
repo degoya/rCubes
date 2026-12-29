@@ -9,10 +9,12 @@ use iced_widget::text_input::{Status, Style};
 use iced_widget::{Column, Row, Stack, Text, TextInput, container};
 
 use super::dots::dotted_if;
+use super::leave::Leave;
 use super::{ICON, Numbers, icon_button};
 use crate::Element;
 use crate::focus::{Label, Marked, Stop};
 use crate::icon::{self, Icon};
+use crate::look::{self, Place};
 use crate::text::{Cut, Size, muted, shortened};
 use crate::theme::{Colors, Density, RADIUS, Role, space};
 
@@ -23,6 +25,8 @@ pub struct Field<'a, Message> {
     placeholder: &'a str,
     on_input: Option<Box<dyn Fn(String) -> Message + 'a>>,
     on_submit: Option<Message>,
+    on_leave: Option<Message>,
+    on_cancel: Option<Message>,
     help: Option<String>,
     /// What is said about the field elsewhere, for `access`.
     pub(crate) about: Option<String>,
@@ -34,6 +38,7 @@ pub struct Field<'a, Message> {
     id: Option<Id>,
     density: Density,
     width: Length,
+    look: Option<look::Field>,
 }
 
 /// A field for one line of text. The label stands above it and stays while somebody types. It is
@@ -45,6 +50,8 @@ pub fn field<'a, Message>(label: impl Into<Marked>, value: &'a str) -> Field<'a,
         placeholder: "",
         on_input: None,
         on_submit: None,
+        on_leave: None,
+        on_cancel: None,
         help: None,
         about: None,
         error: None,
@@ -55,6 +62,7 @@ pub fn field<'a, Message>(label: impl Into<Marked>, value: &'a str) -> Field<'a,
         id: None,
         density: Density::default(),
         width: Length::Fill,
+        look: None,
     }
 }
 
@@ -88,6 +96,24 @@ impl<'a, Message> Field<'a, Message> {
     #[must_use]
     pub fn on_submit(mut self, on_submit: Message) -> Self {
         self.on_submit = Some(on_submit);
+        self
+    }
+
+    /// What is sent when somebody is done with the field: with Enter, with Tab, and with a click
+    /// elsewhere. For a field that stands there only while somebody types. Neither the field nor
+    /// anything else hears of the two keys, so [`on_submit`](Self::on_submit) does not come and the
+    /// focus stays until the program takes the field away. It does not come when the window loses
+    /// the focus.
+    #[must_use]
+    pub fn on_leave(mut self, on_leave: Message) -> Self {
+        self.on_leave = Some(on_leave);
+        self
+    }
+
+    /// What Escape sends, instead of [`on_leave`](Self::on_leave). Nothing else hears of the key.
+    #[must_use]
+    pub fn on_cancel(mut self, on_cancel: Message) -> Self {
+        self.on_cancel = Some(on_cancel);
         self
     }
 
@@ -157,6 +183,15 @@ impl<'a, Message> Field<'a, Message> {
     }
 }
 
+impl<Message> Field<'_, Message> {
+    /// Draws it as the program does, instead of its [`density`](Self::density).
+    #[must_use]
+    pub fn look(mut self, look: look::Field) -> Self {
+        self.look = Some(look);
+        self
+    }
+}
+
 impl<'a, Message, R> From<Field<'a, Message>> for Element<'a, Message, R>
 where
     Message: Clone + 'a,
@@ -169,6 +204,8 @@ where
             placeholder,
             on_input,
             on_submit,
+            on_leave,
+            on_cancel,
             help,
             about,
             error,
@@ -179,6 +216,7 @@ where
             id,
             density,
             width,
+            look,
         } = field;
         let (disabled, wrong) = (on_input.is_none(), error.is_some());
         let steps = numbers.map(|numbers| {
@@ -187,7 +225,9 @@ where
         });
         // The buttons in the field, one after the other.
         let mut buttons = Row::new();
-        let mut padding = Padding::from([2.0, space::SMALL]);
+        let mut padding = look
+            .as_ref()
+            .map_or(Padding::from([2.0, space::SMALL]), |look| look.padding);
         if let Some((name, message)) = &clear {
             padding.right += Density::Compact.control() - space::TINY;
             let there = !disabled && !value.is_empty();
@@ -205,20 +245,57 @@ where
         let has_buttons = clear.is_some() || steps.is_some();
         // The line takes the whole height, whatever size the program chose for its text.
         let line = LineHeight::Absolute((density.control() - 4.0).into());
+        // no-label: the stop below has it
         let mut input = TextInput::new(placeholder, value)
             .on_input_maybe(on_input)
-            .on_submit_maybe(on_submit)
+            // Never with on_leave, also when that is silent because the field is disabled.
+            .on_submit_maybe(on_submit.filter(|_| on_leave.is_none()))
             .secure(secret)
-            .padding(padding)
-            .line_height(line)
-            .style(move |theme, status| style(&Colors::of(theme), wrong, status));
+            .padding(padding);
+        input = match look.clone() {
+            None => input
+                .line_height(line)
+                .style(move |theme, status| style(&Colors::of(theme), wrong, status)),
+            Some(look::Field {
+                paint,
+                text,
+                font,
+                line,
+                centred,
+                ..
+            }) => {
+                if let Some(line) = line {
+                    input = input.line_height(LineHeight::Absolute(line.into()));
+                }
+                if let Some(size) = text {
+                    input = input.size(size);
+                }
+                if let Some(font) = font {
+                    input = input.font(font);
+                }
+                if centred {
+                    input = input.align_x(iced_core::Alignment::Center);
+                }
+                input.style(move |theme, status| paint.style(theme, status))
+            }
+        };
         if let Some(id) = &id {
             input = input.id(id.clone());
         }
-        let mut stop = Stop::field(dotted_if(disabled, RADIUS, input), &label.text)
+        let mut content = dotted_if(disabled && look.is_none(), RADIUS, input);
+        if on_leave.is_some() || on_cancel.is_some() {
+            // It stays round a disabled one, so that the field in it is still the same.
+            content = Element::new(Leave {
+                content,
+                on_leave: on_leave.filter(|_| !disabled),
+                on_cancel: on_cancel.filter(|_| !disabled),
+            });
+        }
+        let mut stop = Stop::field(content, &label.text)
             .letter(label.letter)
             .enabled(!disabled)
-            .invalid(wrong);
+            .invalid(wrong)
+            .look(look.as_ref().map(|look| look.focus).unwrap_or_default());
         if let Some(id) = id {
             stop = stop.id(id);
         }
@@ -246,24 +323,55 @@ where
             .push(unit)
             .spacing(space::SMALL)
             .align_y(Vertical::Center);
-        let error = error.map(|error| {
-            let words = shortened(error).size(Size::Note).cut(Cut::Lines(u16::MAX));
-            container(icon::labelled(Icon::Error, ICON, words)).style(danger)
-        });
+        let error = error.map(problem);
         let help = help.map(|help| {
             let words = shortened(help).size(Size::Note).style(muted);
             words.cut(Cut::Lines(u16::MAX))
         });
         // The field keeps its place in the view when an error comes.
-        Column::new()
-            .push(Label::new(label).wrap(Alignment::Default))
-            .push(whole)
-            .push(error)
-            .push(help)
-            .spacing(space::TINY)
-            .width(width)
-            .into()
+        let words = Label::new(label).wrap(Alignment::Default);
+        let below = |first| {
+            let column = Column::new().push(first).push(error).push(help);
+            column.spacing(space::TINY)
+        };
+        let Some(look) = look else {
+            let whole = Column::new().push(words).push(below(whole));
+            return whole.spacing(space::TINY).width(width).into();
+        };
+        let words = words.underlined(look.letters);
+        let words = match look.label {
+            Some(size) => words.size(size),
+            None => words,
+        };
+        match look.place {
+            Place::Above(gap) => Column::new()
+                .push(words)
+                .push(below(whole))
+                .spacing(gap)
+                .width(width)
+                .into(),
+            Place::Beside(column, gap) => Row::new()
+                .push(container(words).width(column))
+                .push(below(whole))
+                .spacing(gap)
+                .align_y(Vertical::Center)
+                .width(width)
+                .into(),
+            Place::Hidden => below(whole).width(width).into(),
+        }
     }
+}
+
+/// Says below a field what is wrong.
+pub(crate) fn problem<'a, Message, R>(words: String) -> Element<'a, Message, R>
+where
+    Message: 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    let words = shortened(words).size(Size::Note).cut(Cut::Lines(u16::MAX));
+    container(icon::labelled(Icon::Error, ICON, words))
+        .style(danger)
+        .into()
 }
 
 fn danger(theme: &Theme) -> container::Style {
@@ -273,8 +381,13 @@ fn danger(theme: &Theme) -> container::Style {
     }
 }
 
+/// That of `rcubes`, for a block that has a field inside.
+pub(crate) fn usual_field(theme: &Theme, status: Status) -> Style {
+    style(&Colors::of(theme), false, status)
+}
+
 /// The edge is 2 wide where the keyboard is, so the focus is seen without colours, too.
-pub(super) fn style(colors: &Colors, wrong: bool, status: Status) -> Style {
+pub(crate) fn style(colors: &Colors, wrong: bool, status: Status) -> Style {
     let focused = matches!(status, Status::Focused { .. });
     let edge = match status {
         _ if wrong => colors.get(Role::Danger),

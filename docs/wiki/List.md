@@ -1,0 +1,149 @@
+# List
+
+Rows of any content, of which several can be chosen. It builds only the rows in sight, so a hundred thousand are as quick as ten.
+
+| Light | Dark |
+| --- | --- |
+| ![A list of nine mails. Two are chosen, a frame shows where the keyboard is, in light colours](pictures/list-light.png) | ![The same list in dark colours](pictures/list-dark.png) |
+
+```rust
+use std::collections::BTreeSet;
+
+use iced::widget::text;
+use rcubes::Element;
+use rcubes::list::{Arrows, Chosen, Event, Group, Keys, List};
+
+struct Mail {
+    id: u64,
+    subject: &'static str,
+}
+
+struct Inbox {
+    mails: Vec<Mail>,
+    chosen: Chosen<u64>,
+}
+
+impl Inbox {
+    /// A mail keeps its id when others come, so it stays chosen.
+    fn keys(&self) -> Keys<'_, u64> {
+        Keys::new(self.mails.len(), |row| self.mails[row].id)
+    }
+
+    fn view(&self) -> Element<'_, Event<u64>> {
+        let subject = |row: usize| self.mails[row].subject;
+        let row = move |row| text(subject(row)).into();
+        let name = move |row| subject(row).to_owned();
+        List::new("Inbox", self.keys(), &self.chosen, name, row)
+            .on_event(|event| event)
+            .into()
+    }
+
+    fn update(&mut self, event: &Event<u64>) {
+        let mut chosen = self.chosen.clone();
+        chosen.follow(event, Arrows::Choose, &self.keys());
+        self.chosen = chosen;
+        if let Event::Open(id) = event {
+            println!("Mail {id} opens");
+        }
+    }
+}
+```
+
+Your program keeps the rows and what is chosen. Each row has a key, such as an id. When rows come, go or change places, the list stays where it is and the same rows stay chosen.
+
+When chosen rows are deleted, tell it first, so that the keyboard goes on with the next one:
+
+```rust
+/// The chosen mails go, and the next one has the cursor.
+fn delete(inbox: &mut Inbox) {
+    let gone: BTreeSet<u64> = inbox.chosen.among(&inbox.keys()).into_iter().collect();
+    let mut chosen = inbox.chosen.clone();
+    chosen.without(&gone, &inbox.keys());
+    inbox.chosen = chosen;
+    inbox.mails.retain(|mail| !gone.contains(&mail.id));
+}
+```
+
+## Groups
+
+| Light | Dark |
+| --- | --- |
+| ![The mails below the headings "Today" and "Earlier", in light colours](pictures/list-groups-light.png) | ![The same in dark colours](pictures/list-groups-dark.png) |
+
+```rust
+/// The first `today` mails below a heading of their own.
+fn grouped(inbox: &Inbox, today: usize) -> Element<'_, Event<u64>> {
+    let subject = |row: usize| inbox.mails[row].subject;
+    let groups = vec![
+        Group { start: 0, len: today },
+        Group { start: today, len: inbox.mails.len() - today },
+    ];
+    let name = move |row| subject(row).to_owned();
+    let row = move |row| text(subject(row)).into();
+    List::new("Inbox", inbox.keys(), &inbox.chosen, name, row)
+        .groups(groups, |at| text(["Today", "Earlier"][at]).size(12).into())
+        .on_event(|event| event)
+        .into()
+}
+```
+
+A click on a heading sends `Event::Fold` with its number. A group with `len: 0` is folded; the rows that it hides are then not among the keys. Put a button into the heading, or the keyboard cannot fold it.
+
+## Settings
+
+| Call | What it does |
+| --- | --- |
+| `List::new(label, keys, chosen, name, row)` | The label names the list, nobody sees it. `name` gives the words of a row for the letters and for a screen reader, `row` builds it. |
+| `.on_event(message)` | What is sent. Without it the list only shows and scrolls. |
+| `.on_scroll(message)` | Tells how far it is scrolled, how high the part in sight is and how high all of it: `Scrolled` |
+| `.on_sight(message)` | Tells which rows are built, to load what they show. `Sight` has their numbers. |
+| `.groups(groups, heading)` | Headings above parts of the rows |
+| `.heights(heights)` | One height for all rows, such as `32.0`, or `Heights::some_higher` for two heights, `Heights::some_higher_shared` when an `Arc` holds them |
+| `.empty(content)` | What stands there while there are no rows |
+| `.single()` | Only one row can be chosen |
+| `.stays()` | The list does not scroll along when the cursor goes out of sight |
+| `.id(id)` | Another list at this place begins at its top |
+| `.width(length)`, `.height(length)` | Without them it fills its room |
+| `.density(Density)` | The height of the rows, see [Distances and density](Distances-and-density.md) |
+| `.row_style(style)` | Changes the style of single rows, by their numbers: a flagged one on red |
+| `.sortable()`, `.gives(hand)`, `.takes(hand)`, `.drag_words(words)` | See [Moving rows](Moving-rows.md) |
+| `.look(look::List)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+
+| `Event` | When it comes |
+| --- | --- |
+| `Event::Click` | A row was clicked or tapped, with or without Ctrl and Shift |
+| `Event::Go` | A key leads to a row |
+| `Event::Toggle` | Ctrl+Space |
+| `Event::All` | Ctrl+A |
+| `Event::Open` | A double click or Enter |
+| `Event::Menu` | A right click or the menu key. The row is chosen by then. |
+| `Event::Fold` | A click on a heading |
+| `Event::Turn` | Only in a [Tree](Tree.md) |
+| `Event::Move`, `Event::Take`, `Event::Put`, `Event::LetGo` | See [Moving rows](Moving-rows.md) |
+
+`Chosen::follow` does what Windows does with the first four. `Arrows::Keep` leaves the marks alone when an arrow goes on, as in programs with two panels. `Keys` are the rows in their order, `Chosen::among` gives the chosen ones in that order. `count_tall` counts the higher rows for `Heights::some_higher`; keep its result until the rows change.
+
+## Keyboard
+
+| Key | What happens |
+| --- | --- |
+| Tab | goes to the list, then to the controls in the row of the cursor |
+| Up, Down, Page up, Page down, Home, End | go to another row and choose it |
+| the same with Shift | choose all rows from where you began |
+| the same with Ctrl | go there and leave what is chosen as it is |
+| Ctrl+Space | chooses the row, or no longer |
+| Ctrl+A | chooses all rows |
+| Letters | go to the next row that begins with them |
+| Enter | opens the row |
+| The menu key, Shift+F10 | ask for the menu of the chosen rows |
+
+On a Mac it is the command key in place of Ctrl.
+
+## Take care
+
+- The list scrolls by itself. Do not put it into a scrollable.
+- Rows have one or two heights that are known before. Rows as high as their text are not possible yet.
+- A row that a filter hides stays chosen. `Chosen::len` counts it, `Chosen::among` leaves it out. Say how many are chosen before you delete them.
+- Pressing one of several chosen rows chooses it alone only when the button is let go. With `look::List::on_release` every click counts only then.
+- `Keys::find` and `Chosen::follow` look through the rows. Call them when something happens, not in your `view`.
+- Fingers are only tested in simulation. A finger scrolls and taps; there is no menu under a resting finger yet.

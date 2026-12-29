@@ -190,24 +190,33 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
     pub fn unroll(&mut self) -> bool {
         // More than once, because a scrollbar takes room and may wrap a text.
         for _ in 0..4 {
-            let mut hidden = Hidden(0.0);
+            let mut hidden = Hidden::default();
             self.operate(&mut hidden);
-            if hidden.0 <= 0.0 {
+            if hidden.most <= 0.0 {
                 return true;
             }
             let size = self.size();
-            self.resize((size.width, (size.height + hidden.0).min(4000.0)));
+            self.resize((size.width, (size.height + hidden.most).min(4000.0)));
         }
         false
     }
 }
 
-/// How much the scrollable hides that hides most.
-struct Hidden(f32);
+/// How much the scrollable hides that hides most. One inside of another scrolls by itself, as a long
+/// list on a page, and stays as high as it is.
+#[derive(Default)]
+struct Hidden {
+    most: f32,
+    next: bool,
+    inside: bool,
+}
 
 impl Operation for Hidden {
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        let inside = self.inside;
+        self.inside |= std::mem::take(&mut self.next);
         visit(self);
+        self.inside = inside;
     }
 
     fn scrollable(
@@ -218,12 +227,16 @@ impl Operation for Hidden {
         _: Vector,
         _: &mut dyn Scrollable,
     ) {
-        self.0 = self.0.max((content.height - bounds.height).ceil());
+        self.next = true;
+        if !self.inside {
+            self.most = self.most.max((content.height - bounds.height).ceil());
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::Element;
     use iced_runtime::Task;
     use iced_widget::{column, scrollable, space, text};
 
@@ -303,6 +316,17 @@ mod tests {
                 .iter()
                 .any(|line| line.contains("forgotten.png: no test"))
         );
+    }
+
+    #[test]
+    fn what_scrolls_inside_of_a_page_stays_as_high_as_it_is() {
+        fn view(_: &()) -> Element<'_, ()> {
+            let long = scrollable(column![space().height(9_000)]).height(50);
+            scrollable(column![space().height(100), long]).into()
+        }
+        let mut rig = Rig::new((), view, |(), ()| Task::none(), (100.0, 40.0));
+        assert!(rig.unroll());
+        assert_eq!(rig.size().height, 150.0);
     }
 
     #[test]

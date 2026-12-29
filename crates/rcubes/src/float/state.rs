@@ -1,7 +1,8 @@
 //! What an open menu keeps while the view is built anew.
 
 use iced_core::time::Instant;
-use iced_core::{Pixels, Rectangle};
+use iced_core::touch::Finger;
+use iced_core::{Pixels, Point, Rectangle};
 
 use super::item::signature;
 use super::keys::next;
@@ -9,7 +10,7 @@ use super::{Entry, Item};
 
 /// One of the menus that are open beside each other.
 #[derive(Debug, Default)]
-pub(super) struct Level {
+pub(crate) struct Level {
     /// The row that the keyboard or the pointer is on.
     pub cursor: Option<usize>,
     /// The entry whose submenu is open, which is the next level.
@@ -35,8 +36,29 @@ impl Level {
 /// An entry that the pointer rests on, with its level and since when.
 pub(super) type Rest = (usize, usize, Option<Instant>);
 
+/// A finger that is down on the content and has not moved.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Hold {
+    pub finger: Finger,
+    /// Where it went down, in the window.
+    pub from: Point,
+    /// The same place as the content sees it, which may be scrolled.
+    pub at: Point,
+    pub since: Option<Instant>,
+}
+
+/// A finger that is down on an open menu.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Drag {
+    pub finger: Finger,
+    pub level: usize,
+    pub last: Point,
+    /// It has moved so far that it scrolls and chooses nothing.
+    pub scrolls: bool,
+}
+
 #[derive(Debug, Default)]
-pub(super) struct State {
+pub(crate) struct State {
     pub open: bool,
     /// The last thing that went down was a button or a finger and no key.
     pub pointer: bool,
@@ -46,6 +68,11 @@ pub(super) struct State {
     pub rest: Option<Rest>,
     /// Where a button went down: the level and the entry.
     pub pressed: Option<(usize, usize)>,
+    pub drag: Option<Drag>,
+    pub hold: Option<Hold>,
+    /// The finger that holds the scroll bar, or the pointer, and where on its thumb.
+    pub grip: Option<(Option<Finger>, f32)>,
+    pub over_bar: bool,
     /// The size of the letters that the widths belong to.
     pub size: Pixels,
     signature: u64,
@@ -70,6 +97,8 @@ impl State {
     pub fn close(&mut self) {
         *self = Self {
             pointer: self.pointer,
+            // The view is also built anew while a finger rests.
+            hold: self.hold,
             anchor: self.anchor,
             ..Self::default()
         };

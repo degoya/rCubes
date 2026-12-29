@@ -77,7 +77,7 @@ fn a_question_that_nobody_expected_ignores_blind_keys() {
     assert_eq!(rig.app.seen, [], "nor does the program hear of them");
     rig.named(Named::Escape);
     assert_eq!(rig.app.seen, [Named::Escape]);
-    std::thread::sleep(crate::focus::guard::PAUSE);
+    crate::clock::pass(crate::focus::guard::PAUSE);
     rig.send(Event::Window(window::Event::Focused));
     rig.named(Named::Enter);
     assert_eq!(
@@ -85,7 +85,7 @@ fn a_question_that_nobody_expected_ignores_blind_keys() {
         0,
         "the window got the keyboard just now"
     );
-    std::thread::sleep(crate::focus::guard::PAUSE);
+    crate::clock::pass(crate::focus::guard::PAUSE);
     rig.named(Named::Enter);
     assert_eq!(
         (rig.app.answers.as_slice(), rig.app.saved),

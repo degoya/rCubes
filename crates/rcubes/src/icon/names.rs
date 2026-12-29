@@ -64,6 +64,7 @@ pub enum Icon {
     Sync,
     Theme,
     Undo,
+    Unfold,
     Unlock,
     Upload,
     User,
@@ -71,7 +72,7 @@ pub enum Icon {
 }
 
 /// How many there are.
-pub const COUNT: u32 = 64;
+pub const COUNT: u32 = 65;
 
 impl Icon {
     /// Its place in the font `icons.ttf`.

@@ -93,7 +93,7 @@ fn settle<Message, Renderer: iced_core::text::Renderer>(
 ) -> bool {
     let caret = caret::of::<Renderer::Paragraph>(tree);
     let place = (layout, state.size);
-    let moved = state.settle(Instant::now(), caret, &mut |operation| {
+    let moved = state.settle(crate::clock::now(), caret, &mut |operation| {
         everywhere(content, tree, place, renderer, operation);
     });
     if let Some(caret) = state.caret.take() {
@@ -243,6 +243,9 @@ impl State {
         }
         if let Some((arrow, held)) = arrows::pressed(event) {
             let survey = Survey::of(run);
+            if survey.records {
+                return false;
+            }
             let to = survey.active().toward(arrow);
             if let Some(to) = to.filter(|_| !held) {
                 self.leave(&survey, to);
@@ -254,6 +257,9 @@ impl State {
             return false;
         };
         let survey = Survey::of(run);
+        if survey.records {
+            return false;
+        }
         let Some((to, press)) = survey.active().reached(pressed) else {
             return false;
         };
@@ -379,7 +385,7 @@ where
         let state = tree.state.downcast_mut::<State>();
         let child = &mut tree.children[0];
         let content = &mut self.content;
-        let now = Instant::now();
+        let now = crate::clock::now();
         let place = (layout, state.size);
         if state.stale && settle(state, content, child, layout, renderer) {
             shell.request_redraw();

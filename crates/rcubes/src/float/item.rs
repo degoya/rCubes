@@ -3,7 +3,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::focus::{Marked, assign};
-use crate::icon::Icon;
+use crate::icon::Glyph;
 
 /// One row of a menu.
 #[derive(Debug, Clone)]
@@ -21,7 +21,7 @@ pub enum Item<Message> {
 pub struct Entry<Message> {
     pub(super) words: String,
     pub(super) label: Marked,
-    pub(super) icon: Option<Icon>,
+    pub(super) icon: Option<Glyph>,
     pub(super) shortcut: String,
     pub(super) checked: Option<bool>,
     pub(super) does: Does<Message>,
@@ -65,7 +65,7 @@ impl<Message> Entry<Message> {
     }
 
     /// Of a list of values: the label is taken as it is.
-    pub(super) fn value(label: String, chosen: bool, message: Message) -> Self {
+    pub(crate) fn value(label: String, chosen: bool, message: Message) -> Self {
         Self {
             words: String::new(),
             label: Marked::from(label),
@@ -78,8 +78,8 @@ impl<Message> Entry<Message> {
 
     /// Stands before the words.
     #[must_use]
-    pub fn icon(mut self, icon: Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<Glyph>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 

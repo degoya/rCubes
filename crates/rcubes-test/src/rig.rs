@@ -8,7 +8,7 @@ use iced_core::renderer::{self, Headless};
 use iced_core::widget::operation::Outcome;
 use iced_core::widget::{Id, Operation};
 use iced_core::window::{self, RedrawRequest};
-use iced_core::{Event, Font, Point, Rectangle, Size, Theme, Vector, clipboard, widget};
+use iced_core::{Event, Font, Point, Rectangle, Size, Theme, Vector, clipboard, touch, widget};
 use iced_futures::futures::{FutureExt, StreamExt, executor};
 use iced_runtime::user_interface::{Cache, State, UserInterface};
 use iced_runtime::{Action, Task};
@@ -164,7 +164,10 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
     }
 
     /// Sends one event and returns the messages, without carrying them out.
+    ///
+    /// As in iced the pointer is where the last finger was.
     pub fn ask(&mut self, event: Event) -> Vec<Message> {
+        self.follow(&event);
         let (mut messages, used, _) = self.show(std::slice::from_ref(&event), Vec::new());
         if used == [Status::Ignored]
             && let Some(message) = self.unused.and_then(|listen| listen(&event))
@@ -172,6 +175,30 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
             messages.push(message);
         }
         messages
+    }
+
+    /// Puts the pointer to where a finger is.
+    fn follow(&mut self, event: &Event) {
+        if let Event::Touch(
+            touch::Event::FingerPressed { position, .. }
+            | touch::Event::FingerMoved { position, .. }
+            | touch::Event::FingerLifted { position, .. }
+            | touch::Event::FingerLost { position, .. },
+        ) = event
+        {
+            self.cursor = Cursor::Available(*position);
+        }
+    }
+
+    /// Sends events that come within one frame, such as those of two fingers, and carries out what
+    /// comes of them. As in iced the view finds the pointer at the last of them for each.
+    pub fn together(&mut self, events: &[Event]) {
+        for event in events {
+            self.follow(event);
+        }
+        let (messages, _, _) = self.show(events, Vec::new());
+        self.carry_out(messages);
+        self.frame();
     }
 
     /// Sends one event and carries out what comes of it.

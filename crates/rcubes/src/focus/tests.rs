@@ -304,7 +304,7 @@ fn other_keyboards_and_altgr() {
     assert_eq!(rig.app.saved, 1);
     rig.send(down(cyrillic, place, HELD, true));
     assert_eq!(rig.app.saved, 1, "held for long");
-    let altgr = if cfg!(target_os = "macos") {
+    let altgr = if crate::MAC {
         Modifiers::ALT
     } else {
         Modifiers::ALT | Modifiers::CTRL

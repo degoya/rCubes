@@ -6,14 +6,29 @@
 mod pass_on;
 
 pub mod access;
+mod clock;
 pub mod float;
 pub mod focus;
 pub mod icon;
 pub mod input;
 pub mod layout;
+pub mod list;
+pub mod look;
 pub mod notice;
+pub mod palette;
+mod search;
+pub mod shortcut;
+pub mod split;
+pub mod table;
+pub mod tabs;
 pub mod text;
 pub mod theme;
+pub mod tiles;
+pub mod tree;
+
+/// Whether the keys and signs are those of a Mac. `rcubes_as_mac` is only for the tests of rCubes, which
+/// see on every system what they would see there.
+const MAC: bool = cfg!(any(target_os = "macos", rcubes_as_mac));
 
 /// What a block becomes. iced's own name for it, with the theme of iced.
 pub type Element<'a, Message, Renderer = iced_widget::Renderer> =

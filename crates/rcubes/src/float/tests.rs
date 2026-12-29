@@ -14,6 +14,7 @@ use crate::access::{self, Node, Role};
 use crate::focus::{Stop, Window, within};
 use crate::text::shortened;
 
+mod combos;
 mod menus;
 mod popovers;
 mod selects;
@@ -61,4 +62,20 @@ fn typed(rig: &mut Rig<impl Sized, impl Send + 'static>, letter: &str, modifiers
 fn plain<'a, Message: Clone + 'a>(label: &'a str, message: Message) -> Stop<'a, Message> {
     let shown = button(label).on_press(message.clone());
     Stop::button(shown, label, Some(message))
+}
+
+/// Puts a finger down.
+fn touch(rig: &mut Rig<impl Sized, impl Send + 'static>, position: Point) {
+    let id = touch::Finger(1);
+    rig.send(Event::Touch(touch::Event::FingerPressed { id, position }));
+}
+
+fn slide(rig: &mut Rig<impl Sized, impl Send + 'static>, position: Point) {
+    let id = touch::Finger(1);
+    rig.send(Event::Touch(touch::Event::FingerMoved { id, position }));
+}
+
+fn lift(rig: &mut Rig<impl Sized, impl Send + 'static>, position: Point) {
+    let id = touch::Finger(1);
+    rig.send(Event::Touch(touch::Event::FingerLifted { id, position }));
 }

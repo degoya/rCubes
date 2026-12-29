@@ -71,6 +71,7 @@
     "sync": ["arrow_sync", "refresh-ccw"],
     "theme": ["dark_theme", "sun-moon"],
     "undo": ["arrow_undo", "undo-2"],
+    "unfold": ["chevron_right", "chevron-right"],
     "unlock": ["lock_open", "lock-open"],
     "upload": ["arrow_upload", "upload"],
     "user": ["person", "user"],

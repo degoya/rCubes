@@ -336,12 +336,135 @@ fn every_submenu_stays_in_a_narrow_window() {
 #[test]
 fn a_finger_chooses() {
     let mut rig = open();
-    let position = rig.find("Copy");
-    rig.point(position);
-    let id = touch::Finger(1);
-    rig.send(Event::Touch(touch::Event::FingerPressed { id, position }));
-    rig.send(Event::Touch(touch::Event::FingerLifted { id, position }));
+    let at = rig.find("Copy");
+    touch(&mut rig, at);
+    // It is never quite still.
+    let near = Point::new(at.x + 3.0, at.y + 3.0);
+    slide(&mut rig, near);
+    lift(&mut rig, near);
     assert_eq!(rig.app.done, ["Copy"]);
+}
+
+#[test]
+fn a_finger_scrolls_a_long_menu_and_chooses_nothing() {
+    let mut rig = open();
+    rig.app.more = 60;
+    rig.frame();
+    let from = rig.find("Extra 8");
+    let row = |rig: &mut Rig<App, Message>| node(rig, "Extra 8").bounds.y;
+    let before = row(&mut rig);
+    touch(&mut rig, from);
+    for far in [20.0, 60.0, 100.0] {
+        slide(&mut rig, Point::new(from.x, from.y - far));
+    }
+    assert!((before - row(&mut rig) - 100.0).abs() < 0.5, "it follows");
+    // Back over the entry that it went down on.
+    slide(&mut rig, from);
+    assert!((before - row(&mut rig)).abs() < 0.5);
+    lift(&mut rig, from);
+    assert!(rig.app.open && rig.app.done.is_empty());
+    // Past the end nothing moves, and nothing is chosen either.
+    touch(&mut rig, from);
+    let same_row = Point::new(from.x, from.y + 12.0);
+    slide(&mut rig, same_row);
+    lift(&mut rig, same_row);
+    assert!(rig.app.open && rig.app.done.is_empty());
+    assert_eq!(rig.restless(), None);
+    touch(&mut rig, from);
+    lift(&mut rig, from);
+    assert_eq!(rig.app.done, ["Extra 8"], "a tap still chooses");
+}
+
+#[test]
+fn a_finger_that_rests_opens_the_menu_of_a_thing() {
+    let mut rig = rig();
+    let at = node(&mut rig, "One").bounds.center();
+    touch(&mut rig, at);
+    assert!(matches!(rig.frame(), RedrawRequest::At(_)));
+    wait(&mut rig, 499);
+    assert_eq!(rig.app.row, None);
+    wait(&mut rig, 1);
+    assert_eq!(rig.app.row, Some(0));
+    let menu = of_role(&mut rig, Role::Menu)[0].bounds;
+    assert_eq!(menu.position(), Point::new(at.x, at.y + 4.0));
+    // It goes up where it is, or on an entry: neither the row nor the entry is pressed.
+    let entry = rig.find("Open One");
+    slide(&mut rig, entry);
+    lift(&mut rig, entry);
+    assert!(rig.app.row == Some(0) && rig.app.done.is_empty());
+    assert_eq!(rig.restless(), None);
+    touch(&mut rig, entry);
+    lift(&mut rig, entry);
+    assert_eq!(rig.app.done, ["Open One"]);
+}
+
+#[test]
+fn a_finger_that_taps_or_moves_opens_no_menu() {
+    let mut rig = rig();
+    let at = node(&mut rig, "One").bounds.center();
+    touch(&mut rig, at);
+    wait(&mut rig, 300);
+    lift(&mut rig, at);
+    wait(&mut rig, 900);
+    assert_eq!(rig.app.row, None);
+    assert_eq!(rig.app.done, ["press One"], "a tap presses the row");
+    touch(&mut rig, at);
+    slide(&mut rig, Point::new(at.x, at.y + 12.0));
+    wait(&mut rig, 900);
+    assert_eq!(rig.app.row, None);
+    lift(&mut rig, at);
+    // Two fingers want something else.
+    touch(&mut rig, at);
+    let id = touch::Finger(2);
+    let position = Point::new(at.x + 5.0, at.y);
+    rig.send(Event::Touch(touch::Event::FingerPressed { id, position }));
+    wait(&mut rig, 900);
+    assert_eq!(rig.app.row, None);
+}
+
+#[test]
+fn of_two_things_inside_each_other_the_inner_one_opens() {
+    struct Sent(Vec<&'static str>);
+    fn view(_: &Sent) -> Element<'_, &'static str> {
+        let inner = Menu::context(space().width(50).height(50), "in", None, "inner", "close");
+        let outer = Menu::context(container(inner).padding(50), "out", None, "outer", "close");
+        Window::new(outer).into()
+    }
+    let update = |sent: &mut Sent, message| {
+        sent.0.push(message);
+        Task::none()
+    };
+    let mut rig = Rig::new(Sent(Vec::new()), view, update, (300.0, 300.0));
+    for at in [75.0, 20.0] {
+        touch(&mut rig, Point::new(at, at));
+        wait(&mut rig, 500);
+        wait(&mut rig, 500);
+        lift(&mut rig, Point::new(at, at));
+    }
+    assert_eq!(rig.app.0, ["inner", "outer"]);
+}
+
+/// Not by its colour alone: the edge has dots, so there are more colours at its left edge.
+#[test]
+fn a_disabled_entry_has_a_dotted_edge() {
+    let mut rig = open();
+    let mut edge = |label: &str| {
+        let place = node(&mut rig, label).bounds;
+        let (size, dots) = rig.picture(&Theme::Light, 1.0);
+        // The second column of the row, away from its corners.
+        let x = place.x as usize + 1;
+        let rows = place.y as usize + 8..(place.y + place.height) as usize - 8;
+        let dot = |y: usize| {
+            let at = 4 * (y * size.width as usize + x);
+            [dots[at], dots[at + 1], dots[at + 2]]
+        };
+        let mut colours: Vec<_> = rows.map(dot).collect();
+        colours.sort_unstable();
+        colours.dedup();
+        colours.len()
+    };
+    assert!(edge("Paste") > 1);
+    assert_eq!(edge("Delete"), 1);
 }
 
 #[test]

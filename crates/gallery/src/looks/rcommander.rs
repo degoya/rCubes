@@ -1,0 +1,431 @@
+//! rCommander's look of today: its colours, distances and habits, with the names and the values of
+//! its own `theme`. The colours are those of the Fluent themes with the usual accent.
+
+use iced::theme::Palette;
+use iced::theme::palette::Extended;
+use iced::widget::{button, checkbox, container, pick_list, text_input};
+use iced::{Background, Border, Color, Shadow, Theme, Vector, border};
+use rcubes::look::{
+    self, Bar, BarStatus, Focus, HeadStyle, MenuStyle, PaletteStyle, Place, Ring, RowStatus,
+};
+use rcubes::look::{RowStyle, TabStatus, TabStyle, TabsStyle};
+use rcubes::text::Cut;
+
+pub const TEXT_SIZE: f32 = 13.0;
+const ROW_HEIGHT: f32 = 24.0;
+
+/// Those of its colours that the blocks need.
+#[derive(Debug, Clone, Copy)]
+pub struct Tokens {
+    dark: bool,
+    window: Color,
+    surface: Color,
+    stroke: Color,
+    text: Color,
+    pub text_secondary: Color,
+    accent: Color,
+    /// How strong the accent is behind the entry that the pointer is on.
+    cursor: f32,
+    /// The cursor of the panel without the keyboard, a chosen row and every second one.
+    cursor_inactive: Color,
+    selected: Color,
+    stripe: Color,
+    field: Color,
+    success: Color,
+    warning: Color,
+    danger: Color,
+}
+
+// fixed-colour: another program's own
+const fn hex(rgb: u32) -> Color {
+    let [_, red, green, blue] = rgb.to_be_bytes();
+    // fixed-colour: another program's own
+    Color::from_rgb8(red, green, blue)
+}
+
+// fixed-colour: another program's own
+const fn shade(rgb: u32, a: f32) -> Color {
+    Color { a, ..hex(rgb) }
+}
+
+pub const LIGHT: Tokens = Tokens {
+    dark: false,
+    window: hex(0xF3_F3F3),
+    surface: hex(0xFF_FFFF),
+    stroke: hex(0xE5_E5E5),
+    text: hex(0x1A_1A1A),
+    text_secondary: hex(0x61_6161),
+    accent: hex(0x00_5FB8),
+    cursor: 0.12,
+    cursor_inactive: shade(0x00_0000, 0.06),
+    selected: shade(0x00_5FB8, 0.06),
+    stripe: shade(0x00_0000, 0.03),
+    field: hex(0x8A_8A8A),
+    success: hex(0x0F_7B0F),
+    warning: hex(0x9D_5D00),
+    danger: hex(0xC4_2B1C),
+};
+
+pub const DARK: Tokens = Tokens {
+    dark: true,
+    window: hex(0x20_2020),
+    surface: hex(0x27_2727),
+    stroke: hex(0x3A_3A3A),
+    text: hex(0xFF_FFFF),
+    text_secondary: hex(0xC5_C5C5),
+    accent: hex(0x60_CDFF),
+    cursor: 0.16,
+    cursor_inactive: shade(0xFF_FFFF, 0.07),
+    selected: shade(0x60_CDFF, 0.07),
+    stripe: shade(0xFF_FFFF, 0.04),
+    field: hex(0x9A_9A9A),
+    success: hex(0x6C_CB5F),
+    warning: hex(0xFC_E100),
+    danger: hex(0xFF_99A4),
+};
+
+/// The line below the titles of the columns.
+pub fn head_line(tokens: Tokens) -> Color {
+    tokens.stroke
+}
+
+/// The thumb of a bar that nobody touches.
+pub fn resting_thumb(tokens: Tokens) -> Color {
+    tokens.text_secondary.scale_alpha(0.5)
+}
+
+/// The theme that its iced widgets draw with.
+pub fn theme(tokens: Tokens) -> Theme {
+    let palette = Palette {
+        background: tokens.window,
+        text: tokens.text,
+        primary: tokens.accent,
+        success: tokens.success,
+        warning: tokens.warning,
+        danger: tokens.danger,
+    };
+    Theme::custom_with_fn("rCommander", palette, move |palette| {
+        let mut extended = Extended::generate(palette);
+        extended.background.strong.color = tokens.field;
+        extended
+    })
+}
+
+/// The card of its menus, tooltips and dialogs.
+pub fn card(tokens: Tokens) -> container::Style {
+    let strength = if tokens.dark { 0.5 } else { 0.2 };
+    container::Style {
+        background: Some(tokens.surface.into()),
+        border: Border::default().rounded(8).width(1).color(tokens.stroke),
+        shadow: Shadow {
+            // fixed-colour: a shadow is black in every look
+            color: Color::BLACK.scale_alpha(strength),
+            offset: Vector::new(0.0, 8.0),
+            blur_radius: 24.0,
+        },
+        text_color: Some(tokens.text),
+        snap: true,
+    }
+}
+
+/// A button of a dialog: the first one `button::primary`, the others `button::secondary`.
+pub fn dialog_button(style: fn(&Theme, button::Status) -> button::Style) -> look::Button {
+    look::Button::new(style)
+        .padding([6, 16])
+        .text(TEXT_SIZE)
+        .icon(16, 6.0)
+}
+
+/// iced's own, with an example that is easier to read.
+pub fn text_field(theme: &Theme, state: text_input::Status) -> text_input::Style {
+    let mut style = text_input::default(theme, state);
+    if state != text_input::Status::Disabled {
+        let palette = theme.extended_palette();
+        let ground = palette.background.base.color;
+        style.placeholder = readable(style.placeholder, palette.is_dark, ground);
+    }
+    style
+}
+
+/// Moved in twentieths towards white or black until it can be read.
+fn readable(base: Color, dark: bool, ground: Color) -> Color {
+    // fixed-colour: the ends of all shades
+    let target = if dark { Color::WHITE } else { Color::BLACK };
+    let mix = |from: f32, to: f32, share: f32| from + (to - from) * share;
+    let shades = (0..=20u8).map(|step| {
+        let share = f32::from(step) / 20.0;
+        // fixed-colour: a shade of a given one
+        Color::from_rgb(
+            mix(base.r, target.r, share),
+            mix(base.g, target.g, share),
+            mix(base.b, target.b, share),
+        )
+    });
+    let mut shades = shades.filter(|shade| shade.relative_contrast(ground) >= 4.5);
+    shades.next().unwrap_or(target)
+}
+
+/// A text field with its caption above it.
+pub fn captioned() -> look::Field {
+    look::Field::new(text_field)
+        .padding([5, 8])
+        .text(TEXT_SIZE)
+        .label(TEXT_SIZE)
+        .place(Place::Above(6.0))
+}
+
+/// A checkbox of a dialog.
+pub fn check() -> look::Tick {
+    look::Tick::checkbox(checkbox::primary)
+        .size(14.0)
+        .gap(7.0)
+        .text(TEXT_SIZE)
+}
+
+/// A choice among several values.
+pub fn choice() -> look::Select {
+    look::Select::new(pick_list::default, iced::overlay::menu::default).text(TEXT_SIZE)
+}
+
+/// Words below a control, on one line and at once.
+pub fn tip(tokens: Tokens) -> look::Tooltip {
+    look::Tooltip::new(move |_| card(tokens))
+        .padding(6)
+        .text(TEXT_SIZE)
+        .widest(f32::INFINITY)
+        .delay(std::time::Duration::ZERO)
+        .pointer_only()
+}
+
+/// A menu that shows keys.
+pub fn menu(tokens: Tokens) -> look::Menu {
+    let style = move |theme: &Theme| MenuStyle {
+        card: card(tokens),
+        text: tokens.text,
+        keys: tokens.text_secondary,
+        tick: tokens.text,
+        lit: tokens.accent.scale_alpha(tokens.cursor),
+        lit_text: tokens.text,
+        lit_border: Border::default().rounded(4),
+        disabled: tokens.text_secondary,
+        heading: tokens.text_secondary,
+        line: tokens.stroke,
+        ..MenuStyle::of(theme)
+    };
+    look::Menu::new(style)
+        .row(ROW_HEIGHT, 10.0)
+        .line(9.0, 6.0)
+        .text(TEXT_SIZE)
+        .heading(12, iced::Font::DEFAULT)
+        .width(0.0, f32::INFINITY)
+        .on_press()
+        .right_click_stays()
+        .first_letters()
+}
+
+/// `app/palette/view.rs`: every command by its name. What was found is not marked.
+pub fn palette(tokens: Tokens) -> look::Palette {
+    let style = move |theme: &Theme| PaletteStyle {
+        // fixed-colour: it dims in every look
+        backdrop: Color::BLACK.scale_alpha(0.35),
+        card: card(tokens),
+        quiet: tokens.text_secondary,
+        disabled: tokens.text_secondary,
+        ..PaletteStyle::of(theme)
+    };
+    // The row is drawn as in the panel that has the keyboard.
+    let row = move |_: &Theme, status| {
+        let status = RowStatus {
+            focused: true,
+            chosen: false,
+            odd: false,
+            ..status
+        };
+        row_style(tokens, status)
+    };
+    let field = look::Field::new(text_field).padding([6, 8]).text(TEXT_SIZE);
+    look::Palette::new(style, row, field)
+        .margin(iced::Padding::ZERO.top(48))
+        .spacing(6.0, 6.0)
+        .row(TEXT_SIZE * 1.3 + 8.0, 8.0, 6.0)
+        .text(TEXT_SIZE, None)
+        .click_beside_stays()
+        .still()
+        .on_press()
+}
+
+/// The space between two columns.
+const SPACING: f32 = 8.0;
+/// The mark at the cursor's row stands before the cells.
+pub const PILL: f32 = 3.0 + SPACING;
+
+/// `theme::striped_row`: what is chosen, the cursor, every second row.
+pub fn row_style(tokens: Tokens, status: RowStatus) -> RowStyle {
+    let ground = match status {
+        RowStatus {
+            cursor: true,
+            focused: true,
+            ..
+        } => Some(tokens.accent.scale_alpha(tokens.cursor)),
+        RowStatus { cursor: true, .. } => Some(tokens.cursor_inactive),
+        RowStatus { chosen: true, .. } => Some(tokens.selected),
+        RowStatus { odd: true, .. } => Some(tokens.stripe),
+        _ => None,
+    };
+    RowStyle {
+        ground: ground.map(Into::into),
+        text: Some(if status.chosen {
+            tokens.accent
+        } else {
+            tokens.text
+        }),
+        border: Border::default().rounded(4),
+        pill: None,
+    }
+}
+
+/// The files of a panel.
+pub fn list(tokens: Tokens) -> look::List {
+    let bar = Bar {
+        width: 4.0,
+        left: 1.0,
+        right: 1.0,
+        ends: 4.0,
+        least: 16.0,
+        jumps: false,
+    };
+    look::List::new(move |_, status| row_style(tokens, status))
+        .row(ROW_HEIGHT, 6.0)
+        .padding(2.0, 4.0)
+        .bar(bar, move |_, status| {
+            let color = match status {
+                BarStatus::Resting => resting_thumb(tokens),
+                BarStatus::Hovered => tokens.text_secondary.scale_alpha(0.75),
+                BarStatus::Dragged => tokens.text_secondary,
+            };
+            look::thumb(color, 2.0)
+        })
+        .whole_rows()
+}
+
+/// The folders of a tree, `app/tree/view.rs`. It has no bar.
+pub fn folders(tokens: Tokens) -> look::List {
+    let bar = Bar {
+        width: 0.0,
+        left: 0.0,
+        right: 0.0,
+        ..Bar::default()
+    };
+    let none = look::thumb(Color::TRANSPARENT, 0.0);
+    list(tokens).padding(0.0, 0.0).bar(bar, move |_, _| none)
+}
+
+/// Where the signs of the folders stand.
+pub fn levels() -> look::Tree {
+    look::Tree::new(16.0, 16.0).gaps(SPACING / 2.0, SPACING / 2.0)
+}
+
+/// `theme::header_cell`.
+pub fn title_style(tokens: Tokens) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let lit = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: lit.then_some(tokens.cursor_inactive.into()),
+            text_color: tokens.text_secondary,
+            border: Border::default().rounded(4),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// The titles of the columns. Which one is sorted is said in the title.
+pub fn head(tokens: Tokens) -> look::Head {
+    let colours = HeadStyle {
+        ground: None,
+        line: head_line(tokens),
+        grip: Color::TRANSPARENT,
+        place: tokens.accent,
+    };
+    look::Head::new(move |_| colours, title_style(tokens))
+        .height(TEXT_SIZE * 1.3 + 10.0)
+        .inset(2.0)
+        .gap(SPACING, 0.0)
+        .text(TEXT_SIZE)
+        .no_arrow()
+}
+
+/// A tab over the list of its folder. `tokens` are those of the theme of that folder.
+pub fn folder_tab(tokens: Tokens, status: TabStatus) -> TabStyle {
+    let ground = if status.chosen {
+        Some(tokens.surface)
+    } else {
+        (status.hovered || status.pressed).then_some(tokens.cursor_inactive)
+    };
+    TabStyle {
+        ground: ground.map(Background::Color),
+        border: Border::default().rounded(border::top(6)),
+        text: if status.chosen {
+            tokens.text
+        } else {
+            tokens.text_secondary
+        },
+        ..TabStyle::default()
+    }
+}
+
+/// The tabs over a list. They take no focus: Ctrl+Tab goes through them.
+pub fn folder_tabs(tokens: Tokens) -> look::Tabs {
+    let row = move |_: &Theme| TabsStyle {
+        line: tokens.stroke,
+        place: tokens.accent,
+    };
+    look::Tabs::new(move |_, status| folder_tab(tokens, status), row)
+        .text(TEXT_SIZE - 1.0)
+        .widest(160.0, Cut::Middle)
+        .padding([5, 12])
+        .mark(0.0)
+        .line(0.0)
+        .tip(tip(tokens))
+        .focus(Focus::Program)
+}
+
+/// One of the tabs over a page.
+pub fn page_tab(tokens: Tokens, status: TabStatus) -> TabStyle {
+    let lit = (status.hovered || status.pressed) && !status.chosen;
+    TabStyle {
+        ground: lit.then_some(Background::Color(tokens.cursor_inactive)),
+        border: Border::default().rounded(4),
+        text: if status.chosen {
+            tokens.text
+        } else {
+            tokens.text_secondary
+        },
+        mark: status.chosen.then_some(tokens.accent),
+        ..TabStyle::default()
+    }
+}
+
+/// The tabs over a page of the settings.
+pub fn page_tabs(tokens: Tokens) -> look::Tabs {
+    let row = move |_: &Theme| TabsStyle {
+        line: tokens.stroke,
+        place: tokens.accent,
+    };
+    let ring = Ring {
+        gap: 2.0,
+        width: 2.0,
+        radius: 6.0,
+        color: None,
+    };
+    look::Tabs::new(move |_, status| page_tab(tokens, status), row)
+        .text(TEXT_SIZE)
+        .widest(f32::INFINITY, Cut::End)
+        .padding([6, 12])
+        .focus(Focus::Ring(ring))
+        .ring_round_all()
+}
+
+/// The room between its two lists. Only the pointer shows that it can be dragged.
+pub fn divider() -> look::Split {
+    look::Split::new(|_, _| None).gap(8.0).focus(Focus::Program)
+}

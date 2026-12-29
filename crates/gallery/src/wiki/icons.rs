@@ -1,7 +1,7 @@
 use iced::widget::{column, row, text};
 use iced::{Center, Font};
 use rcubes::Element;
-use rcubes::icon::{Icon, icon, labelled};
+use rcubes::icon::{Glyph, Icon, icon, labelled};
 use rcubes::input;
 use rcubes::text::{Cut, shortened};
 use rcubes::theme::space;
@@ -27,12 +27,13 @@ fn view(file: &str) -> Element<'_, Message> {
 }
 
 /// An icon of the program's own font, which has the name of its family.
+const OWN: Glyph = Glyph {
+    code: '\u{e000}',
+    font: Font::with_name("My Icons"),
+};
+
 fn own_icon<'a>() -> Element<'a, Message> {
-    text('\u{e000}')
-        .font(Font::with_name("My Icons"))
-        .size(16)
-        .line_height(1.0)
-        .into()
+    labelled(OWN, 16, "Mix").into()
 }
 
 // Below: only for the picture and the test.
@@ -49,7 +50,7 @@ use super::{Shoot, framed};
 const ALL: [Icon; COUNT as usize] = {
     use Icon::*;
     [
-Add, Assistant, Attach, Back, Calendar, Close, Collapse, Confirm, Copy, Cut, Delete, Download, Edit, Error, Expand, Export, File, Filter, Folder, FolderAdd, Forward, Help, Hide, History, Import, Info, Key, Keyboard, Language, Link, Lock, Menu, More, MoveDown, MoveUp, Notification, Open, OpenExternal, Paste, Pause, Play, Plugin, Print, Quit, Redo, Refresh, Rename, Reset, Save, Search, Send, Settings, Share, Show, Sort, Stop, Success, Sync, Theme, Undo, Unlock, Upload, User, Warning,
+Add, Assistant, Attach, Back, Calendar, Close, Collapse, Confirm, Copy, Cut, Delete, Download, Edit, Error, Expand, Export, File, Filter, Folder, FolderAdd, Forward, Help, Hide, History, Import, Info, Key, Keyboard, Language, Link, Lock, Menu, More, MoveDown, MoveUp, Notification, Open, OpenExternal, Paste, Pause, Play, Plugin, Print, Quit, Redo, Refresh, Rename, Reset, Save, Search, Send, Settings, Share, Show, Sort, Stop, Success, Sync, Theme, Undo, Unfold, Unlock, Upload, User, Warning,
     ]
 };
 const COLUMNS: usize = 4;
@@ -85,7 +86,7 @@ fn example(_: &Vec<Message>) -> Element<'_, Message> {
 
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("icons", || open(example, (310.0, 172.0)));
-    shoot.take("icons-all", || open(|_| framed(every()), (480.0, 480.0)));
+    shoot.take("icons-all", || open(|_| framed(every()), (480.0, 508.0)));
 }
 
 #[test]
@@ -100,8 +101,8 @@ fn a_button_with_an_icon_is_found_by_its_words() {
 
 #[test]
 fn an_icon_is_one_letter_of_its_font() {
-    let mut rig = open(|_| own_icon(), (40.0, 40.0));
-    assert_eq!(rig.texts()[0].0, "\u{e000}");
+    let mut rig = open(|_| own_icon(), (80.0, 40.0));
+    assert!(rig.texts().iter().any(|(text, _)| text == "\u{e000}"));
     // The picture shows each of them once, in the order of the font.
     for (at, icon) in (0xE000..).zip(ALL) {
         assert_eq!(char::from_u32(at), Some(icon.glyph()), "{icon:?}");

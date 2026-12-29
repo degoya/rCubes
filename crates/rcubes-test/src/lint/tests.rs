@@ -46,6 +46,8 @@ fn a_stop_in_each_shape() {
     none("rcubes::focus::ring(container(button(a)))");
     none("button(a).padding(4).stop(id)");
     none("{ let face = button(a)\n.padding(4);\nif x { y() }\nStop::new(face) }");
+    // Only how a control looks, from `rcubes::look`.
+    none("look::Button::new(style).padding(4)");
     // Names of others, a style and a function of the program.
     none("focus::button(a); x.button(b); my_button(c); button::primary; fn button(a: u8) {}");
 }
