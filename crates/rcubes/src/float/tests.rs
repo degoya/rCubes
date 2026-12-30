@@ -21,6 +21,8 @@ mod led;
 mod menus;
 mod popovers;
 mod selects;
+mod severals;
+mod suggests;
 mod tooltips;
 
 fn load_icons() {

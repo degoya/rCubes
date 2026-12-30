@@ -355,3 +355,201 @@ fn the_last_tile_is_whole_without_the_gap_below_it() {
     let last = tree.iter().find(is_last).expect("in sight").bounds;
     assert_eq!(last.y + last.height, 300.0);
 }
+
+/// Tiles that scroll as in a scrollable, and what the program heard of that.
+mod dots {
+    use iced_core::Vector;
+    use iced_core::widget::{Id, Operation, operation::Scrollable};
+    use iced_widget::{Column, scrollable, space};
+
+    use super::{Chosen, Element, Keys, Point, Rectangle, Rig, Task, Tiles, look, text};
+    use crate::list::Scrolled;
+
+    struct Page {
+        count: usize,
+        chosen: Chosen<usize>,
+        /// Made by iced alone.
+        own: bool,
+        start: Option<f32>,
+        by_dots: bool,
+        hidden: bool,
+        heard: Vec<Scrolled>,
+    }
+
+    /// Lines of 120, as many as there are numbers.
+    fn view(page: &Page) -> Element<'_, Scrolled> {
+        if page.hidden {
+            return text("Another page").into();
+        }
+        let tile = |at: usize| text(format!("Tile {at}")).size(12);
+        if page.own {
+            let rows = (0..page.count).map(|at| space_after(tile(at)));
+            let rows = Column::with_children(rows);
+            return scrollable(rows).id("page").width(400).height(300).into();
+        }
+        let look = look::List::new(|_, _| look::RowStyle::default()).row(20.0, 0.0);
+        let keys = Keys::new(page.count, |at| at);
+        let shape = look::Tiles::new(300.0, -270.0).gap(10.0);
+        let bar = look::Bar {
+            left: -10.0,
+            width: 10.0,
+            right: 0.0,
+            ..look::Bar::default()
+        };
+        let look = look.bar(bar, |_, _| look::thumb(iced_core::Color::BLACK, 0.0));
+        let name = |at: usize| format!("Tile {at}");
+        let mut tiles = Tiles::new("Page", keys, &page.chosen, name, move |at, _| {
+            space_after(tile(at))
+        })
+        .on_scroll(|to| to)
+        .id("page")
+        .shape(shape)
+        .look(look);
+        if let Some(start) = page.start {
+            tiles = tiles.starts_at(start);
+        }
+        if page.by_dots {
+            tiles = tiles.like_scrollable();
+        }
+        tiles.into()
+    }
+
+    fn space_after<'a>(tile: iced_widget::Text<'a>) -> Element<'a, Scrolled> {
+        iced_widget::column![tile, space()].height(140).into()
+    }
+
+    fn page(own: bool, by_dots: bool, start: Option<f32>) -> Rig<Page, Scrolled> {
+        let page = Page {
+            count: 50,
+            chosen: Chosen::default(),
+            own,
+            start,
+            by_dots,
+            hidden: false,
+            heard: Vec::new(),
+        };
+        let update: fn(&mut Page, Scrolled) -> Task<Scrolled> = |page, to| {
+            page.heard.push(to);
+            Task::none()
+        };
+        Rig::new(page, view, update, (400.0, 300.0))
+    }
+
+    /// How far it is moved, as an operation hears it, and where that sees the texts.
+    #[derive(Default)]
+    struct Told(Option<Vector>, Vec<(String, f32)>);
+
+    impl Operation for Told {
+        fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+            visit(self);
+        }
+
+        fn scrollable(
+            &mut self,
+            id: Option<&Id>,
+            _: Rectangle,
+            _: Rectangle,
+            moved: Vector,
+            _: &mut dyn Scrollable,
+        ) {
+            if id == Some(&Id::new("page")) {
+                self.0 = Some(moved);
+            }
+        }
+
+        fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
+            self.1.push((text.to_owned(), bounds.y));
+        }
+    }
+
+    fn told(rig: &mut Rig<Page, Scrolled>) -> (f32, f32) {
+        let mut told = Told::default();
+        rig.operate(&mut told);
+        let tile = told.1.iter().find(|(text, _)| text == "Tile 4");
+        let moved = told.0.expect("a page").y;
+        (moved, tile.map_or(f32::NAN, |(_, y)| *y))
+    }
+
+    #[test]
+    fn a_program_hears_where_they_are_and_begins_there_again() {
+        let mut rig = page(false, false, None);
+        rig.wheel(Point::new(50.0, 50.0), -3.0);
+        let last = *rig.app.heard.last().expect("a place");
+        assert!(last.offset > 0.0);
+        assert_eq!((last.height, last.total), (300.0, 50.0 * line(&mut rig)));
+        rig.app.hidden = true;
+        rig.frame();
+        rig.app.hidden = false;
+        rig.app.start = Some(last.offset);
+        // The cursor is somewhere else, which moves nothing.
+        rig.app.chosen = Chosen::one(40);
+        rig.frame();
+        assert_eq!(rig.app.heard.last(), Some(&last));
+        // From then on it follows as ever.
+        rig.app.chosen = Chosen::one(0);
+        rig.frame();
+        assert_eq!(rig.app.heard.last().map(|to| to.offset), Some(0.0));
+        rig.app.start = Some(f32::NAN);
+        rig.app.hidden = true;
+        rig.frame();
+        rig.app.hidden = false;
+        rig.frame();
+        assert_eq!(rig.app.heard.last().map(|to| to.offset), Some(0.0));
+    }
+
+    fn line(rig: &mut Rig<Page, Scrolled>) -> f32 {
+        let texts = rig.texts();
+        let of = |name: &str| {
+            texts
+                .iter()
+                .find(|(text, _)| text == name)
+                .map(|(_, at)| at.y)
+        };
+        let next = |at: usize| of(&format!("Tile {at}"));
+        let two = (0..50).find_map(|at| next(at).zip(next(at + 1)));
+        two.map_or(0.0, |(one, two)| two - one)
+    }
+
+    #[test]
+    fn like_a_scrollable_they_keep_the_place_in_dots() {
+        for by_dots in [false, true] {
+            let mut rig = page(false, by_dots, Some(500.0));
+            let offset = |rig: &mut Rig<Page, Scrolled>| {
+                rig.frame();
+                rig.app.heard.last().map(|to| to.offset)
+            };
+            assert_eq!(offset(&mut rig), Some(500.0));
+            // A search leaves two, and then it is over.
+            rig.app.count = 2;
+            assert_eq!(offset(&mut rig), Some(0.0));
+            rig.app.count = 50;
+            let back = if by_dots { 500.0 } else { 0.0 };
+            assert_eq!(offset(&mut rig), Some(back));
+        }
+        // The hand counts more than what was there.
+        let mut rig = page(false, true, Some(500.0));
+        rig.app.count = 3;
+        rig.frame();
+        rig.wheel(Point::new(50.0, 50.0), 9.0);
+        rig.app.count = 50;
+        rig.frame();
+        assert_eq!(rig.app.heard.last().map(|to| to.offset), Some(0.0));
+    }
+
+    #[test]
+    fn like_a_scrollable_an_operation_hears_how_far_they_are_moved() {
+        let mut iced = page(true, false, None);
+        let mut rig = page(false, true, None);
+        let line = line(&mut rig);
+        rig.wheel(Point::new(50.0, 50.0), -5.0);
+        let offset = rig.app.heard.last().expect("a place").offset;
+        assert_eq!(told(&mut rig), (offset, 4.0 * line));
+        iced.wheel(Point::new(50.0, 50.0), -5.0);
+        let (moved, y) = told(&mut iced);
+        assert!(moved > 0.0);
+        assert_eq!(y, 4.0 * 140.0, "as iced does it");
+        // Else they are told where they are seen.
+        rig.app.by_dots = false;
+        assert_eq!(told(&mut rig), (0.0, 4.0 * line - offset));
+    }
+}

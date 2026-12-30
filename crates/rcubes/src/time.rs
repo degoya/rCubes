@@ -19,6 +19,8 @@ pub(crate) use offers::opens;
 pub use offers::{Offers, offers};
 pub use typed::Times;
 
+use std::borrow::Cow;
+
 use crate::focus::Marked;
 use crate::input::{self, Field, Opening};
 
@@ -90,7 +92,7 @@ impl Time {
 /// label is the name of the button and of the list.
 pub fn field<'a, Message>(
     label: impl Into<Marked>,
-    text: &'a str,
+    text: impl Into<Cow<'a, str>>,
     times: Times,
     offers: Offers<'a, Message>,
 ) -> Field<'a, Message> {

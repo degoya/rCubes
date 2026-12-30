@@ -1,5 +1,8 @@
 //! One control that the keyboard can reach.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::widget::operation::{Focusable, TextInput};
 use iced_core::widget::{Id, Operation, Tree, tree};
@@ -11,6 +14,7 @@ use iced_core::{
 use super::key;
 use crate::Element;
 use crate::access::{self, Info, Role};
+use crate::input::turns;
 use crate::look::{Focus, Ring};
 use crate::theme::{self, Colors};
 
@@ -21,6 +25,17 @@ pub(super) enum Kind {
     Toggle,
     Choice,
     Field,
+    /// Words that take the focus only where a page has nothing else for it.
+    Heading,
+}
+
+/// What a field learns only from what lies round it, when somebody asks.
+#[derive(Debug, Default)]
+pub(crate) struct Live {
+    /// Whether what belongs to it is open.
+    pub open: Cell<Option<bool>>,
+    /// A row of the list below it has the keys, though the letters go on into the field.
+    pub below: Cell<bool>,
 }
 
 /// Makes a control reachable with the keyboard and says what it is. The same keys as in Windows:
@@ -36,10 +51,12 @@ pub struct Stop<'a, Message, Renderer = iced_widget::Renderer> {
     on_press: Option<Message>,
     on_previous: Option<Message>,
     on_next: Option<Message>,
+    on_open: Option<Message>,
     id: Option<Id>,
     letter: Option<char>,
     safe: bool,
     look: Focus,
+    live: Option<Rc<Live>>,
 }
 
 impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
@@ -58,10 +75,12 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
             on_press: None,
             on_previous: None,
             on_next: None,
+            on_open: None,
             id: None,
             letter: None,
             safe: false,
             look: Focus::default(),
+            live: None,
         }
     }
 
@@ -112,10 +131,28 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
         Self::new(content, Kind::Field, Role::Field, label)
     }
 
+    /// Words above a page of a wizard. Enter goes on, as the main button does.
+    pub(crate) fn heading(
+        content: impl Into<Element<'a, Message, Renderer>>,
+        label: impl Into<String>,
+        on_enter: Option<Message>,
+    ) -> Self {
+        let mut stop = Self::new(content, Kind::Heading, Role::Heading, label);
+        stop.on_press = on_enter;
+        stop
+    }
+
     /// What the arrows up and down send in a [`field`](Self::field) that holds a number.
     #[must_use]
     pub(crate) fn steps(mut self, [up, down]: [Option<Message>; 2]) -> Self {
         (self.on_previous, self.on_next) = (up, down);
+        self
+    }
+
+    /// What Alt with an arrow and F4 send, because something opens there.
+    #[must_use]
+    pub(crate) fn opens(mut self, on_open: Option<Message>) -> Self {
+        self.on_open = on_open;
         self
     }
 
@@ -226,6 +263,20 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
         self
     }
 
+    /// What it says of itself changes with what lies round it.
+    #[must_use]
+    pub(crate) fn live(mut self, live: Option<Rc<Live>>) -> Self {
+        self.live = live;
+        self
+    }
+
+    /// Whether a field takes several lines.
+    #[must_use]
+    pub(crate) fn multiline(mut self) -> Self {
+        self.info.state.multiline = true;
+        self
+    }
+
     fn is_enabled(&self) -> bool {
         !self.info.state.disabled
     }
@@ -247,7 +298,8 @@ impl<Message, Renderer> Stop<'_, Message, Renderer> {
             return None;
         }
         let message = match (key, self.kind) {
-            (Named::Enter, Kind::Button) | (Named::Space, Kind::Button | Kind::Toggle) => {
+            (Named::Enter, Kind::Button | Kind::Heading)
+            | (Named::Space, Kind::Button | Kind::Toggle) => {
                 let message = self.on_press.as_ref()?;
                 return Some(if repeat {
                     Does::Nothing
@@ -336,6 +388,8 @@ pub(super) struct State {
     pub safe: bool,
     /// Its letter was pressed: it presses itself with the next event it sees.
     pub armed: bool,
+    /// The one that went down on it last. Another one that comes up says nothing about it.
+    finger: Option<touch::Finger>,
     /// The text of a field when a button or a finger went down on it, until that comes up.
     marked: Option<String>,
 }
@@ -344,6 +398,21 @@ impl State {
     /// Whether it can be pressed, so its letter does more than to lead there.
     pub fn presses(&self) -> bool {
         matches!(self.kind, Kind::Button | Kind::Toggle)
+    }
+
+    /// Whether another finger comes up than the one that is down on it. A button of iced takes each for
+    /// its own.
+    fn is_other(&mut self, event: &Event, over: bool) -> bool {
+        match event {
+            Event::Touch(touch::Event::FingerPressed { id, .. }) if over => {
+                self.finger = Some(*id);
+                false
+            }
+            Event::Touch(
+                touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. },
+            ) => self.finger.take_if(|own| *own == *id).is_none() && self.finger.is_some(),
+            _ => false,
+        }
     }
 }
 
@@ -374,6 +443,21 @@ impl Operation for Focused {
     }
 }
 
+/// Takes the focus from whatever has it.
+pub(crate) struct Unfocus;
+
+impl Operation for Unfocus {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn focusable(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Focusable) {
+        if state.is_focused() {
+            state.unfocus();
+        }
+    }
+}
+
 /// The text of a field of iced.
 struct Text(String);
 
@@ -401,7 +485,6 @@ pub(crate) fn has_focus<Message, Renderer: iced_core::Renderer>(
 }
 
 /// The same for a part whose controls are stops, where only its state is left.
-#[cfg(feature = "ribbon")]
 pub(crate) fn holds_focus(tree: &Tree) -> bool {
     let is_stop = tree.tag == tree::Tag::of::<State>();
     is_stop && tree.state.downcast_ref::<State>().focused || tree.children.iter().any(holds_focus)
@@ -427,6 +510,7 @@ where
             letter: self.letter,
             safe: self.safe,
             armed: false,
+            finger: None,
             marked: None,
         })
     }
@@ -443,6 +527,7 @@ where
             letter: self.letter,
             safe: self.safe,
             armed: state.armed && same,
+            finger: state.finger,
             marked: state.marked.take(),
         };
         tree.diff_children(std::slice::from_ref(&self.content));
@@ -478,6 +563,10 @@ where
         if is_reached {
             operation.custom(id, bounds, state);
         }
+        if let Some(live) = &self.live {
+            self.info.state.expanded = live.open.get();
+            focused.0 &= !live.below.get();
+        }
         access::report(operation, id, bounds, &self.info, focused.0);
         if self.kind != Kind::Field {
             content.operate(child, layout, renderer, operation);
@@ -505,16 +594,19 @@ where
             self.unmark(tree, event, layout, cursor, renderer, clipboard, viewport);
         }
         let state = tree.state.downcast_mut::<State>();
-        self.content.as_widget_mut().update(
-            &mut tree.children[0],
-            event,
-            layout,
-            cursor,
-            renderer,
-            clipboard,
-            shell,
-            viewport,
-        );
+        let taps = state.presses() || self.info.role == Role::Radio;
+        if !(taps && state.is_other(event, cursor.is_over(layout.bounds()))) {
+            self.content.as_widget_mut().update(
+                &mut tree.children[0],
+                event,
+                layout,
+                cursor,
+                renderer,
+                clipboard,
+                shell,
+                viewport,
+            );
+        }
         // The field keeps the focus itself. Only a key needs to know it.
         let is_key = self.is_reached()
             && matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
@@ -536,7 +628,10 @@ where
                 repeat,
                 ..
             }) if !shell.is_event_captured() => {
-                if let Some(does) = self.does(key, *modifiers, *repeat) {
+                if let Some(message) = self.on_open.as_ref().filter(|_| turns(event)) {
+                    shell.publish(message.clone());
+                    shell.capture_event();
+                } else if let Some(does) = self.does(key, *modifiers, *repeat) {
                     if let Does::Send(message) = does {
                         shell.publish(message.clone());
                     }

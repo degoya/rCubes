@@ -192,7 +192,8 @@ fn everything_follows_the_height_of_the_rows() {
         rig.named(Named::PageDown);
         let page = (144.0 / height) as u64;
         let went = *rig.app.inbox.chosen.cursor().expect("a cursor") - 1;
-        assert!(went == page || went == page - 1, "{more}: {went}");
+        let is_a_page = went == page || went == page - 1;
+        assert!(is_a_page, "{more}: Page Down does not go by a page");
         rig.named(Named::Home);
         rig.wheel(Point::new(100.0, 60.0), -1.0);
         let moved = before[0].1.y - rows(&mut rig)[0].1.y;

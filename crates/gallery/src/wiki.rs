@@ -28,43 +28,72 @@ macro_rules! pages {
 
 pages! {
     buttons "Buttons",
+    pressed "Toggle-group-segments",
+    split_button "Split-button",
+    link "Link",
     choices "Checkbox-radio-switch",
     text_field "Text-field",
+    text_area "Text-area",
+    search_field "Search-field",
     number_field "Number-field",
     date "Date",
+    span "Span-of-days",
     time "Time",
     slider "Slider",
+    range "Range",
     knob "Knob",
     colour_picker "Colour-picker",
+    fonts "Font",
+    path_field "Path-field",
     tooltip "Tooltip",
     popover "Popover",
     menu "Menu",
+    menu_bar "Menu-bar",
     select "Select",
     combo "Choice-with-search",
+    several "Choice-of-several",
+    suggestions "Suggestions",
+    chips "Chips",
+    moving_chips "Moving-chips",
+    chips_in_a_line "Chips-in-a-line",
+    filters "Filter-bar",
     palette "Command-palette",
     list "List",
     table "Table",
+    choosing_columns "Choosing-columns",
     moving "Moving-rows",
     tree "Tree",
+    renaming "Renaming",
     tiles "Tiles",
     path_bar "Path-bar",
     tabs "Tabs",
     ribbon "Ribbon",
     own_ribbon "Own-ribbon",
+    toolbar "Toolbar",
+    rail "Navigation-bar",
+    status "Status-bar",
     split "Split",
     sections "Sections",
     dock "Dock",
     shortcut "Shortcut",
+    drawn_keys "Drawn-keys",
     message_bar "Message-bar",
     toasts "Toasts",
     progress "Progress",
+    spinner "Ring-and-spinner",
     small_parts "Empty-view-count-and-fold",
+    card "Card",
     dialog "Dialog",
     row_of_buttons "Row-of-buttons",
+    steps "Wizard-and-steps",
     settings_page "Settings-page",
+    picture "Picture",
+    zoom "Zoom",
+    files "Place-for-files",
     texts "Text",
     icons "Icons",
     colours "Colours-and-themes",
+    designs "Designs",
     distances "Distances-and-density",
     keyboard "Keyboard-and-focus",
     testing "Testing",
@@ -72,10 +101,17 @@ pages! {
 }
 
 /// What is held together with the letter of a control. A test that takes Alt is red on a Mac.
-pub const LETTER: Modifiers = if cfg!(any(target_os = "macos", rcubes_as_mac)) {
+pub const LETTER: Modifiers = if cfg!(target_os = "macos") {
     Modifiers::ALT.union(Modifiers::CTRL)
 } else {
     Modifiers::ALT
+};
+
+/// What leads to the ends of a text and over whole words.
+pub const JUMP: Modifiers = if cfg!(target_os = "macos") {
+    Modifiers::ALT
+} else {
+    Modifiers::CTRL
 };
 
 /// Takes the pictures of all pages.
@@ -125,12 +161,19 @@ impl Shoot {
         theme: &Theme,
         mut rig: Rig<App, Message>,
     ) {
+        // Before the check, which scrolls everything back to its start.
+        let (size, dots) = rig.picture(theme, 2.0);
         let faults = rig.misfits(theme);
         self.faults
             .extend(faults.iter().map(|fault| format!("{name}: {fault}")));
-        let (size, dots) = rig.picture(theme, 2.0);
         self.pictures.push(Picture { name, size, dots });
     }
+}
+
+/// Whether these words are in sight.
+#[cfg(test)]
+pub fn shows<App, Message: Send + 'static>(rig: &mut Rig<App, Message>, words: &str) -> bool {
+    rig.texts().iter().any(|(text, _)| text == words)
 }
 
 /// What every program has round its content, and some room for the edge of the picture.
@@ -270,8 +313,9 @@ fn every_public_block_has_a_page() {
     }
     let mut missing = Vec::new();
     for module in [
-        "access", "date", "dock", "float", "focus", "icon", "input", "layout", "list", "look",
-        "notice", "path", "ribbon", "sections", "table", "text", "theme", "time",
+        "access", "chips", "date", "dock", "filter", "float", "focus", "icon", "input", "layout",
+        "list", "look", "menu_bar", "notice", "path", "pick", "rail", "ribbon", "sections",
+        "shortcut", "status", "table", "text", "theme", "time", "toolbar",
     ] {
         let file = root().join(format!("crates/rcubes/src/{module}.rs"));
         let source = fs::read_to_string(file).expect("a module");

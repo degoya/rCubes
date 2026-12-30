@@ -1,5 +1,6 @@
 //! A text field with what belongs to it.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -8,16 +9,18 @@ use iced_core::text::{Alignment, LineHeight, Renderer};
 use iced_core::widget::Id;
 use iced_core::{Color, Font, Length, Padding, Theme, border};
 use iced_widget::text::Wrapping;
-use iced_widget::text_input::{Status, Style};
+use iced_widget::text_input::{self, Status, Style};
 use iced_widget::{Column, Row, Space, Stack, Text, TextInput, container};
 
+use super::beside::{Beside, Deed};
 use super::dots::dotted_if;
 use super::leave::Leave;
-use super::{BUTTON, ICON, Numbers, icon_button};
+use super::veil::Veil;
+use super::{BUTTON, Button, ICON, Numbers, icon_button};
 use crate::Element;
 use crate::date::{self, Dates, Month};
-use crate::focus::{Label, Marked, Stop, key};
-use crate::icon::{self, Icon};
+use crate::focus::{Label, Live, Marked, Stop, key};
+use crate::icon::{self, Glyph, Icon};
 use crate::look::{self, Place};
 use crate::text::{Cut, Size, muted, shortened};
 use crate::theme::{Colors, Density, RADIUS, Role, space};
@@ -32,9 +35,9 @@ pub(crate) enum Opening<'a, Message> {
 /// A field for one line of text under its label, made by [`field`].
 pub struct Field<'a, Message> {
     pub(crate) label: Marked,
-    pub(crate) value: &'a str,
+    pub(crate) value: Cow<'a, str>,
     placeholder: &'a str,
-    on_input: Option<Rc<dyn Fn(String) -> Message + 'a>>,
+    pub(crate) on_input: Option<Rc<dyn Fn(String) -> Message + 'a>>,
     on_submit: Option<Message>,
     on_leave: Option<Message>,
     on_cancel: Option<Message>,
@@ -42,23 +45,37 @@ pub struct Field<'a, Message> {
     /// What is said about the field elsewhere, for `access`.
     pub(crate) about: Option<String>,
     error: Option<String>,
+    /// It has the edge of an error, and what is wrong stands elsewhere.
+    wrong: bool,
     unit: Option<String>,
     clear: Option<(String, Message)>,
     secret: bool,
+    reveal: Option<String>,
+    icon: Option<Glyph>,
+    /// The name of the cross of a [`search`](super::search).
+    pub(super) empties: Option<String>,
     numbers: Option<Numbers<'a>>,
     opening: Option<Opening<'a, Message>>,
+    beside: Option<Box<Button<Message>>>,
     id: Option<Id>,
     density: Density,
     width: Length,
-    look: Option<look::Field>,
+    pub(crate) look: Option<look::Field>,
+    /// What a list below it tells of itself.
+    pub(crate) live: Option<Rc<Live>>,
+    /// So much room is left for the arrow of that list.
+    pub(crate) arrow: f32,
 }
 
 /// A field for one line of text. The label stands above it and stays while somebody types. It is
-/// disabled until [`Field::on_input`] gives it a message.
-pub fn field<'a, Message>(label: impl Into<Marked>, value: &'a str) -> Field<'a, Message> {
+/// disabled until [`Field::on_input`] gives it a message. The text is lent, or made just now.
+pub fn field<'a, Message>(
+    label: impl Into<Marked>,
+    value: impl Into<Cow<'a, str>>,
+) -> Field<'a, Message> {
     Field {
         label: label.into(),
-        value,
+        value: value.into(),
         placeholder: "",
         on_input: None,
         on_submit: None,
@@ -67,15 +84,22 @@ pub fn field<'a, Message>(label: impl Into<Marked>, value: &'a str) -> Field<'a,
         help: None,
         about: None,
         error: None,
+        wrong: false,
         unit: None,
         clear: None,
         secret: false,
+        reveal: None,
+        icon: None,
+        empties: None,
         numbers: None,
         opening: None,
+        beside: None,
         id: None,
         density: Density::default(),
         width: Length::Fill,
         look: None,
+        live: None,
+        arrow: 0.0,
     }
 }
 
@@ -87,7 +111,7 @@ pub fn field<'a, Message>(label: impl Into<Marked>, value: &'a str) -> Field<'a,
 /// sends the new text like typing does, always within the limits.
 pub fn number<'a, Message>(
     label: impl Into<Marked>,
-    text: &'a str,
+    text: impl Into<Cow<'a, str>>,
     numbers: Numbers<'a>,
 ) -> Field<'a, Message> {
     Field {
@@ -100,7 +124,7 @@ pub fn number<'a, Message>(
 /// A [`field`] with a button that opens something, see [`date::field`] and [`time::field`].
 pub(crate) fn opening_field<'a, Message>(
     label: Marked,
-    text: &'a str,
+    text: impl Into<Cow<'a, str>>,
     opening: Opening<'a, Message>,
 ) -> Field<'a, Message> {
     Field {
@@ -186,6 +210,22 @@ impl<'a, Message> Field<'a, Message> {
         self
     }
 
+    /// A [`secret`](Self::secret) with a button in the field that shows the words. They are hidden
+    /// again when it is pressed once more, and when the keyboard goes elsewhere or to another window.
+    /// `access` never tells them, only whether they are shown. `name` says what the button does.
+    #[must_use]
+    pub fn reveal(mut self, name: impl Into<String>) -> Self {
+        self.reveal = Some(name.into());
+        self.secret()
+    }
+
+    /// A picture before the text, in the colour of explanations.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<Glyph>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
     /// The name for iced's `focus`, and for operations that look for the field.
     #[must_use]
     pub fn id(mut self, id: impl Into<Id>) -> Self {
@@ -208,11 +248,24 @@ impl<'a, Message> Field<'a, Message> {
     }
 }
 
-impl<Message> Field<'_, Message> {
+impl<'a, Message> Field<'a, Message> {
+    /// What is wrong with it, said by whoever has the field inside.
+    pub(crate) fn wrong(mut self, error: Option<String>) -> Self {
+        self.wrong = error.is_some();
+        self.about = error.or(self.about);
+        self
+    }
+
     /// Draws it as the program does, instead of its [`density`](Self::density).
     #[must_use]
     pub fn look(mut self, look: look::Field) -> Self {
         self.look = Some(look);
+        self
+    }
+
+    /// A button behind the field and its unit.
+    pub(crate) fn beside(mut self, button: Button<Message>) -> Self {
+        self.beside = Some(Box::new(button));
         self
     }
 
@@ -240,19 +293,26 @@ where
             help,
             about,
             error,
+            wrong,
             unit,
             clear,
             secret,
+            reveal,
+            icon,
+            empties,
             numbers,
             opening,
+            beside,
             id,
             density,
             width,
             look,
+            live,
+            arrow,
         } = field;
-        let (disabled, wrong) = (on_input.is_none(), error.is_some());
+        let (disabled, wrong) = (on_input.is_none(), wrong || error.is_some());
         let steps = numbers.map(|numbers| {
-            let send = |up| Some(on_input.as_ref()?(numbers.stepped(value, up)?));
+            let send = |up| Some(on_input.as_ref()?(numbers.stepped(&value, up)?));
             [true, false].map(send)
         });
         // The buttons in the field, one after the other.
@@ -274,6 +334,7 @@ where
                 buttons = buttons.push((!disabled).then(|| button.face()));
             }
         }
+        padding.right += arrow;
         let is_inside = match &opening {
             Some(Opening::Day(day)) => day.1.is_inside(),
             Some(Opening::Time(time)) => time.1.is_inside(),
@@ -285,6 +346,11 @@ where
             buttons = buttons.push(Space::new().width(BUTTON));
         }
         let has_buttons = clear.is_some() || steps.is_some();
+        if reveal.is_some() || empties.is_some() {
+            // The one of `Beside` lies there later.
+            padding.right += Density::Compact.control() - space::TINY;
+            buttons = buttons.push(Space::new().width(Density::Compact.control()));
+        }
         let framed = Rc::<Cell<bool>>::default();
         let seen = opening.is_some().then(|| Rc::clone(&framed));
         // While its panel has the keys, the field only looks as if it had them.
@@ -297,7 +363,7 @@ where
         // The line takes the whole height, whatever size the program chose for its text.
         let line = LineHeight::Absolute((density.control() - 4.0).into());
         // no-label: the stop below has it
-        let mut input = TextInput::new(placeholder, value)
+        let mut input = TextInput::new(placeholder, &value)
             .on_input_maybe(typed.map(|on_input| move |text| on_input(text)))
             // Never with on_leave, also when that is silent because the field is disabled.
             .on_submit_maybe(on_submit.filter(|_| on_leave.is_none()))
@@ -333,19 +399,43 @@ where
         if let Some(id) = &id {
             input = input.id(id.clone());
         }
+        if let Some(Glyph { code, font }) = icon {
+            let (size, spacing) = look
+                .as_ref()
+                .map_or((ICON.into(), space::SMALL), |look| look.icon);
+            input = input.icon(text_input::Icon {
+                font,
+                code_point: code,
+                size: Some(size),
+                spacing,
+                side: text_input::Side::Left,
+            });
+        }
+        let shown = Rc::<Cell<bool>>::default();
+        let input = match &reveal {
+            Some(_) => Veil::new(input, Rc::clone(&shown)).into(),
+            None => Element::new(input),
+        };
+        // What the cross of a search sends, and Escape as long as there is something to empty.
+        let emptied = on_input.as_ref().filter(|_| empties.is_some());
+        let emptied = emptied
+            .filter(|_| !value.is_empty())
+            .map(|on_input| on_input(String::new()));
         let mut content = dotted_if(disabled && look.is_none(), RADIUS, input);
-        if on_leave.is_some() || on_cancel.is_some() {
+        if on_leave.is_some() || on_cancel.is_some() || empties.is_some() {
             // It stays round a disabled one, so that the field in it is still the same.
             content = Element::new(Leave {
                 content,
                 on_leave: on_leave.filter(|_| !disabled),
-                on_cancel: on_cancel.filter(|_| !disabled),
+                on_cancel: emptied.clone().or(on_cancel).filter(|_| !disabled),
+                empties: emptied.is_some(),
             });
         }
         let mut stop = Stop::field(content, &label.text)
             .letter(label.letter)
             .enabled(!disabled)
             .invalid(wrong)
+            .live(live)
             .look(look.as_ref().map(|look| look.focus).unwrap_or_default());
         if let Some(id) = id {
             stop = stop.id(id);
@@ -354,7 +444,7 @@ where
             stop = stop.steps(steps);
         }
         if !secret {
-            stop = stop.value(value);
+            stop = stop.value(&*value);
         }
         let more = [&unit, &error, &help, &about].map(|words| words.as_deref());
         let more: Vec<_> = more.into_iter().flatten().collect();
@@ -367,17 +457,25 @@ where
                 .align_right(Length::Fill)
                 .center_y(Length::Fill)
         });
-        let whole = Stack::new().push(stop).push(buttons);
+        let whole = Element::from(Stack::new().push(stop).push(buttons));
+        let whole = if let Some(name) = reveal {
+            Beside::new(whole, who, name, Deed::Reveal(shown), !disabled).into()
+        } else if let Some(name) = empties {
+            let there = emptied.is_some();
+            Beside::new(whole, who, name, Deed::Empty(emptied), there).into()
+        } else {
+            whole
+        };
         let whole = match opening {
             Some(Opening::Day(day)) => {
-                date::opens(whole.into(), who, value, on_input, *day, framed).into()
+                date::opens(whole, who, &value, on_input, *day, framed).into()
             }
             Some(Opening::Time(time)) => {
                 let label = label.text.clone();
                 time::opens(
-                    whole.into(),
+                    whole,
                     (who, label),
-                    value,
+                    &value,
                     on_input,
                     *time,
                     density,
@@ -385,51 +483,79 @@ where
                 )
                 .into()
             }
-            None => Element::from(whole),
+            None => whole,
         };
+        let apart = look.as_ref().map_or(space::SMALL, |look| look.apart);
         let unit = unit.map(|unit| Text::new(unit).wrapping(Wrapping::None));
         let whole = Row::new()
             .push(whole)
             .push(unit)
-            .spacing(space::SMALL)
+            .push(beside.map(|button| *button))
+            .spacing(apart)
             .align_y(Vertical::Center);
-        let error = error.map(problem);
-        let help = help.map(|help| {
-            let words = shortened(help).size(Size::Note).style(muted);
-            words.cut(Cut::Lines(u16::MAX))
-        });
-        // The field keeps its place in the view when an error comes.
-        let words = Label::new(label).wrap(Alignment::Default);
-        let below = |first| {
-            let column = Column::new().push(first).push(error).push(help);
-            column.spacing(space::TINY)
-        };
-        let Some(look) = look else {
-            let whole = Column::new().push(words).push(below(whole));
-            return whole.spacing(space::TINY).width(width).into();
-        };
-        let words = words.underlined(look.letters);
-        let words = match look.label {
-            Some(size) => words.size(size),
-            None => words,
-        };
-        let words = words.font(look.label_font);
-        match look.place {
-            Place::Above(gap) => Column::new()
-                .push(words)
-                .push(below(whole))
-                .spacing(gap)
-                .width(width)
-                .into(),
-            Place::Beside(column, gap) => Row::new()
-                .push(container(words).width(column))
-                .push(below(whole))
-                .spacing(gap)
-                .align_y(Vertical::Center)
-                .width(width)
-                .into(),
-            Place::Hidden => below(whole).width(width).into(),
-        }
+        around(whole.into(), label, error, help, width, look.as_ref(), None)
+    }
+}
+
+/// Puts the label and what is said about it round a field. One with several lines says how far below its
+/// edge they begin, so that a label beside it stands beside the first one.
+pub(crate) fn around<'a, Message, R>(
+    whole: Element<'a, Message, R>,
+    label: Marked,
+    error: Option<String>,
+    help: Option<String>,
+    width: Length,
+    look: Option<&look::Field>,
+    lines_from: Option<f32>,
+) -> Element<'a, Message, R>
+where
+    Message: 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    let error = error.map(problem);
+    let help = help.map(|help| {
+        let words = shortened(help).size(Size::Note).style(muted);
+        words.cut(Cut::Lines(u16::MAX))
+    });
+    // The field keeps its place in the view when an error comes.
+    let words = Label::new(label).wrap(Alignment::Default);
+    let below = |first| {
+        let column = Column::new().push(first).push(error).push(help);
+        column.spacing(space::TINY)
+    };
+    let Some(look) = look else {
+        let whole = Column::new().push(words).push(below(whole));
+        return whole.spacing(space::TINY).width(width).into();
+    };
+    let words = words.underlined(look.letters);
+    let words = match look.label {
+        Some(size) => words.size(size),
+        None => words,
+    };
+    let words = words.font(look.label_font);
+    match look.place {
+        Place::Above(gap) => Column::new()
+            .push(words)
+            .push(below(whole))
+            .spacing(gap)
+            .width(width)
+            .into(),
+        Place::Beside(column, gap) => Row::new()
+            .push(
+                container(words)
+                    .width(column)
+                    .padding(Padding::ZERO.top(lines_from.unwrap_or_default())),
+            )
+            .push(below(whole))
+            .spacing(gap)
+            .align_y(if lines_from.is_some() {
+                Vertical::Top
+            } else {
+                Vertical::Center
+            })
+            .width(width)
+            .into(),
+        Place::Hidden => below(whole).width(width).into(),
     }
 }
 

@@ -51,6 +51,8 @@ pub struct Dialog<'a, Message, Renderer = iced_widget::Renderer> {
     density: Density,
     unasked: bool,
     id: Option<Id>,
+    /// The content scrolls and has its buttons itself, and this is what Escape sends without a cross.
+    pub(super) whole: Option<Option<Message>>,
 }
 
 /// A dialog with any content. The title says in a few words what it is about, and names it: one with
@@ -70,6 +72,7 @@ pub fn dialog<'a, Message, R>(
         density: Density::default(),
         unasked: false,
         id: None,
+        whole: None,
     }
 }
 
@@ -163,6 +166,7 @@ where
 {
     fn from(dialog: Dialog<'a, Message, R>) -> Self {
         let cancel = dialog.buttons.cancel.as_ref().map(|(_, on)| on.clone());
+        let cancel = cancel.or(dialog.whole.clone().flatten());
         let on_escape = dialog.close.as_ref().map(|(_, on)| on.clone()).or(cancel);
         let title = shortened(dialog.title.clone())
             .size(Step::Heading)
@@ -170,9 +174,12 @@ where
         let content = Container::new(dialog.content)
             .padding(RING)
             .width(Length::Fill);
-        let content = Scroll::new(content)
-            .width(Length::Fill)
-            .spacing(space::TINY);
+        let content: Self = if dialog.whole.is_some() {
+            content.into()
+        } else {
+            let content = Scroll::new(content).width(Length::Fill);
+            content.spacing(space::TINY).into()
+        };
         let close = dialog.close.map(|(name, on_close)| {
             let cross = icon_button(Icon::Close, name, Some(on_close));
             cross.density(dialog.density)
@@ -180,7 +187,7 @@ where
         let card = Placed {
             parts: vec![
                 title.into(),
-                content.into(),
+                content,
                 dialog.buttons.density(dialog.density).into(),
                 // Last for Tab, so the focus does not begin here.
                 close.into(),
@@ -188,6 +195,7 @@ where
             place: Box::new(place),
             keys: Vec::new(),
             row: false,
+            width: Length::Fill,
         };
         let card = Container::new(Self::new(card))
             .padding(space::LARGE)
@@ -218,7 +226,7 @@ where
     }
 }
 
-fn card_style(theme: &Theme) -> Style {
+pub(crate) fn card_style(theme: &Theme) -> Style {
     let colors = Colors::of(theme);
     let edge = border::rounded(RADIUS_LARGE).width(1);
     Style::from(Color::from(colors.get(Role::Surface)))

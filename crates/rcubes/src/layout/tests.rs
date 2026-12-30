@@ -9,7 +9,9 @@ use crate::access::{self, Node, Role};
 use crate::focus::Window;
 use crate::input::{button, field};
 
+mod cards;
 mod pages;
+mod turning;
 
 /// What lies over the page.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -136,7 +138,7 @@ fn wait() {
     crate::clock::pass(crate::focus::PAUSE);
 }
 
-fn left(rig: &mut Rig<App, Message>, label: &str) -> f32 {
+fn left<App, Message: Send + 'static>(rig: &mut Rig<App, Message>, label: &str) -> f32 {
     let node = nodes(rig).into_iter().find(|node| node.info.label == label);
     node.expect(label).bounds.x
 }

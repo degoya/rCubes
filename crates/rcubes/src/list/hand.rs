@@ -10,6 +10,7 @@ use iced_core::{Clipboard, Event as Input, Layout, Point, Rectangle, Shell, Vect
 
 use super::bar::{Extent, Hit};
 use super::keys::{Written, leads, leads_over};
+use super::rename::Remembered;
 use super::sort::Sort;
 use super::wheel::{NOTCH, Wheel};
 use super::{Event, List, Scrolled, Sight};
@@ -26,6 +27,8 @@ pub(super) enum Slot<Key> {
     Row(usize, Key),
     Heading(usize),
     Empty,
+    /// What stands below the rows.
+    Foot,
 }
 
 impl<Key: PartialEq> Slot<Key> {
@@ -69,6 +72,8 @@ pub(super) struct State<Key> {
     pub who: u64,
     pub focused: bool,
     pub offset: f64,
+    /// Where it would be if there was enough, and where it is therefore. Only for a list that goes by dots.
+    pub wished: Option<(f64, f64)>,
     /// Where it was when the rows were laid out last, and how far it could go then.
     pub laid: (f64, f64),
     /// The row at the top, how much of it is scrolled over, and how high it was then. `None` after
@@ -83,13 +88,14 @@ pub(super) struct State<Key> {
     told: Option<(Sight, Vec<Key>)>,
     pub over: Option<Key>,
     pub over_thumb: bool,
-    /// Where on the thumb it is held.
-    pub grip: Option<f32>,
+    /// The finger that holds the thumb, or the pointer, and where on it.
+    pub grip: Option<(Option<Finger>, f32)>,
     pub modifiers: Modifiers,
     pub press: Option<Press<Key>>,
     pub click: Option<(Click, Key)>,
     pub touch: Option<Touch<Key>>,
     pub sort: Sort<Key>,
+    pub renames: Remembered<Key>,
     /// The last that was heard of was a finger: no pointer is where it was.
     by_finger: bool,
     pub wheel: Wheel,
@@ -104,6 +110,7 @@ impl<Key> State<Key> {
             told: None,
             focused: false,
             offset: 0.0,
+            wished: None,
             laid: (0.0, 0.0),
             top: None,
             followed: None,
@@ -116,10 +123,16 @@ impl<Key> State<Key> {
             click: None,
             touch: None,
             sort: Sort::default(),
+            renames: Remembered::default(),
             by_finger: false,
             wheel: Wheel::default(),
             written: Written::default(),
         }
+    }
+
+    fn go(&mut self, to: f64) {
+        self.offset = to;
+        (self.top, self.wished) = (None, None);
     }
 }
 
@@ -140,22 +153,19 @@ impl<Key> Focusable for State<Key> {
 impl<Key> Scrollable for State<Key> {
     fn snap_to(&mut self, to: RelativeOffset<Option<f32>>) {
         if let Some(y) = to.y.filter(|y| y.is_finite()) {
-            self.offset = f64::from(y) * self.laid.1;
-            self.top = None;
+            self.go(f64::from(y) * self.laid.1);
         }
     }
 
     fn scroll_to(&mut self, to: AbsoluteOffset<Option<f32>>) {
         if let Some(y) = to.y.filter(|y| y.is_finite()) {
-            self.offset = f64::from(y).clamp(0.0, self.laid.1);
-            self.top = None;
+            self.go(f64::from(y).clamp(0.0, self.laid.1));
         }
     }
 
     fn scroll_by(&mut self, by: AbsoluteOffset, _: Rectangle, _: Rectangle) {
         if by.y.is_finite() {
-            self.offset = (self.offset + f64::from(by.y)).clamp(0.0, self.laid.1);
-            self.top = None;
+            self.go((self.offset + f64::from(by.y)).clamp(0.0, self.laid.1));
         }
     }
 }
@@ -272,7 +282,7 @@ where
         // The line below a row is no part of it.
         let height = plan.rows.at(line) as f32 - self.look.below();
         if self.tiles.is_none() {
-            let edge = self.look.edge;
+            let edge = (self.row_edge.as_ref()).map_or(self.look.edge, |edge| edge(line));
             let wide = self.ground(line) + edge.left..places.rows.width - edge.right;
             let high = edge.top..height - edge.bottom;
             return (wide.contains(&x) && high.contains(&deep)).then_some(line);
@@ -285,7 +295,7 @@ where
     }
 
     /// The row of a tree whose sign is at a place, and whether it is open.
-    fn sign_at(&self, places: &Places, at: Point) -> Option<(usize, bool)> {
+    pub(super) fn sign_at(&self, places: &Places, at: Point) -> Option<(usize, bool)> {
         let (shape, level) = self.tree.as_ref()?;
         if !places.rows.contains(at) {
             return None;
@@ -422,6 +432,7 @@ where
         shell: &mut Shell<'_, Message>,
     ) {
         let to = places.extent.held(to);
+        state.wished = None;
         if to != state.offset {
             state.offset = to;
             state.top = None;
@@ -478,8 +489,10 @@ where
         // What somebody sees is what was laid out.
         let places = self.places(layout.bounds(), state.laid.0);
         let cursor = self.follow(state, event, cursor, with.viewport);
+        self.click_slowly(state, event, cursor, &places, with.shell);
         if let Input::Touch(touch) = event
-            && self.touched(state, trees, (*touch, cursor), layout, &places, with)
+            && (self.bar_touched(state, *touch, cursor, &places, with)
+                || self.touched(state, trees, (*touch, cursor), layout, &places, with))
         {
             state.by_finger = true;
             with.shell.capture_event();
@@ -603,26 +616,16 @@ where
                 true
             }
             Input::Mouse(mouse::Event::ButtonPressed(Button::Left)) => {
-                let bar = self.rail(places);
-                let Some(at) = cursor.position_over(bar) else {
+                let Some(at) = cursor.position_over(self.rail(places)) else {
                     return false;
                 };
-                match extent.hit(track.height, at.y - track.y) {
-                    Hit::Thumb(on) => state.grip = Some(on),
-                    Hit::Above | Hit::Below if self.look.bar.jumps => {
-                        let middle = extent.thumb(track.height).1 / 2.0;
-                        state.grip = Some(middle);
-                        let to = extent.offset_at(track.height, at.y - track.y - middle);
-                        Self::scroll(state, places, to, shell);
-                    }
-                    Hit::Above => Self::scroll(state, places, extent.page_back(), shell),
-                    Hit::Below => Self::scroll(state, places, extent.page_on(), shell),
+                if !matches!(state.grip, Some((Some(_), _))) {
+                    self.grab(state, None, at.y, places, shell);
                 }
-                shell.request_redraw();
                 true
             }
             Input::Mouse(mouse::Event::CursorMoved { .. }) => {
-                let Some(grip) = state.grip else {
+                let Some((None, grip)) = state.grip else {
                     return false;
                 };
                 if let Some(at) = cursor.land().position() {
@@ -633,9 +636,79 @@ where
             }
             Input::Mouse(mouse::Event::ButtonReleased(Button::Left)) => {
                 shell.request_redraw();
-                state.grip.take().is_some()
+                state.grip.take_if(|(by, _)| by.is_none()).is_some()
             }
             _ => false,
+        }
+    }
+
+    /// The bar is pressed: its thumb is held from now on, or the list goes on by a page.
+    fn grab(
+        &self,
+        state: &mut State<Key>,
+        by: Option<Finger>,
+        y: f32,
+        places: &Places,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let Places { track, extent, .. } = places;
+        match extent.hit(track.height, y - track.y) {
+            Hit::Thumb(on) => state.grip = Some((by, on)),
+            Hit::Above | Hit::Below if self.look.bar.jumps => {
+                let middle = extent.thumb(track.height).1 / 2.0;
+                state.grip = Some((by, middle));
+                let to = extent.offset_at(track.height, y - track.y - middle);
+                Self::scroll(state, places, to, shell);
+            }
+            Hit::Above => Self::scroll(state, places, extent.page_back(), shell),
+            Hit::Below => Self::scroll(state, places, extent.page_on(), shell),
+        }
+        shell.request_redraw();
+    }
+
+    /// A finger does with the bar what the pointer does. Whether it is about the bar.
+    fn bar_touched(
+        &self,
+        state: &mut State<Key>,
+        touch: touch::Event,
+        cursor: mouse::Cursor,
+        places: &Places,
+        with: &mut With<'_, '_, Message, R>,
+    ) -> bool {
+        let Places { track, extent, .. } = places;
+        if !extent.scrolls() {
+            state.grip = None;
+            return false;
+        }
+        match touch {
+            touch::Event::FingerPressed { id, .. } => {
+                let at = cursor.position_over(self.rail(places));
+                if state.grip.is_some() {
+                    // The hand has the bar already. Beside it a finger may do something else.
+                    return at.is_some() || cursor.is_over(self.whole(places));
+                }
+                let is_free = state.touch.is_none()
+                    && !with.shell.is_event_captured()
+                    && cursor.is_over(*with.viewport);
+                let Some(at) = at.filter(|_| is_free) else {
+                    return false;
+                };
+                self.grab(state, Some(id), at.y, places, with.shell);
+                true
+            }
+            touch::Event::FingerMoved { id, .. } => {
+                let Some((_, grip)) = state.grip.filter(|(by, _)| *by == Some(id)) else {
+                    return false;
+                };
+                if let Some(at) = cursor.land().position() {
+                    let to = extent.offset_at(track.height, at.y - track.y - grip);
+                    Self::scroll(state, places, to, with.shell);
+                }
+                true
+            }
+            touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. } => {
+                state.grip.take_if(|(by, _)| *by == Some(id)).is_some()
+            }
         }
     }
 
@@ -729,7 +802,8 @@ where
                     state.press = Some(Press {
                         key: key.clone(),
                         from: at,
-                        drags: !state.modifiers.command() && !state.modifiers.shift(),
+                        drags: self.look.drag.any_key
+                            || !state.modifiers.command() && !state.modifiers.shift(),
                         waits,
                     });
                     if handle {
@@ -842,7 +916,7 @@ where
             let Some((_, key)) = from().zip(cursor.cloned()) else {
                 return false;
             };
-            if ctrl && self.several {
+            if (ctrl && self.several) || self.space_toggles {
                 self.tell(Event::Toggle(key), shell);
             } else {
                 let (ctrl, shift) = (false, shift && self.several);

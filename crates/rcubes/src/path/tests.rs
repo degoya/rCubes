@@ -904,6 +904,24 @@ fn it_rests_and_a_very_deep_path_stays_quick() {
         ..App::default()
     });
     assert_eq!(rig.restless(), None);
+    // The tests of one process share the fonts of iced. Each of the thousand names would wait there for
+    // the other tests, sixty times as long as the work takes. So a process of its own measures.
+    if std::env::var_os("MEASURES").is_none() {
+        let me = std::env::current_exe().expect("a test is a program");
+        let name = "path::tests::it_rests_and_a_very_deep_path_stays_quick";
+        let mut alone = std::process::Command::new(me);
+        let alone = alone.args([name, "--exact", "--nocapture"]);
+        let run = alone.env("MEASURES", "1").output().expect("it runs again");
+        let words = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success(),
+            "{words}{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        assert!(words.contains("for each event with 1000 steps"), "{words}");
+        println!("{words}");
+        return;
+    }
     let begin = Instant::now();
     for _ in 0..10 {
         rig.point(Point::new(60.0, 35.0));

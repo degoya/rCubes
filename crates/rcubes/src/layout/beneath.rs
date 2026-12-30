@@ -58,6 +58,7 @@ where
         parts,
         keys,
         row: false,
+        width: Length::Fill,
     });
     container(all).height(Length::Fill).into()
 }
@@ -94,6 +95,7 @@ where
         }),
         keys: vec![0, 1],
         row: false,
+        width: Length::Fill,
     })
 }
 

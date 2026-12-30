@@ -175,8 +175,13 @@ struct State {
     beside: Option<Place>,
     /// Where the work was when a finger went down. Some take the focus only when it is lifted.
     touched: Option<Place>,
+    /// What had the focus before a click that opened an area at once. The field gives it up by itself before
+    /// the area is there.
+    pressed: Option<Place>,
     /// The column that knows that something opened from it has the focus.
     holds: Option<Id>,
+    /// The wizards with the area that each is in, and the steps that they showed.
+    wizards: Vec<(Option<u64>, u64, u64)>,
     /// Where the caret goes in the field that got the focus back.
     caret: Option<Caret>,
     /// The size of the window.
@@ -195,6 +200,15 @@ impl State {
             let zone = survey.active();
             self.work = zone.home().map(|home| Place::of(zone, home));
         }
+    }
+
+    /// How to find what has the focus again.
+    fn had(&self, focused: Option<(&Zone, &Seen)>, caret: Option<Caret>) -> Option<Place> {
+        focused.map(|(zone, seen)| Place {
+            caret,
+            work: self.work.clone().filter(|_| seen.aside).map(Box::new),
+            ..Place::of(zone, seen)
+        })
     }
 
     /// Follows the focus to where it is now. Only beside the work the way back is needed.
@@ -275,6 +289,27 @@ impl State {
         }
     }
 
+    /// Where the focus goes because a wizard shows another step. One below an area waits until that is
+    /// gone.
+    fn turn<'a>(&mut self, survey: &'a Survey) -> Option<&'a Seen> {
+        let before = std::mem::take(&mut self.wizards);
+        let mut to = None;
+        for wizard in &survey.wizards {
+            let area = survey.area(wizard);
+            let now = (area, wizard.who, wizard.step);
+            let same = |old: &&(_, _, _)| (old.0, old.1) == (area, wizard.who);
+            let old = before.iter().find(same);
+            let old = old.copied().unwrap_or(now);
+            if old != now && survey.is_active(wizard) {
+                to = survey.turned(wizard).or(to);
+                self.wizards.push(now);
+            } else {
+                self.wizards.push(old);
+            }
+        }
+        to
+    }
+
     /// Looks which areas came and went, and moves the focus into them and back. Says whether it
     /// did. The caret is that of the field with the focus.
     fn settle(&mut self, now: Instant, caret: Option<Caret>, run: Run<'_>) -> bool {
@@ -298,11 +333,9 @@ impl State {
             work: self.work.clone().map(Box::new),
             ..place
         });
-        let mut before = focused.map(|(zone, seen)| Place {
-            caret,
-            work: self.work.clone().filter(|_| seen.aside).map(Box::new),
-            ..Place::of(zone, seen)
-        });
+        let pressed = self.pressed.take();
+        let mut before = self.had(focused, caret);
+        before = before.or(pressed);
         before = before.or_else(|| gone.clone());
         for key in areas {
             if self.open.iter().any(|open| open.key == key) {
@@ -316,6 +349,16 @@ impl State {
         self.hold(run);
 
         let active = survey.active();
+        if let Some(to) = self.turn(&survey) {
+            if active.key != was {
+                self.unasked = active.unasked;
+                self.guard = None;
+            }
+            self.clicked = None;
+            self.follow(Some((active, to)));
+            walk::give(Some(to.at), false, run);
+            return true;
+        }
         if active.key == was {
             // Below an area nothing keeps the focus.
             let stray = survey.focused().is_some_and(|(zone, _)| zone.key != was);
@@ -478,13 +521,12 @@ fn escape(event: &Event) -> bool {
     )
 }
 
-/// Whether a key may be one that shows the letters of a ribbon.
-#[cfg(feature = "ribbon")]
+/// Whether a key may be one that shows the letters of a ribbon or leads into a menu bar.
 fn shows_letters(event: &Event) -> bool {
-    let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event else {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
         return false;
     };
-    matches!(key, Key::Named(Named::Alt | Named::F10))
+    matches!(key, Key::Named(Named::Alt | Named::F10)) || letters::held(*modifiers)
 }
 
 /// Tab as `false`, Shift+Tab as `true`.
@@ -518,7 +560,9 @@ where
             work: None,
             beside: None,
             touched: None,
+            pressed: None,
             holds: None,
+            wizards: Vec::new(),
             caret: None,
             size: Size::ZERO,
         })
@@ -605,7 +649,6 @@ where
             state.led = Led::No;
             walk::follow(&mut run);
         }
-        #[cfg(feature = "ribbon")]
         if shows_letters(event) {
             walk::Cover::tell(&mut run);
         }
@@ -619,8 +662,12 @@ where
             Event::Touch(touch::Event::FingerPressed { position, .. }) => Some(Some(*position)),
             _ => None,
         };
+        let mut before = None;
         if clicked.is_some() {
-            state.note(&Survey::of(&mut run));
+            let survey = Survey::of(&mut run);
+            state.note(&survey);
+            let caret = caret::of::<Renderer::Paragraph>(child);
+            before = state.had(survey.focused(), caret);
         }
         content.as_widget_mut().update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
@@ -629,7 +676,11 @@ where
             state.clicked = clicked;
             state.guard = None;
             let work = state.work.clone();
-            state.follow(look(content, child, place, renderer).focused());
+            let survey = look(content, child, place, renderer);
+            state.follow(survey.focused());
+            let is_open = |area: &Zone| state.open.iter().any(|open| Some(open.key) == area.key);
+            let opened = !survey.areas().iter().all(is_open);
+            state.pressed = before.filter(|_| opened);
             state.touched = work.filter(|_| matches!(event, Event::Touch(_)));
         }
         if matches!(event, Event::Touch(touch::Event::FingerLifted { .. }))
@@ -659,6 +710,13 @@ where
         }
         if walk::goes(event) && shell.is_event_captured() {
             state.led = Led::Key;
+            walk::follow(&mut |operation| everywhere(content, child, place, renderer, operation));
+        }
+        // A field of several lines that somebody writes in may be higher than the page around it shows.
+        // Only one whose caret has just moved tells its place.
+        if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
+            && shell.input_method().is_enabled()
+        {
             walk::follow(&mut |operation| everywhere(content, child, place, renderer, operation));
         }
         if let Some(back) = tab(event)

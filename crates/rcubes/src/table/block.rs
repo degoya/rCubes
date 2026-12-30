@@ -12,7 +12,7 @@ use super::fit::{Width, Wish, fit};
 use super::head::{Head, Title};
 use crate::Element;
 use crate::icon::Glyph;
-use crate::list::{self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Restyle};
+use crate::list::{self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle};
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::Density;
 
@@ -113,6 +113,10 @@ type Around<'a, Message, R> = (
     Rc<dyn Fn(usize, Element<'a, Message, R>) -> Element<'a, Message, R> + 'a>,
 );
 type Widths<'a, Of> = Rc<dyn Fn(f32) -> Vec<(Of, f32)> + 'a>;
+/// Gives the rows the field for a name. It gets where the column begins in a row, and how wide it is, if the
+/// table shows it.
+type Renames<'a, Key, Message, R> =
+    Rc<dyn Fn(List<'a, Key, Message, R>, Option<(f32, f32)>) -> List<'a, Key, Message, R> + 'a>;
 type Groups<'a, Message, R> = (Cow<'a, [Group]>, Part<'a, usize, Message, R>);
 
 /// Rows with columns below a head. See the [module](super).
@@ -139,6 +143,8 @@ pub struct Table<'a, Key, Of, Message, Renderer = iced_widget::Renderer> {
     moves: Moves<'a, Key>,
     around: Option<Around<'a, Message, Renderer>>,
     widths: Option<Widths<'a, Of>>,
+    rename: Option<(Of, Renames<'a, Key, Message, Renderer>)>,
+    slow_clicks: bool,
 }
 
 impl<'a, Key, Of, Message, Renderer> Table<'a, Key, Of, Message, Renderer>
@@ -179,6 +185,8 @@ where
             moves: Moves::default(),
             around: None,
             widths: None,
+            rename: None,
+            slow_clicks: false,
         }
     }
 
@@ -324,6 +332,33 @@ where
         self
     }
 
+    /// A field in this column of one row, to give the row another name, as with [`List::rename`]. When the
+    /// column has no room in the table, the field takes the whole row.
+    #[must_use]
+    pub fn rename(mut self, column: Of, rename: Option<Rename<'a, Key, Message>>) -> Self
+    where
+        Message: Clone,
+    {
+        self.rename = rename.map(|rename| {
+            let renames = move |list: List<'a, Key, Message, Renderer>, place| {
+                list.rename(Some(match place {
+                    Some((left, width)) => rename.clone().inside(left, width),
+                    None => rename.clone(),
+                }))
+            };
+            let renames: Renames<'a, Key, Message, Renderer> = Rc::new(renames);
+            (column, renames)
+        });
+        self
+    }
+
+    /// Two slow clicks on a row send [`list::Event::Rename`], as with [`List::slow_clicks`].
+    #[must_use]
+    pub fn slow_clicks(mut self) -> Self {
+        self.slow_clicks = true;
+        self
+    }
+
     /// The columns that have room in a table so wide, with their widths.
     fn shown(&self, width: f32) -> Vec<(Column<Of>, f32)> {
         let sorted = self.sorted.as_ref().map(|(by, _)| by);
@@ -374,6 +409,14 @@ where
             .into_iter()
             .map(|(column, width)| (column.id, column.align, width))
             .collect();
+        let rename = self.rename.as_ref().map(|(of, rename)| {
+            let at = columns.iter().position(|(id, ..)| id == of);
+            let place = at.map(|at| {
+                let left = columns[..at].iter().map(|(.., width)| width + gap);
+                (before + left.sum::<f32>(), columns[at].2)
+            });
+            (Rc::clone(rename), place)
+        });
         let row = move |at: usize| -> Element<'a, Message, Renderer> {
             let cells = columns.iter().map(|(id, align, width)| {
                 container(cell(at, id))
@@ -402,6 +445,10 @@ where
         list.heights = self.heights.clone();
         list.row_style = self.row_style.clone();
         list.moves = self.moves.clone();
+        list.slow_clicks = self.slow_clicks;
+        if let Some((rename, place)) = rename {
+            list = rename(list, place);
+        }
         if let Some(id) = &self.id {
             list = list.id(id.clone());
         }

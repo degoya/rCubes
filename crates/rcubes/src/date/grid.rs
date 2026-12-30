@@ -16,7 +16,7 @@ use super::{Day, Month, WeekRule, Weekday};
 use crate::Element;
 use crate::access::{self, Info, Role};
 use crate::float::Tooltip;
-use crate::focus::{Spot, key};
+use crate::focus::{Held, Spot, key};
 use crate::input::{icon_button, quietly};
 use crate::look::{self, DayStatus, Focus};
 use crate::text::{Size as Step, shortened};
@@ -52,7 +52,11 @@ struct State {
     /// Where the keys are. Its month shows.
     day: Day,
     /// What the program said last: where to go, and what is chosen.
-    said: [Option<Day>; 2],
+    said: [Option<Day>; 3],
+    /// One end of a span that has no other one yet.
+    begun: Option<Day>,
+    /// Where the pointer or the keys were last, so where the span would end.
+    tip: Day,
     focused: bool,
     /// A click gave the focus, so it does not show.
     quiet: bool,
@@ -129,8 +133,13 @@ impl<'a, Message, R> Grid<'a, Message, R> {
 
     fn takes_focus(&self) -> bool {
         self.keys == Keys::Focus
-            && self.month.on_choose.is_some()
+            && self.month.is_enabled()
             && !matches!(self.look.focus, Focus::Program)
+    }
+
+    fn said(&self) -> [Option<Day>; 3] {
+        let last = self.month.span.as_ref().and_then(|span| span.chosen[1]);
+        [self.month.at, self.month.chosen, last]
     }
 
     fn weeks(&self) -> f32 {
@@ -195,6 +204,7 @@ impl<'a, Message, R> Grid<'a, Message, R> {
     /// The keys are on this day now.
     fn go(&self, state: &mut State, to: Day, shell: &mut Shell<'_, Message>) {
         let to = self.month.within(to);
+        state.tip = to;
         if to == state.day {
             return;
         }
@@ -208,6 +218,15 @@ impl<'a, Message, R> Grid<'a, Message, R> {
     }
 
     fn choose(&self, state: &mut State, day: Day, shell: &mut Shell<'_, Message>) {
+        if let Some(span) = self.month.span.as_ref().filter(|_| self.month.is_open(day)) {
+            self.go(state, day, shell);
+            match state.begun.take() {
+                Some(other) => shell.publish((span.send)([other.min(day), other.max(day)])),
+                None => state.begun = Some(day),
+            }
+            shell.request_redraw();
+            return;
+        }
         if let Some(on_choose) = &self.month.on_choose
             && self.month.is_open(day)
         {
@@ -238,6 +257,8 @@ impl<'a, Message, R> Grid<'a, Message, R> {
             Named::ArrowDown => day.plus_days(7),
             Named::Home => day.first_of_month(),
             Named::End => day.last_of_month(),
+            // Alone the month lets go of the day. Below a field it closes, and with it all of that.
+            Named::Escape if self.keys == Keys::Focus => return state.begun.take().is_some(),
             Named::Enter | Named::Space => {
                 // The key that opened it may still be down.
                 if !repeat {
@@ -251,9 +272,66 @@ impl<'a, Message, R> Grid<'a, Message, R> {
         true
     }
 
+    /// The first and the last day of the span that shows. An open end is as far away as can be.
+    fn span(&self, state: &State) -> Option<[Day; 2]> {
+        let span = self.month.span.as_ref()?;
+        let held = state.press.as_ref().filter(|press| press.finger.is_none());
+        let held = held.map(|press| press.day).filter(|day| *day != state.tip);
+        if let Some(begun) = state.begun.or(held) {
+            return Some([begun.min(state.tip), begun.max(state.tip)]);
+        }
+        match span.chosen {
+            [None, None] => None,
+            [first, last] => {
+                let (first, last) = (first.unwrap_or(Day::MIN), last.unwrap_or(Day::MAX));
+                (first <= last).then_some([first, last])
+            }
+        }
+    }
+
+    /// Whether it is an end that was taken already.
+    fn is_end(&self, state: &State, day: Day) -> bool {
+        match (&self.month.span, state.begun) {
+            (Some(_), Some(begun)) => begun == day,
+            (Some(span), None) => span.chosen.contains(&Some(day)),
+            (None, _) => self.month.chosen == Some(day),
+        }
+    }
+
+    /// The corners of a day: straight where the days between both ends join it.
+    fn corners(&self, state: &State, day: Day, radius: f32) -> Border {
+        let [mut left, mut right] = [radius; 2];
+        if let Some([first, last]) = self.span(state).filter(|[first, last]| first < last) {
+            if day == first {
+                right = 0.0;
+            }
+            if day == last {
+                left = 0.0;
+            }
+        }
+        let corners = iced_core::border::Radius::default().left(left).right(right);
+        Border::default().rounded(corners)
+    }
+
+    /// The span in words, for whoever cannot see it.
+    fn span_words(&self, state: &State) -> Option<String> {
+        let span = self.month.span.as_ref()?;
+        let [first, last] = match state.begun {
+            Some(begun) => [Some(begun), None],
+            None => span.chosen,
+        };
+        let words = |day: Option<Day>| day.map(|day| self.month.words.day(day));
+        let words = [words(first), words(last)].map(Option::unwrap_or_default);
+        let words = words.join(" – ");
+        (first.or(last).is_some()).then(|| words.trim().to_owned())
+    }
+
     fn status(&self, state: &State, day: Day) -> DayStatus {
+        let chosen = self.is_end(state, day);
+        let span = self.span(state);
         DayStatus {
-            chosen: self.month.chosen == Some(day),
+            chosen,
+            within: !chosen && span.is_some_and(|[first, last]| first <= day && day <= last),
             today: self.month.today == day,
             outside: (day.year(), day.month()) != (state.day.year(), state.day.month()),
             disabled: !self.month.is_open(day),
@@ -325,7 +403,9 @@ where
         tree::State::new(State {
             who: self.who,
             day: self.month.start(),
-            said: [self.month.at, self.month.chosen],
+            said: self.said(),
+            begun: self.month.span.as_ref().and_then(|span| span.begun),
+            tip: self.month.start(),
             focused: false,
             quiet: false,
             over: None,
@@ -347,15 +427,21 @@ where
             };
             return;
         }
-        let said = [self.month.at, self.month.chosen];
-        for (now, before) in said.iter().zip(state.said) {
+        let said = self.said();
+        // Whoever has just taken a day stays there, whichever end it is.
+        let is_end = self.month.span.is_some() && self.is_end(state, state.day);
+        let counts = if is_end { 1 } else { said.len() };
+        for (now, before) in said.iter().zip(state.said).take(counts) {
             if let Some(day) = now.filter(|_| *now != before) {
-                state.day = day;
+                (state.day, state.tip) = (day, day);
                 break;
             }
         }
         state.said = said;
         state.day = self.month.within(state.day);
+        if self.month.span.is_none() {
+            state.begun = None;
+        }
         state.focused &= self.takes_focus();
     }
 
@@ -416,17 +502,21 @@ where
         if self.takes_focus() {
             operation.focusable(id, bounds, state);
         }
+        if state.focused && state.begun.is_some() {
+            operation.custom(None, bounds, &mut Held);
+        }
         let has_keys = state.focused || self.keys == Keys::All;
         let is_seen = self.keys == Keys::All || state.focused && !state.quiet;
         let mut grid = info(Role::Grid, self.month.label.clone());
         grid.state.value = Some(self.month.words.month(state.day));
-        grid.state.disabled = self.month.on_choose.is_none();
+        grid.state.disabled = !self.month.is_enabled();
+        grid.description = self.span_words(state);
         access::report(operation, id, bounds, &grid, false);
         for (day, place) in self.days(state.day, bounds) {
             let status = self.status(state, day);
             let mut cell = info(Role::GridCell, self.month.words.day(day));
             cell.description = status.today.then(|| self.month.words.today());
-            cell.state.checked = Some(status.chosen);
+            cell.state.checked = Some(status.chosen || status.within);
             cell.state.disabled = status.disabled;
             let focused = has_keys && status.cursor;
             if is_seen && status.cursor {
@@ -543,6 +633,9 @@ where
         let seen = over.filter(|_| !matches!(event, Event::Touch(_)));
         if seen != state.over && !matches!(event, Event::Keyboard(_)) {
             state.over = seen;
+            if let Some(day) = seen {
+                state.tip = day;
+            }
             shell.request_redraw();
         }
         if shell.is_event_captured() {
@@ -587,7 +680,17 @@ where
                     }
                     _ => over == Some(press.day),
                 };
-                if takes {
+                // A drag from one day to another is a span.
+                let other = over.filter(|day| {
+                    self.month.span.is_some()
+                        && state.begun.is_none()
+                        && press.finger.is_none()
+                        && *day != press.day
+                });
+                if let Some(day) = other {
+                    self.choose(state, press.day, shell);
+                    self.choose(state, day, shell);
+                } else if takes {
                     self.choose(state, press.day, shell);
                 }
                 shell.capture_event();
@@ -704,13 +807,52 @@ where
             }
         }
         let mut frame = None;
+        if let Some([first, last]) = self.span(state) {
+            let (ground, edge) = self.look.between.style(theme, ());
+            let days = self.days(state.day, bounds);
+            for (day, place) in days.filter(|(day, _)| first <= *day && *day <= last) {
+                let room = less(place, self.look.inset.0);
+                // Whole dots, or a line shows where two of them meet.
+                // It ends where the ground of an end begins, or both are darker than one of them.
+                let end = self.look.day.style(theme, self.status(state, day)).ground;
+                let half = if end.is_some() { room.width / 2.0 } else { 0.0 };
+                let from = if day == first {
+                    place.center_x() + half
+                } else {
+                    place.x.round()
+                };
+                let to = if day == last {
+                    place.center_x() - half
+                } else {
+                    (place.x + place.width).round()
+                };
+                let part = |y, height| Rectangle {
+                    x: from,
+                    y,
+                    width: to - from,
+                    height,
+                };
+                if to > from {
+                    let none = Border::default();
+                    fill(renderer, part(room.y, room.height), none, ground.into());
+                    let below = room.y + room.height - 1.0;
+                    for y in [room.y, below] {
+                        fill(renderer, part(y, 1.0), none, edge.into());
+                    }
+                }
+            }
+        }
         for (day, place) in self.days(state.day, bounds) {
             let status = self.status(state, day);
             let style = self.look.day.style(theme, status);
             let ground = less(place, self.look.inset.0);
             if let Some(color) = style.ground {
-                let border = Border::default().rounded(style.radius);
-                fill(renderer, ground, border, color);
+                fill(
+                    renderer,
+                    ground,
+                    self.corners(state, day, style.radius),
+                    color,
+                );
             }
             if let Some(color) = style.disc {
                 let side = ground.height;

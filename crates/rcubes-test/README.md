@@ -9,7 +9,7 @@ Tests the windows of programs with [iced](https://iced.rs) without a screen. It 
 
 ```toml
 [dev-dependencies]
-rcubes-test = "0.3"
+rcubes-test = "0.4"
 ```
 
 **[Testing](https://github.com/degoya/rcubes/wiki/Testing) in the wiki** has a whole example and all calls.

@@ -1,17 +1,19 @@
 //! Says when somebody leaves a text field, which the one of iced does not.
 
 use iced_core::keyboard::{self, Key, key::Named};
-use iced_core::widget::Tree;
+use iced_core::widget::{Operation, Tree};
 use iced_core::{Clipboard, Event, Layout, Rectangle, Shell, Theme, Widget, mouse, touch};
 
 use crate::Element;
-use crate::focus::has_focus;
+use crate::focus::{Held, has_focus};
 
 /// Goes round a field that has the keyboard itself.
 pub(super) struct Leave<'a, Message, Renderer> {
     pub content: Element<'a, Message, Renderer>,
     pub on_leave: Option<Message>,
     pub on_cancel: Option<Message>,
+    /// Escape empties the field, so a dialog round it does not take the key before.
+    pub empties: bool,
 }
 
 impl<Message: Clone, Renderer> Leave<'_, Message, Renderer> {
@@ -33,18 +35,25 @@ where
     Message: Clone,
     Renderer: iced_core::Renderer,
 {
-    pass_on!(
-        children,
-        size,
-        layout,
-        operate,
-        mouse_interaction,
-        draw,
-        overlay
-    );
+    pass_on!(children, size, layout, mouse_interaction, draw, overlay);
 
     fn diff(&self, tree: &mut Tree) {
         tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let child = &mut tree.children[0];
+        let content = self.content.as_widget_mut();
+        content.operate(child, layout, renderer, operation);
+        if self.empties && has_focus(&mut self.content, child, layout, renderer) {
+            operation.custom(None, layout.bounds(), &mut Held);
+        }
     }
 
     fn update(

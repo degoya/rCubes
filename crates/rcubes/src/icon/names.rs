@@ -22,6 +22,7 @@ pub enum Icon {
     Export,
     File,
     Filter,
+    Fit,
     Folder,
     FolderAdd,
     Forward,
@@ -33,6 +34,7 @@ pub enum Icon {
     Key,
     Keyboard,
     Language,
+    Less,
     Link,
     Lock,
     Menu,
@@ -44,6 +46,7 @@ pub enum Icon {
     OpenExternal,
     Paste,
     Pause,
+    Picture,
     Play,
     Plugin,
     Print,
@@ -63,6 +66,7 @@ pub enum Icon {
     Success,
     Sync,
     Theme,
+    Turn,
     Undo,
     Unfold,
     Unlock,
@@ -72,7 +76,7 @@ pub enum Icon {
 }
 
 /// How many there are.
-pub const COUNT: u32 = 65;
+pub const COUNT: u32 = 69;
 
 impl Icon {
     /// Its place in the font `icons.ttf`.

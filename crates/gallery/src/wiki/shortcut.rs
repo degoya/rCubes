@@ -120,7 +120,7 @@ pub fn pictures(shoot: &mut Shoot) {
 #[test]
 fn a_mac_shows_signs_and_the_others_words() {
     let chord = "Ctrl+Shift+N".parse().expect("a chord");
-    let mac = cfg!(any(target_os = "macos", rcubes_as_mac));
+    let mac = cfg!(target_os = "macos");
     assert_eq!(shown(&chord), if mac { "⇧⌘N" } else { "Ctrl+Shift+N" });
 }
 

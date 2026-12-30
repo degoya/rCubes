@@ -13,7 +13,7 @@ use iced_widget::{Row, container, space};
 
 use crate::Element;
 use crate::icon::{Icon, icon};
-use crate::list::{Chosen, Event, Keys, List, Sight};
+use crate::list::{Chosen, Event, Keys, List, Rename, Sight};
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::{Colors, Density, Role};
 
@@ -109,6 +109,22 @@ impl<'a, Key, Message, Renderer> Tree<'a, Key, Message, Renderer> {
     pub fn sign(mut self, sign: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a) -> Self {
         self.sign = Some(Box::new(sign));
         self
+    }
+
+    /// A field where the name of one row stands, as [`List::rename`]. It begins behind the arrow.
+    #[must_use]
+    pub fn rename(self, rename: Option<Rename<'a, Key, Message>>) -> Self
+    where
+        Message: Clone + 'a,
+        Renderer: text::Renderer<Font = Font> + 'a,
+    {
+        self.with(|list| list.rename(rename))
+    }
+
+    /// Two slow clicks send [`Event::Rename`], as [`List::slow_clicks`].
+    #[must_use]
+    pub fn slow_clicks(self) -> Self {
+        self.with(List::slow_clicks)
     }
 
     /// Only one row can be chosen.

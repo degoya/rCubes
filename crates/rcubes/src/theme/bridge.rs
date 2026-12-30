@@ -4,7 +4,7 @@ use iced_core::theme::Palette;
 use iced_core::theme::palette::{Extended, Pair};
 use iced_core::{Color, Theme};
 
-use super::{Colors, Rgb, Role};
+use super::{Colors, Rgb, Role, TEXT};
 
 impl From<Rgb> for Color {
     fn from(rgb: Rgb) -> Self {
@@ -35,7 +35,8 @@ impl Colors {
     }
 
     /// The roles of a theme. For one that [`Colors::theme`] made they are exactly its colours,
-    /// for another one the nearest that iced has.
+    /// for another one the nearest that iced has. Secondary text that is too pale to be read on the
+    /// background and on surfaces gets the nearest shade that can be.
     pub fn of(theme: &Theme) -> Self {
         let (plain, all) = (theme.palette(), theme.extended_palette());
         let mut colors = Self::LIGHT;
@@ -53,6 +54,10 @@ impl Colors {
         ] {
             colors.set(role, rgb(color));
         }
+        // That of most themes of iced is too pale to be read.
+        let grounds = [Role::Background, Role::Surface].map(|role| colors.get(role));
+        let muted = colors.get(Role::TextMuted).readable(&grounds, TEXT);
+        colors.set(Role::TextMuted, muted);
         colors
     }
 }
@@ -136,5 +141,21 @@ mod tests {
                 assert!(contrast >= wanted, "{name}: {contrast:.2}");
             }
         }
+    }
+
+    /// Those of iced are made for its own controls: the secondary text of most is too pale.
+    #[test]
+    fn secondary_text_can_be_read_in_every_theme_of_iced() {
+        let mut pale = Vec::new();
+        for theme in Theme::ALL {
+            let colors = Colors::of(theme);
+            for ground in [Role::Background, Role::Surface] {
+                let contrast = colors.get(Role::TextMuted).contrast(colors.get(ground));
+                if contrast < 4.5 {
+                    pale.push(format!("{theme}, {ground:?}: {contrast:.2}"));
+                }
+            }
+        }
+        assert!(pale.is_empty(), "\n{}", pale.join("\n"));
     }
 }

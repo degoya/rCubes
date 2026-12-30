@@ -1266,6 +1266,8 @@ where
                 on_close: None,
                 field: None,
                 shape: Shape {
+                    stands: None,
+                    in_place: false,
                     label: self.tabs.more.as_ref().map_or("", |more| &more.words),
                     look: &self.look.list,
                     wide: false,

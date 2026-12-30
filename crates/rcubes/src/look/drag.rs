@@ -30,6 +30,9 @@ pub struct Drag {
     pub(crate) letter: Option<f32>,
     pub(crate) alone: bool,
     pub(crate) below: f32,
+    pub(crate) any_key: bool,
+    pub(crate) goes_on: bool,
+    pub(crate) line_alone: bool,
 }
 
 impl Default for Drag {
@@ -61,6 +64,9 @@ impl Drag {
             letter: None,
             alone: false,
             below: 0.0,
+            any_key: false,
+            goes_on: false,
+            line_alone: false,
         }
     }
 
@@ -118,6 +124,28 @@ impl Drag {
     #[must_use]
     pub fn below(mut self, dots: f32) -> Self {
         self.below = dots;
+        self
+    }
+
+    /// A row is dragged also when Ctrl or Shift was held as the button went down. Else such a press only
+    /// chooses.
+    #[must_use]
+    pub fn any_key(mut self) -> Self {
+        self.any_key = true;
+        self
+    }
+
+    /// What is in the hand stays there when another window comes to the front, else it is put back.
+    #[must_use]
+    pub fn goes_on(mut self) -> Self {
+        self.goes_on = true;
+        self
+    }
+
+    /// The line shows in a list without rows, too, where what comes from elsewhere would be the first one.
+    #[must_use]
+    pub fn line_alone(mut self) -> Self {
+        self.line_alone = true;
         self
     }
 }

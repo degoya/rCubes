@@ -91,6 +91,8 @@ fn names<'a>() -> Element<'a, ()> {
 | `.cut(Cut)` | What goes when there is no room |
 | `.size(Size)` | Beside the size of the text in the window, so it needs no `body` |
 | `.font(font)` | Another font |
+| `.notes_short(cell)` | Writes into an `Rc<Cell<bool>>` whether it is short, each time it is laid out |
+| `.as_is()` | Leaves hidden characters hidden. Only for words that nobody else can choose. |
 | `.width(Length)` | As wide as its text without a call, and at most as wide as its room |
 | `reveal(words)` | For one line: also writes out line breaks and tabs, and a long row of blanks as one |
 | `reveal_lines(words)` | For text over several lines: breaks, tabs and blanks stay |

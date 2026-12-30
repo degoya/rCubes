@@ -13,12 +13,17 @@ use crate::icon::Icon;
 use crate::look;
 use crate::theme::{Colors, Density};
 
+mod area;
 mod color;
 #[cfg(feature = "knob")]
 mod knob;
 mod leave;
 mod number;
+mod pressed;
+mod range;
+mod search;
 mod slider;
+mod zoom;
 
 #[derive(Default)]
 struct App {
@@ -120,7 +125,7 @@ fn focused(rig: &mut Rig<App, Message>) -> Option<String> {
     nodes.next().map(|node| node.info.label)
 }
 
-fn letter(rig: &mut Rig<App, Message>, letter: &str) {
+fn letter<App, Message: Send + 'static>(rig: &mut Rig<App, Message>, letter: &str) {
     rig.press(Key::Character(letter.into()), HELD);
 }
 
@@ -573,15 +578,23 @@ fn every_state_can_be_read() {
 /// A word is marked with a double click, and before the button comes up the text gets shorter.
 #[test]
 fn a_text_that_gets_shorter_under_the_pointer_is_no_trouble() {
+    // iced takes the time of the machine for a double click. When that is busy the two may be too far
+    // from each other, and then they mark nothing. So it is done again until they were surely near.
     let marked = || {
-        let mut rig = rig(App {
-            name: "a letter".into(),
-            ..App::default()
-        });
-        let at = Point::new(50.0, 126.0);
-        rig.click(at);
-        rig.hold(at, iced_core::mouse::Button::Left);
-        (rig, at)
+        for _ in 0..1000 {
+            let mut rig = rig(App {
+                name: "a letter".into(),
+                ..App::default()
+            });
+            let at = Point::new(50.0, 126.0);
+            let begin = std::time::Instant::now();
+            rig.click(at);
+            rig.hold(at, iced_core::mouse::Button::Left);
+            if begin.elapsed() < std::time::Duration::from_millis(300) {
+                return (rig, at);
+            }
+        }
+        panic!("the machine is too slow for a double click");
     };
     let (mut rig, at) = marked();
     rig.write("b");
@@ -596,4 +609,31 @@ fn a_text_that_gets_shorter_under_the_pointer_is_no_trouble() {
     rig.point(at + iced_core::Vector::new(2.0, 0.0));
     rig.write("c");
     assert_eq!(rig.app.name, "c");
+}
+
+#[test]
+fn a_field_takes_a_text_that_is_made_just_now() {
+    fn view((count, name): &(u32, String)) -> Element<'_, u32> {
+        let numbers = super::Numbers::new(super::Separators::ENGLISH);
+        column![
+            field("Songs", format!("{count} songs")).on_input(|_| 1),
+            super::number("Count", count.to_string(), numbers).on_input(|_| 2),
+            super::search("Search", format!("{count}"), "Empty").on_input(|_| 3),
+            // And one that it lends, as before.
+            field("Name", name).on_input(|_| 4),
+        ]
+        .into()
+    }
+    let mut rig = Rig::new(
+        (7, "Mia".to_owned()),
+        view,
+        |_, _| Task::none(),
+        (300.0, 400.0),
+    );
+    let told = rig.result(access::tree()).unwrap_or_default();
+    let values: Vec<_> = told
+        .iter()
+        .filter_map(|node| node.info.state.value.clone())
+        .collect();
+    assert_eq!(values, ["7 songs", "7", "7", "Mia"]);
 }

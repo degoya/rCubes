@@ -8,7 +8,7 @@ use super::*;
 use crate::float::REACH;
 use crate::icon::Icon;
 use crate::look;
-use crate::theme::{Colors, EDGE, Role as Colour, TEXT};
+use crate::theme::{Colors, Density, EDGE, Role as Colour, TEXT};
 
 struct App {
     open: bool,
@@ -720,4 +720,66 @@ mod kept_submenu {
         rig.frame();
         assert_eq!(focused(&mut rig), "Home");
     }
+}
+
+/// The dot of the one that holds stands where the tick would, so nothing else moves.
+#[test]
+fn a_dot_takes_the_place_of_the_tick() {
+    fn sizes(of: fn(Entry<Message>, bool) -> Entry<Message>) -> Vec<Item<Message>> {
+        let small = of(entry("Small"), false);
+        vec![small.into(), of(entry("Large"), true).into()]
+    }
+    let mut ticked = open(|_| sizes(Entry::checked));
+    let mut dotted = open(|_| sizes(Entry::chosen));
+    let state = |rig: &mut _, name| node(rig, name).info.state.checked;
+    assert_eq!(state(&mut dotted, "Small"), Some(false));
+    assert_eq!(state(&mut dotted, "Large"), Some(true));
+    let place = |rig: &mut _| node(rig, "Large").bounds;
+    let row = place(&mut dotted);
+    assert_eq!(row, place(&mut ticked));
+    let (size, tick) = ticked.picture(&Theme::Light, 1.0);
+    let (_, dot) = dotted.picture(&Theme::Light, 1.0);
+    let others = tick.chunks(4).zip(dot.chunks(4)).enumerate();
+    let others = others.filter(|(_, (tick, dot))| tick != dot);
+    let places: Vec<_> = others
+        .map(|(at, _)| (at as u32 % size.width, at as u32 / size.width))
+        .collect();
+    assert!(places.len() > 20, "a dot is no tick");
+    for (x, y) in places {
+        let at = Point::new(x as f32, y as f32);
+        let mark = Rectangle { width: 26.0, ..row };
+        assert!(mark.contains(at), "{at:?} is outside of {mark:?}");
+    }
+}
+
+/// Keys are drawn only when the program wants it, and the words before them keep their room.
+#[test]
+fn keys_are_drawn_as_keys() {
+    fn items(_: &App) -> Vec<Item<Message>> {
+        let deep = Entry::submenu("Send to", vec![entry("Archive").into()]);
+        vec![
+            entry("Copy").shortcut("Ctrl+C").into(),
+            entry("Paste without the formats")
+                .shortcut("Ctrl+Alt+V")
+                .into(),
+            deep.into(),
+            Entry::new("Undo", None).shortcut("Ctrl+Z").into(),
+        ]
+    }
+    let mut words = open(items);
+    let mut keys = open(items);
+    for density in Density::ALL {
+        keys.app.look = Some(look::Menu::usual(density).drawn_keys());
+        keys.frame();
+        assert!(keys.misfits(&Theme::Light).is_empty());
+    }
+    keys.app.look = Some(look::Menu::usual(Density::default()).drawn_keys());
+    keys.frame();
+    let picture = |rig: &mut Rig<App, Message>| rig.picture(&Theme::Light, 1.0).1;
+    assert_ne!(picture(&mut words), picture(&mut keys));
+    let wide = |rig: &mut _| node(rig, "Copy").bounds.width;
+    assert!(wide(&mut keys) > 200.0);
+    // Whoever cannot see them hears the same.
+    let told = |rig: &mut Rig<App, Message>| node(rig, "Copy").info;
+    assert_eq!(told(&mut words), told(&mut keys));
 }

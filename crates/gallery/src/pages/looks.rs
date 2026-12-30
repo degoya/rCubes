@@ -8,11 +8,13 @@ use rcubes::float::{Entry, Item, Menu, Select, Tooltip};
 use rcubes::icon::{Icon, icon};
 use rcubes::input::{self, Check};
 use rcubes::list::{self, Arrows, Chosen, Keys};
+use rcubes::menu_bar::{self, Lead, MenuBar, Title};
 use rcubes::palette::{self, Finder, Palette};
 use rcubes::split::{At, Split};
 use rcubes::table::{Column, Table, Width};
 use rcubes::tabs::{Tab, Tabs};
 use rcubes::theme::space;
+use rcubes::toolbar::{Tool, toolbar};
 use rcubes::tree::{Level, Tree};
 
 use crate::app::{App, Texts};
@@ -57,6 +59,11 @@ const VIEW: Texts = ["View", "Ansehen", "Afficher", "Ver"];
 const EDIT: Texts = ["Edit", "Bearbeiten", "Modifier", "Editar"];
 const DELETE: Texts = ["Delete", "Löschen", "Supprimer", "Eliminar"];
 
+const FILE: Texts = ["&File", "&Datei", "&Fichier", "&Archivo"];
+const SHOW: Texts = ["&View", "&Ansicht", "&Affichage", "&Ver"];
+const SORT: Texts = ["&Sort by", "&Sortieren nach", "&Trier par", "&Ordenar por"];
+const MENUS: Texts = ["Menus", "Menüs", "Menus", "Menús"];
+
 /// A folder of a panel: name and size.
 const FILES: [(&str, &str); 9] = [
     ("garden", ""),
@@ -100,6 +107,7 @@ pub struct State {
     dates: bool,
     answer: usize,
     menu: bool,
+    bar: menu_bar::State,
     commands: Finder<()>,
 }
 
@@ -120,6 +128,7 @@ impl Default for State {
             dates: true,
             answer: 0,
             menu: false,
+            bar: menu_bar::State::default(),
             commands: Finder::new(vec![
                 palette::Entry::new("Copy", Some(())).keys("F5"),
                 palette::Entry::new("Copy the path", Some(())).keys("Ctrl+P"),
@@ -137,6 +146,7 @@ pub enum Message {
     Dates,
     Answer(usize),
     Menu(bool),
+    Bar(menu_bar::State),
     Command(palette::Event),
     Page(usize),
     Place(usize),
@@ -159,6 +169,7 @@ impl State {
             Message::Dates => self.dates = !self.dates,
             Message::Answer(answer) => self.answer = answer,
             Message::Menu(open) => self.menu = open,
+            Message::Bar(state) => self.bar = state,
             Message::Command(event) => _ = self.commands.update(event),
             Message::Page(page) => self.page = page,
             Message::Place(place) => self.place = place,
@@ -255,6 +266,27 @@ fn folders(app: &App, tokens: Tokens) -> Element<'_, Message> {
     container(tree).height(Fill).into()
 }
 
+/// Its bar of buttons, with icons of 24.
+fn buttons(app: &App, tokens: Tokens) -> Element<'_, Message> {
+    let tool = |icon, name| {
+        Tool::new(input::icon_button(
+            icon,
+            app.say(name),
+            Some(Message::Nothing),
+        ))
+    };
+    let tools = [
+        tool(Icon::Search, VIEW),
+        tool(Icon::Edit, EDIT),
+        Tool::line(),
+        tool(Icon::Delete, DELETE),
+        tool(Icon::Folder, TREE),
+    ];
+    toolbar(app.say(COMMANDS), app.say(MORE), tools)
+        .look(look::button_bar(tokens, 24.0, 5.0, true))
+        .into()
+}
+
 /// The column that shows the file at the cursor. In a narrow window it is not there.
 fn preview(app: &App, tokens: Tokens) -> dock::Column<'_, Message> {
     let (name, size) = app
@@ -271,6 +303,34 @@ fn preview(app: &App, tokens: Tokens) -> dock::Column<'_, Message> {
     ];
     let words = container(words.spacing(6)).padding(space::LARGE);
     dock::Column::new(app.say(PREVIEW), words, 190.0)
+}
+
+/// The menus at the top of the window.
+fn menus(app: &App, tokens: Tokens) -> Element<'_, Message> {
+    let entry = |texts, keys| {
+        let entry = Entry::new(app.say(texts), Some(Message::Nothing));
+        Item::from(entry.shortcut(keys))
+    };
+    let name = Entry::new("&Name", Some(Message::Nothing)).shortcut("Ctrl+F3");
+    let sort = vec![name.into(), entry(SIZE, "Ctrl+F6")];
+    let titles = vec![
+        Title::new(
+            app.say(FILE),
+            vec![entry(VIEW, "F3"), entry(EDIT, "F4"), entry(DELETE, "F8")],
+        ),
+        Title::new(
+            app.say(SHOW),
+            vec![
+                Entry::submenu(app.say(SORT), sort).into(),
+                entry(PREVIEW, "Ctrl+Q"),
+            ],
+        ),
+    ];
+    MenuBar::new(app.say(MENUS), titles, app.pages.looks.bar, Message::Bar)
+        .in_place()
+        .led_by(Lead::Letters)
+        .look(look::menu_bar(tokens))
+        .into()
 }
 
 /// The parts of a copy dialog.
@@ -325,6 +385,8 @@ fn part<'a>(app: &'a App, tokens: Tokens, open: bool) -> Element<'a, Message> {
         .right(preview(app, tokens))
         .look(look::columns(tokens));
     let parts = column![
+        buttons(app, tokens),
+        menus(app, tokens),
         pages.width(Fill).look(look::page_tabs(tokens)),
         words
             .placeholder(say(EXAMPLE))

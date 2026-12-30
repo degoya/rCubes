@@ -89,7 +89,7 @@ impl Party {
 }
 ```
 
-Your program keeps what is in the hand while it is on its way, and gives it to all lists that take it. For something that comes from no list, make one with `Hand::new(name)` when the drag begins. Lists with the same label need an `.id(…)` of their own, or they take each other for one.
+Your program keeps what is in the hand while it is on its way, and gives it to all lists that take it. For something that comes from no list, make one with `Hand::new(name)` when the drag begins. The places of a [navigation bar](Navigation-bar.md) can take rows, too. Lists with the same label need an `.id(…)` of their own, or they take each other for one.
 
 ## Settings
 
@@ -99,6 +99,7 @@ Your program keeps what is in the hand while it is on its way, and gives it to a
 | `.gives(hand)` | The rows can go into other lists |
 | `.takes(hand)` | What is in the hand can be put between the rows |
 | `.drag_words(words)` | Your own words at the pointer, from the rows and the place. Without it they are the new number and the name, for several rows the first name and how many more. |
+| `.tells_let_go()` | A list that only sorts tells `Event::LetGo`, too, when a dragged row goes nowhere |
 | `look::List::around(above, below)` | Room above and below the rows that scrolls along. A drop below them goes to the last place, above them there is none. Less than nothing below takes away the gap after the last row. |
 | `look::List::drag(look::Drag)` | How the line, the pale rows and the words look, see [Look of your program](Look-of-your-program.md) |
 
@@ -128,9 +129,12 @@ On a Mac it is the command key in place of Ctrl.
 
 - All chosen rows go together and then stand side by side. A row that is not chosen goes alone. With `look::Drag::alone` it always goes alone.
 - A drop below the list counts for nothing, unless `look::Drag::below` says how many dots below it belong to its end.
+- A press with Ctrl or Shift only chooses. With `look::Drag::any_key` a row is dragged then, too.
+- In a list without rows no line shows where the first one would come. `look::Drag::line_alone` draws it.
+- What stands below the rows with `List::foot` belongs to the end: a drop there goes behind the last row.
 - A finger has to rest on a row for half a second to take it. One that moves at once scrolls.
 - Near the upper or lower edge the list scrolls on its own while something is dragged.
-- A drop beside the lists, another window in front and Escape change nothing.
+- A drop beside the lists, another window in front and Escape change nothing. With `look::Drag::goes_on` the hand keeps what it has while another window is in front.
 - Do not make rows sortable that are sorted by a column.
 - A folded group takes nothing.
 - When the page with all these lists closes while something is dragged, empty the hand yourself.

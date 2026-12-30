@@ -18,7 +18,8 @@ pub enum Place {
     Hidden,
 }
 
-/// How a program draws its text fields, for [`input::Field::look`](crate::input::Field::look).
+/// How a program draws its text fields, for [`input::Field::look`](crate::input::Field::look) and
+/// [`input::TextArea::look`](crate::input::TextArea::look).
 ///
 /// The height comes from the text and the padding. The buttons in a field and the lines below it
 /// stay as `rcubes` draws them.
@@ -35,6 +36,9 @@ pub struct Field {
     pub(crate) centred: bool,
     pub(crate) focus: Focus,
     pub(crate) line: Option<f32>,
+    pub(crate) icon: (Pixels, f32),
+    pub(crate) bar: bool,
+    pub(crate) apart: f32,
 }
 
 impl Field {
@@ -64,6 +68,9 @@ impl Field {
             centred: false,
             focus: Focus::default(),
             line: None,
+            icon: (Pixels(16.0), space::SMALL),
+            bar: true,
+            apart: space::SMALL,
         }
     }
 
@@ -116,6 +123,13 @@ impl Field {
         self
     }
 
+    /// Between the field and what stands behind it: a unit, or the button of a path.
+    #[must_use]
+    pub fn apart(mut self, gap: f32) -> Self {
+        self.apart = gap;
+        self
+    }
+
     /// The letter for Alt is always underlined, not only while Alt is held.
     #[must_use]
     pub fn letters(mut self) -> Self {
@@ -123,10 +137,24 @@ impl Field {
         self
     }
 
-    /// The text stands in the middle of the field.
+    /// The text stands in the middle of the field, if that has one line.
     #[must_use]
     pub fn centred(mut self) -> Self {
         self.centred = true;
+        self
+    }
+
+    /// How large the picture before the text is, and how far away from it.
+    #[must_use]
+    pub fn icon(mut self, size: impl Into<Pixels>, gap: f32) -> Self {
+        self.icon = (size.into(), gap);
+        self
+    }
+
+    /// A [`text_area`](crate::input::text_area) with more lines than fit shows no scroll bar.
+    #[must_use]
+    pub fn without_bar(mut self) -> Self {
+        self.bar = false;
         self
     }
 

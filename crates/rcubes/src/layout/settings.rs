@@ -55,7 +55,7 @@ where
 enum What<'a, Message, R> {
     Tick(Tick<Message>),
     Select(Box<dyn Choice<'a, Message, R> + 'a>),
-    Field(Field<'a, Message>),
+    Field(Box<Field<'a, Message>>),
     Button(Marked, Button<Message>),
     Content(Marked, Element<'a, Message, R>),
 }
@@ -94,7 +94,7 @@ impl<'a, Message, R> Entry<'a, Message, R> {
 
     /// A line of text or a [`number`](crate::input::number).
     pub fn field(field: Field<'a, Message>) -> Self {
-        Self::new(What::Field(field))
+        Self::new(What::Field(Box::new(field)))
     }
 
     /// Something to do, with a name above its button.
@@ -328,7 +328,7 @@ where
             let mut all: Vec<_> = field.chain(entries.filter_map(Entry::control)).collect();
             complete(&mut all);
         }
-        let typed = search.as_ref().map_or("", |(field, _)| field.value);
+        let typed = search.as_ref().map_or("", |(field, _)| &*field.value);
         let query = Query::new(typed);
         let query = query.as_ref();
 
@@ -378,6 +378,7 @@ where
             place: Box::new(move |lay, room| below(lay, room, count)),
             keys,
             row: false,
+            width: Length::Fill,
         })
     }
 }

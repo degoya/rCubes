@@ -2,6 +2,7 @@
 //!
 //! - [`month`] shows a month to choose a day in.
 //! - [`field`] is a text field for a day, with that month behind a button.
+//! - [`span`] is the same for a first and a last day, and [`Month::span`] a month to choose both in.
 //! - [`Dates`] reads what was typed and writes a day, in the order of a region.
 //! - [`Day`] is a day of the calendar, and all that the library needs to know about dates.
 //!
@@ -14,6 +15,9 @@
 mod day;
 mod grid;
 mod month;
+mod span;
+#[cfg(test)]
+mod span_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 mod typed;
@@ -21,7 +25,10 @@ mod typed;
 pub use day::{Day, WeekRule, Weekday};
 pub(crate) use month::opens;
 pub use month::{Month, Words, month};
+pub use span::{SpanError, SpanField, span};
 pub use typed::Dates;
+
+use std::borrow::Cow;
 
 use crate::focus::Marked;
 use crate::input::{self, Field, Opening};
@@ -40,7 +47,7 @@ use crate::input::{self, Field, Opening};
 /// label is the name of the button and of what opens.
 pub fn field<'a, Message>(
     label: impl Into<Marked>,
-    text: &'a str,
+    text: impl Into<Cow<'a, str>>,
     dates: Dates,
     month: Month<'a, Message>,
 ) -> Field<'a, Message> {

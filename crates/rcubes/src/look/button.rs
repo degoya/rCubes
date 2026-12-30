@@ -4,6 +4,7 @@ use iced_core::{Color, Font, Padding, Pixels, Theme};
 use iced_widget::button::{Status, Style};
 
 use super::{Focus, Paint};
+use crate::icon::Glyph;
 use crate::theme::space;
 
 /// How a program draws one kind of its buttons, for
@@ -21,6 +22,8 @@ pub struct Button {
     pub(crate) gap: f32,
     pub(crate) icon_color: Option<Paint<bool, Color>>,
     pub(crate) whole_icon: bool,
+    /// In a box, or every button would be larger for it.
+    pub(crate) arrow: Option<Box<(Glyph, Pixels)>>,
     pub(crate) left: bool,
     pub(crate) wrap: bool,
     pub(crate) letters: bool,
@@ -39,6 +42,7 @@ impl Button {
             gap: space::TINY,
             icon_color: None,
             whole_icon: false,
+            arrow: None,
             left: false,
             wrap: false,
             letters: false,
@@ -88,6 +92,14 @@ impl Button {
     #[must_use]
     pub fn whole_icon(mut self) -> Self {
         self.whole_icon = true;
+        self
+    }
+
+    /// The sign behind the words of a button that opens a menu in a
+    /// [toolbar](crate::toolbar::Tool::menu), and its size.
+    #[must_use]
+    pub fn arrow(mut self, sign: impl Into<Glyph>, size: impl Into<Pixels>) -> Self {
+        self.arrow = Some(Box::new((sign.into(), size.into())));
         self
     }
 

@@ -5,9 +5,10 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use iced_core::widget::Id;
-use iced_core::{Element as Any, Length, Theme};
+use iced_core::{Element as Any, Length, Padding, Theme};
 
 use super::plan::Plan;
+use super::rename::Renamed;
 use super::{Chosen, Event, Group, Hand, Heights, Keys, Moves, Place, Scrolled, Sight};
 use crate::Element;
 use crate::focus::key;
@@ -69,6 +70,10 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(super) heading: Option<Build<'a, Message, Renderer>>,
     pub(crate) heights: Option<Heights<'a>>,
     pub(super) empty: Option<Element<'a, Message, Renderer>>,
+    pub(super) foot: Option<Element<'a, Message, Renderer>>,
+    /// How high that is, once it is laid out.
+    pub(super) foot_height: f32,
+    pub(super) row_edge: Option<Rc<dyn Fn(usize) -> Padding + 'a>>,
     pub(crate) on_event: Option<Tell<'a, Key, Message>>,
     pub(super) on_sight: Option<Box<dyn Fn(Sight) -> Message + 'a>>,
     pub(super) on_scroll: Option<Box<dyn Fn(Scrolled) -> Message + 'a>>,
@@ -82,11 +87,21 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(crate) steady: bool,
     /// It does not go where the cursor goes.
     pub(super) stays: bool,
+    /// It scrolls as what is in a scrollable of iced, see [`Tiles::like_scrollable`](crate::tiles::Tiles::like_scrollable).
+    pub(crate) by_dots: bool,
+    /// Where it begins.
+    pub(crate) start: Option<f32>,
+    /// [`Event::LetGo`] is told by a list that only sorts, too.
+    pub(super) tells_let_go: bool,
     pub(super) size: (Length, Length),
     pub(super) look: look::List,
     pub(crate) row_style: Option<Restyle<'a>>,
     pub(crate) moves: Moves<'a, Key>,
     pub(crate) on_step: Option<OnStep<'a, Message>>,
+    pub(super) renamed: Option<Renamed<'a, Key, Message, Renderer>>,
+    pub(crate) slow_clicks: bool,
+    /// Space is no click but [`Event::Toggle`], for rows that have a box.
+    pub(crate) space_toggles: bool,
     /// What stands in the view now, in the order of the state's slots.
     pub(super) built: Vec<Element<'a, Message, Renderer>>,
 }
@@ -118,6 +133,9 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             heading: None,
             heights: None,
             empty: None,
+            foot: None,
+            foot_height: 0.0,
+            row_edge: None,
             on_event: None,
             on_sight: None,
             on_scroll: None,
@@ -128,11 +146,17 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             several: true,
             steady: false,
             stays: false,
+            by_dots: false,
+            start: None,
+            tells_let_go: false,
             size: (Length::Fill, Length::Fill),
             look: look::List::usual(Density::default()),
             row_style: None,
             moves: Moves::default(),
             on_step: None,
+            renamed: None,
+            slow_clicks: false,
+            space_toggles: false,
             built: Vec::new(),
         }
     }
@@ -191,6 +215,32 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn empty(mut self, content: impl Into<Element<'a, Message, Renderer>>) -> Self {
         self.empty = Some(content.into());
+        self
+    }
+
+    /// What stands below the rows and scrolls with them, as high as it is: a field for a new row, or a
+    /// hint. It keeps its state while it is out of sight. What is dropped there goes behind the last row.
+    ///
+    /// Without rows it stands at the top, and [`empty`](Self::empty) is not shown.
+    #[must_use]
+    pub fn foot(mut self, content: impl Into<Element<'a, Message, Renderer>>) -> Self {
+        self.foot = Some(content.into());
+        self
+    }
+
+    /// How far a click stays away from the edges of single rows, by their numbers, instead of
+    /// [`look::List::edge`].
+    #[must_use]
+    pub fn row_edge(mut self, edge: impl Fn(usize) -> Padding + 'a) -> Self {
+        self.row_edge = Some(Rc::new(edge));
+        self
+    }
+
+    /// A row that was dragged and goes nowhere is told as [`Event::LetGo`]: it was let go beside the list
+    /// or where it stood, or Escape put it back. A list that [gives](Self::gives) tells that anyway.
+    #[must_use]
+    pub fn tells_let_go(mut self) -> Self {
+        self.tells_let_go = true;
         self
     }
 
@@ -293,6 +343,7 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
                 Some(heights) => heights.clone(),
                 None => self.look.row.into(),
             },
+            foot: f64::from(self.foot_height),
             around: if self.look.whole_rows {
                 (0.0, 0.0)
             } else {
@@ -333,7 +384,7 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             Some((shape, level)) if shape.inset => {
                 self.look.sides + shape.places(level(row).depth).1
             }
-            _ => 0.0,
+            _ => self.look.begins,
         }
     }
 }

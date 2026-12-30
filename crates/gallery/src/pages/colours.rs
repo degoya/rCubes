@@ -5,10 +5,10 @@ use iced::{Color, Element, Fill};
 use rcubes::theme::{Role, space};
 
 use super::Message;
-use crate::app::{App, LOOKS};
+use crate::app::App;
 
 pub fn view(app: &App) -> Element<'_, Message> {
-    let colors = LOOKS[app.look].1;
+    let (_, colors) = app.colors();
     let patches = Role::ALL.map(|role| {
         let ground = colors.get(role);
         container(text(format!("{} {ground}", role.name())).color(ground.on()))

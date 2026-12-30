@@ -23,6 +23,8 @@ pub struct RowStatus {
     pub held: bool,
     /// It is a heading, and the hand that holds one is on it.
     pub goal: bool,
+    /// Another name for it is being typed, in a field on it. The list has not the keyboard then.
+    pub naming: bool,
 }
 
 /// The colours of a row.
@@ -142,6 +144,7 @@ pub struct List {
     pub(crate) around: (f64, f64),
     pub(crate) row: f32,
     pub(crate) sides: f32,
+    pub(crate) begins: f32,
     pub(crate) heading: f32,
     pub(crate) whole_rows: bool,
     /// With Shift the wheel goes sideways, which a list does not.
@@ -284,6 +287,7 @@ impl List {
             around: (0.0, 0.0),
             row: Density::default().row(),
             sides: space::SMALL,
+            begins: 0.0,
             heading: Density::default().row(),
             whole_rows: false,
             sideways: false,
@@ -299,6 +303,13 @@ impl List {
     #[must_use]
     pub fn row(mut self, height: f32, sides: f32) -> Self {
         (self.row, self.sides) = (height, sides);
+        self
+    }
+
+    /// The colour of a row begins so far from its left, behind a box or an icon that stands before it.
+    #[must_use]
+    pub fn begins(mut self, dots: f32) -> Self {
+        self.begins = dots;
         self
     }
 

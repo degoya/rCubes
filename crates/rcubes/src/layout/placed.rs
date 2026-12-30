@@ -8,14 +8,15 @@ use iced_core::{
 };
 
 use crate::Element;
-use crate::focus::Edge;
+use crate::focus::{Edge, Unfocus};
 
-/// Lays out one part and says how large it is.
+/// Lays out one part and says how large it is. One that gets no room at all is not there: it is not
+/// drawn, nobody hears of it, and it loses the focus.
 pub(crate) type Lay<'a> = &'a mut dyn FnMut(usize, Limits) -> Size;
 /// Gets the largest size there is, and finds the size of all and the place of each part.
 pub(crate) type Place = Box<dyn Fn(Lay<'_>, Size) -> (Size, Vec<Point>)>;
 
-/// Parts in the order of the keyboard, wherever they stand. As wide as its room.
+/// Parts in the order of the keyboard, wherever they stand.
 pub(crate) struct Placed<'a, Message, Renderer> {
     pub parts: Vec<Element<'a, Message, Renderer>>,
     pub place: Place,
@@ -24,6 +25,7 @@ pub(crate) struct Placed<'a, Message, Renderer> {
     pub keys: Vec<u64>,
     /// They are buttons, and the arrows go from one to the next.
     pub row: bool,
+    pub width: Length,
 }
 
 /// Gives each part the state that it had under its name. iced's own column with keys knows only parts
@@ -73,7 +75,7 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
     }
 
     fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Shrink)
+        Size::new(self.width, Length::Shrink)
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &Limits) -> Node {
@@ -81,13 +83,18 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
         let mut lay = |at: usize, limits: Limits| {
             let part = self.parts[at].as_widget_mut();
             nodes[at] = part.layout(&mut tree.children[at], renderer, &limits);
+            if limits.max() == Size::ZERO {
+                // Padding would still count.
+                nodes[at] = Node::with_children(Size::ZERO, nodes[at].children().to_vec());
+            }
             nodes[at].size()
         };
+        let limits = limits.width(self.width);
         let (size, places) = (self.place)(&mut lay, limits.max());
         for (node, place) in nodes.iter_mut().zip(places) {
             node.move_to_mut(place);
         }
-        Node::with_children(limits.resolve(Length::Fill, Length::Shrink, size), nodes)
+        Node::with_children(limits.resolve(self.width, Length::Shrink, size), nodes)
     }
 
     fn operate(
@@ -105,11 +112,11 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
         operation.traverse(&mut |operation| {
             let parts = self.parts.iter_mut().zip(&mut tree.children);
             for ((part, tree), layout) in parts.zip(layout.children()) {
-                // One that got no room is not there.
+                let part = part.as_widget_mut();
                 if layout.bounds().size() == Size::ZERO {
+                    part.operate(tree, layout, renderer, &mut Unfocus);
                     continue;
                 }
-                let part = part.as_widget_mut();
                 part.operate(tree, layout, renderer, operation);
             }
         });
@@ -165,6 +172,9 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
     ) {
         let parts = self.parts.iter().zip(&tree.children);
         for ((part, tree), layout) in parts.zip(layout.children()) {
+            if layout.bounds().size() == Size::ZERO {
+                continue;
+            }
             let part = part.as_widget();
             part.draw(tree, renderer, theme, style, layout, cursor, viewport);
         }

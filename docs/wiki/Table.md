@@ -132,6 +132,7 @@ Where the window is narrow, the columns first get narrower. Then those go that c
 | `.empty(content)` | Builds what stands there while there are no rows |
 | `.around((before, behind), row)` | Puts the cells of a row into something: a mark before them, a line of text below them. The numbers say how much of the width that takes. |
 | `.widths(rule)` | Your own rule for the widths: from the room, which columns are shown, in which order and how wide |
+| `.rename(column, rename)`, `.slow_clicks()` | See [Renaming](Renaming.md) |
 | `.head(look::Head)` | Your own style for the head, see [Look of your program](Look-of-your-program.md) |
 | `.groups(groups, heading)`, `.heights(heights)`, `.single()`, `.id(id)`, `.density(Density)`, `.row_style(style)`, `.sortable()`, `.gives(hand)`, `.takes(hand)`, `.drag_words(words)`, `.look(look::List)` | As with a [List](List.md) |
 
@@ -155,7 +156,7 @@ Where the window is narrow, the columns first get narrower. Then those go that c
 | `Event::Sort` | Sort by this column, or the other way round when it is sorted by it |
 | `Event::Width` | Another width, sent while it is dragged. `None` is the usual one, after a double click. |
 | `Event::Move` | The column goes before another one, or to the end |
-| `Event::Menu` | A right click on a title: open your [Menu](Menu.md) there, with a tick for each column |
+| `Event::Menu` | A right click on a title: open your [Menu](Menu.md) there, with a tick for each column, see [Choosing columns](Choosing-columns.md) |
 
 ## Keyboard
 

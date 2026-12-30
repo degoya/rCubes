@@ -1,13 +1,13 @@
 //! The look of a choice with a search.
 
-use iced_core::Theme;
+use iced_core::{Color, Theme};
 use iced_widget::scrollable;
 use iced_widget::text_input::{Status, Style};
 
 use super::list::iced_bar;
 use super::{Bar, BarStatus, Field, Menu, Paint, Place};
 use crate::input::usual_field;
-use crate::theme::{Density, space};
+use crate::theme::{Colors, Density, Role, space};
 
 /// How a program draws its choices with a search, for
 /// [`float::Combo::look`](crate::float::Combo::look).
@@ -20,10 +20,28 @@ pub struct Combo {
     pub(crate) fixed: bool,
     pub(crate) gap: f32,
     pub(crate) eager: bool,
+    pub(crate) keeps: bool,
+    pub(crate) loose: bool,
     /// Without one a thin mark shows where the list stands.
     pub(crate) bar: Option<(Bar, Paint<BarStatus, scrollable::Rail>)>,
     /// The arrow, and the edges of what was found.
     pub(crate) signs: bool,
+    pub(crate) arrow: Arrow,
+}
+
+/// How large the arrow is, how far from the right edge, and its colour.
+#[derive(Debug, Clone)]
+pub(crate) struct Arrow {
+    pub size: f32,
+    pub right: f32,
+    pub color: Paint<(), Color>,
+}
+
+impl Arrow {
+    /// The room that the text leaves for it.
+    pub fn room(&self) -> f32 {
+        self.size + self.right
+    }
 }
 
 impl Combo {
@@ -41,8 +59,15 @@ impl Combo {
             list,
             gap: space::TINY,
             eager: false,
+            keeps: false,
+            loose: false,
             bar: None,
             signs: true,
+            arrow: Arrow {
+                size: 14.0,
+                right: space::SMALL,
+                color: Paint::new(|theme, ()| Colors::of(theme).get(Role::TextMuted).into()),
+            },
         }
     }
 
@@ -55,6 +80,11 @@ impl Combo {
             signs: false,
             ..Self::usual(Density::default())
         }
+    }
+
+    /// The room of the arrow, if it has one.
+    pub(crate) fn room(&self) -> f32 {
+        if self.signs { self.arrow.room() } else { 0.0 }
     }
 
     /// Between the field and its list.
@@ -95,6 +125,40 @@ impl Combo {
     pub fn eager(mut self) -> Self {
         self.eager = true;
         self
+    }
+
+    /// What was typed and the row are still there when the list opens again, as in the combo box of
+    /// iced. Only a choice empties the field. Without this the list begins anew on the chosen value.
+    /// The first time it begins on the first row.
+    #[must_use]
+    pub fn keeps(mut self) -> Self {
+        self.keeps = true;
+        self
+    }
+
+    /// Blanks and signs do not count while somebody searches, as in the combo box of iced:
+    /// `candybasins` finds "Candy Basins".
+    #[must_use]
+    pub fn loose(mut self) -> Self {
+        self.loose = true;
+        self
+    }
+
+    /// Has the arrow in this size, so far from the right edge and in this colour, and marks what was
+    /// found with an edge.
+    #[must_use]
+    pub fn arrow(
+        mut self,
+        size: f32,
+        right: f32,
+        color: impl Fn(&Theme) -> Color + 'static,
+    ) -> Self {
+        self.arrow = Arrow {
+            size,
+            right,
+            color: Paint::new(move |theme, ()| color(theme)),
+        };
+        self.signs()
     }
 
     /// Has the arrow, and marks what was found with an edge.

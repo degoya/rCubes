@@ -5,7 +5,10 @@
 
 mod bridge;
 mod colors;
+mod design;
+mod designs;
 mod measures;
 
 pub use colors::{Colors, EDGE, Rgb, Role, TEXT, Weak};
+pub use design::Design;
 pub use measures::{Density, RADIUS, RADIUS_LARGE, RING_GAP, RING_WIDTH, row_height, space};

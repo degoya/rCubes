@@ -72,7 +72,7 @@ fn open(name: &str) -> Rig<Letter, Message> {
 fn more((): &()) -> Element<'_, Message> {
     let more = column![
         input::field("Password", "example")
-            .secret()
+            .reveal("Show the password")
             .on_input(Message::Name),
         input::field("Length", "30")
             .unit("cm")

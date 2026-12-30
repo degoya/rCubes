@@ -62,6 +62,7 @@ fn view(news: &bool) -> Element<'_, Message> {
 | Alt and a letter, on a Mac Ctrl+Option | press a button or a switch, or lead to a field. When two controls have the same letter, it goes from one to the other. |
 | Space, Enter | press a button; Space switches |
 | Arrows | choose, move a slider, or go between the buttons of a [row of buttons](Row-of-buttons.md) |
+| Alt alone, F10 | lead to the [menu bar](Menu-bar.md) or to the [ribbon](Ribbon.md), if the window has one |
 | Escape | closes what is open |
 
 Each page of a block names its own keys. The ring shows for the keyboard. A click takes the focus away, and Tab goes on from there. A text field has a thicker edge instead of the ring, also after a click.

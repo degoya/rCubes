@@ -23,20 +23,27 @@ pub(crate) mod paint;
 mod place;
 pub(crate) mod popover;
 mod select;
+mod several;
 mod state;
+mod suggest;
 #[cfg(test)]
 mod tests;
 mod tooltip;
+pub(crate) mod typing;
 
 pub(crate) use below::Below;
 pub use combo::Combo;
-pub(crate) use item::finish;
 pub use item::{Entry, Item};
+pub(crate) use item::{finish, in_place, round};
+pub(crate) use keys::next;
 pub use menu::Menu;
 pub(crate) use open::{Open, Shape};
 pub use popover::Popover;
 pub use select::Select;
+pub use several::Several;
 pub(crate) use state::{ClosedBy, State as Listed};
+pub(crate) use suggest::Face;
+pub use suggest::{Suggest, Suggestions};
 pub use tooltip::{EXPLAINED, TOOLTIP, Tooltip};
 
 use iced_core::{Event, mouse, touch};

@@ -187,7 +187,7 @@ fn up(steps: &Pair<Steps>) -> usize {
     usize::from(steps[1].has_way())
 }
 
-fn of_finger(event: &touch::Event) -> (Finger, Point) {
+pub(super) fn of_finger(event: &touch::Event) -> (Finger, Point) {
     match *event {
         touch::Event::FingerPressed { id, position }
         | touch::Event::FingerMoved { id, position }

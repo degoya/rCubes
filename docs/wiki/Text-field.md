@@ -72,17 +72,17 @@ What is wrong stands right below the field and goes with the next letter:
 | --- | --- |
 | ![The field for mail has a red edge and says with an icon: An @ is missing.](pictures/text-field-error-light.png) | ![The same in dark colours](pictures/text-field-error-dark.png) |
 
-A password, a unit, and a field that is disabled:
+A password with its button, a unit, and a field that is disabled:
 
 | Light | Dark |
 | --- | --- |
-| ![Dots instead of a password, a narrow field with cm behind it, and a disabled field with a dotted edge](pictures/text-field-more-light.png) | ![The same in dark colours](pictures/text-field-more-dark.png) |
+| ![Dots instead of a password and an eye behind them, a narrow field with cm behind it, and a disabled field with a dotted edge](pictures/text-field-more-light.png) | ![The same in dark colours](pictures/text-field-more-dark.png) |
 
 ## Settings
 
 | Call | What it does |
 | --- | --- |
-| `field(label, text)` | A `Field` under its label |
+| `field(label, text)` | A `Field` under its label. The text is lent, or a `String` that your view makes just now. |
 | `.on_input(message)` | What is sent with the whole text after each change. Without it the field is disabled. |
 | `.on_submit(message)` | What Enter sends |
 | `.on_leave(message)` | What Enter, Tab and a click elsewhere send, for a field that is there only while somebody types. The two keys do nothing else then. |
@@ -93,6 +93,8 @@ A password, a unit, and a field that is disabled:
 | `.unit(words)` | Stands behind the field |
 | `.clear(name, message)` | A cross in the field while there is something in it. The program empties the text and gives the focus back. |
 | `.secret()` | Dots instead of the text |
+| `.reveal(name)` | The same with a button in the field that shows the text, for example `.reveal("Show the password")` |
+| `.icon(Icon)` | A sign before the text. For a search take a [search field](Search-field.md). |
 | `.id(Id)` | The name for `focus` of iced |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
 | `.look(look::Field)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
@@ -102,7 +104,7 @@ A password, a unit, and a field that is disabled:
 
 | Key | What happens |
 | --- | --- |
-| Tab, Shift+Tab | go to the next and the previous one; the cross is a stop of its own after its field |
+| Tab, Shift+Tab | go to the next and the previous one; the cross and the eye are a stop of their own after the field |
 | Enter | sends what `.on_submit(message)` says |
 | Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V, on a Mac Cmd | select everything, copy, cut, paste; a secret text is neither copied nor cut |
 | Escape | takes the focus away; in a dialog or a popover it closes that instead |
@@ -115,4 +117,5 @@ A password, a unit, and a field that is disabled:
 - What somebody must know belongs into `.help(words)`. A placeholder goes with the first letter.
 - `.clear(name, message)` does not empty anything itself. Without the `focus` in the example the focus is lost, because the cross is gone.
 - The name of the cross is for the keyboard and for tests, nobody sees it.
-- There is no undo in the field and no menu for the right mouse button. The fields of iced have none either. For several lines take `text_editor` of iced.
+- With `.reveal(name)` the text is hidden again when somebody leaves the field and its button, with Escape, and when another window comes to the front. The program does not hear of it. A shown text stays out of `access`, too, and the keyboard of a tablet does not learn it.
+- There is no undo in the field and no menu for the right mouse button. The fields of iced have none either. For several lines take a [text area](Text-area.md).

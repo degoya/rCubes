@@ -19,6 +19,8 @@ pub struct DayStatus {
     pub today: bool,
     /// It belongs to the month before or after the one that shows.
     pub outside: bool,
+    /// It lies between the first and the last day of a span. Both of them are `chosen`.
+    pub within: bool,
     /// It cannot be chosen.
     pub disabled: bool,
     /// The pointer is over it.
@@ -59,6 +61,9 @@ impl DayStyle {
         let lit = (status.hovered || status.pressed) && !status.disabled;
         let (ground, text) = if status.chosen {
             (Some(fill), fill.on())
+        } else if status.within {
+            // On the ground of the span, where pale words are too pale.
+            (None, colors.get(Role::Text))
         } else if lit {
             (Some(colors.get(Role::Selection)), colors.get(Role::Text))
         } else if status.outside || status.disabled {
@@ -92,6 +97,7 @@ impl DayStyle {
 pub struct Month {
     pub(crate) day: Paint<DayStatus, DayStyle>,
     pub(crate) names: Paint<(), Color>,
+    pub(crate) between: Paint<(), (Color, Color)>,
     pub(crate) width: f32,
     pub(crate) row: f32,
     pub(crate) inset: (Padding, Padding),
@@ -146,6 +152,11 @@ impl Month {
         Self {
             day: Paint::new(day),
             names: Paint::new(move |theme, ()| names(theme)),
+            between: Paint::new(|theme, ()| {
+                let colors = Colors::of(theme);
+                let edge = colors.accent_text();
+                (colors.get(Role::Selection).into(), edge.into())
+            }),
             width: 252.0,
             row: 28.0,
             inset: (Padding::ZERO, Padding::ZERO),
@@ -181,6 +192,14 @@ impl Month {
     #[must_use]
     pub fn inset(mut self, ground: impl Into<Padding>, frame: impl Into<Padding>) -> Self {
         self.inset = (ground.into(), frame.into());
+        self
+    }
+
+    /// The ground of the days of a [span](crate::date::Month::span), and the lines above and below it.
+    /// It goes from the middle of the first day to the middle of the last one.
+    #[must_use]
+    pub fn between(mut self, colors: impl Fn(&Theme) -> (Color, Color) + 'static) -> Self {
+        self.between = Paint::new(move |theme, ()| colors(theme));
         self
     }
 
@@ -328,7 +347,7 @@ mod tests {
         for colors in Colors::ALL {
             let theme = colors.theme("Month");
             let surface = colors.get(Role::Surface);
-            for bits in 0..64_u8 {
+            for bits in 0..128_u8 {
                 let bit = |at: u8| bits & (1 << at) != 0;
                 let status = DayStatus {
                     chosen: bit(0),
@@ -338,11 +357,14 @@ mod tests {
                     hovered: bit(4),
                     cursor: bit(5),
                     focused: true,
+                    // Never both.
+                    within: bit(6) && !bit(0),
                     ..DayStatus::default()
                 };
                 let style = DayStyle::of(&theme, status);
                 let ground = match style.ground {
                     Some(Background::Color(color)) => rgb(color),
+                    _ if status.within => colors.get(Role::Selection),
                     _ => surface,
                 };
                 assert!(rgb(style.text).contrast(ground) >= TEXT, "{status:?}");

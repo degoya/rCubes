@@ -101,7 +101,7 @@ A `Chord` is a key with what is held down with it.
 
 | Call | What it does |
 | --- | --- |
-| `"Ctrl+Shift+F".parse::<Chord>()`, `chord.to_string()` | Read and write it. This text is the same in every language, so store it. |
+| `"Ctrl+Shift+F".parse::<Chord>()`, `chord.to_string()` | Read and write it. This text is the same in every language, so store it. A text that is none gives the error `NotAChord`. |
 | `Chord::of(event)` | The chord of a pressed key, to find its command. `None` for Shift alone, a key that is held for long, or one with the Windows key. On a Mac Cmd is Ctrl. |
 | `Chord::with(event, logo_is_ctrl)` | The same, and you say whether Cmd or the Windows key is Ctrl |
 | `chord.shown(name)` | For a person: with signs on a Mac, in words elsewhere |
@@ -135,6 +135,8 @@ The text of a chord has the character of the key and not its place. A shortcut w
 | Enter, Space | begin to record |
 | Escape, while it records | cancels |
 | Every other key, while it records | is the new shortcut, also Tab and Alt with a letter |
+
+To show a shortcut as keys in a text, or which keys come next, see [Drawn keys](Drawn-keys.md).
 
 ## Take care
 

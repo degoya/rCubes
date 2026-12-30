@@ -396,3 +396,83 @@ fn measure() {
         }
     }
 }
+
+#[test]
+fn it_may_stand_beside_the_control_and_turns_at_the_edge() {
+    fn view(right: &bool) -> Element<'_, ()> {
+        let one = Tooltip::new(plain("Save", ()), WORDS).beside();
+        let one = container(one).width(Length::Fill);
+        let one = if *right {
+            one.align_right(Length::Fill)
+        } else {
+            one
+        };
+        Window::new(one.padding(20)).into()
+    }
+    for right in [false, true] {
+        let mut rig = Rig::new(right, view, |_, ()| Task::none(), (400.0, 120.0));
+        let at = rig.find("Save");
+        rig.point(at);
+        rig.frame();
+        rig.now += Duration::from_millis(500);
+        rig.frame();
+        let nodes = rig.result(crate::access::tree()).unwrap_or_default();
+        let of = |role| nodes.iter().find(|node| node.info.role == role);
+        let (face, hint) = (of(Role::Button), of(Role::Tooltip));
+        let (face, hint) = (face.expect("shows").bounds, hint.expect("shows").bounds);
+        assert_eq!(hint.center_y(), face.center_y());
+        if right {
+            assert_eq!(hint.x + hint.width + 4.0, face.x);
+        } else {
+            assert_eq!(hint.x, face.x + face.width + 4.0);
+        }
+    }
+}
+
+#[test]
+fn without_a_delay_it_comes_and_goes_with_the_pointer_and_not_with_the_next_picture() {
+    let view = |delay: &Duration| -> Element<'_, ()> {
+        let look = crate::look::Tooltip::default().delay(*delay);
+        column![Tooltip::new(plain("Save", ()), WORDS).look(look)].into()
+    };
+    let words = |rig: &mut Rig<Duration, ()>| of_role(rig, Role::Tooltip).len();
+    for (delay, at_once) in [(Duration::ZERO, 1), (Duration::from_millis(1), 0)] {
+        let mut rig = Rig::new(delay, view, |_, ()| Task::none(), (400.0, 300.0));
+        let at = rig.find("Save");
+        // Only moves the pointer: no picture is drawn.
+        let go = |rig: &mut Rig<Duration, ()>, position| {
+            let id = touch::Finger(0);
+            let _ = rig.ask(Event::Touch(touch::Event::FingerMoved { id, position }));
+            let _ = rig.ask(Event::Mouse(mouse::Event::CursorMoved { position }));
+        };
+        go(&mut rig, at);
+        assert_eq!(words(&mut rig), at_once);
+        if at_once == 1 {
+            go(&mut rig, Point::new(390.0, 250.0));
+            assert_eq!(words(&mut rig), 0);
+        }
+    }
+}
+
+#[test]
+fn keys_in_the_words_are_drawn_and_told_without_marks() {
+    fn view(drawn: &bool) -> Element<'_, ()> {
+        let tip = Tooltip::new(plain("Save", ()), "Writes the file `Ctrl+S`");
+        let tip = if *drawn { tip.drawn_keys() } else { tip };
+        Window::new(tip).into()
+    }
+    let shown = |drawn: bool| {
+        let mut rig = Rig::new(drawn, view, |_, ()| Task::none(), (300.0, 200.0));
+        rig.named(Named::Tab);
+        rig.frame();
+        wait(&mut rig, 500);
+        assert!(rig.misfits(&Theme::Light).is_empty());
+        let tip = of_role(&mut rig, Role::Tooltip).remove(0);
+        (tip.info.label, tip.bounds)
+    };
+    let (words, _) = shown(false);
+    assert_eq!(words, "Writes the file `Ctrl+S`", "as it always was");
+    let (words, place) = shown(true);
+    assert_eq!(words, "Writes the file Ctrl+S");
+    assert!(place.height >= 24.0);
+}

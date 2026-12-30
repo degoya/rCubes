@@ -488,6 +488,8 @@ where
                     on_close: None,
                     field: None,
                     shape: Shape {
+                        stands: None,
+                        in_place: false,
                         label: &self.label,
                         look: &list.look,
                         wide: true,

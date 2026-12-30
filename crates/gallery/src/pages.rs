@@ -5,6 +5,10 @@ use iced::{Element, Task};
 use crate::app::{App, Texts};
 
 mod arrange;
+mod bars;
+mod buttons;
+mod cards;
+mod chips;
 mod colours;
 mod compose;
 mod date;
@@ -17,6 +21,9 @@ mod input;
 mod knob;
 mod list;
 mod looks;
+mod menu_bar;
+mod names;
+mod note;
 mod notice;
 mod number;
 mod order;
@@ -24,10 +31,13 @@ mod path;
 mod pick;
 mod ribbon;
 mod sections;
+pub mod seen;
 mod settings;
 mod text;
 mod time;
 mod tree;
+mod values;
+mod wizard;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
@@ -36,6 +46,9 @@ pub enum Page {
     Text,
     Focus,
     Input,
+    Buttons,
+    Note,
+    Chips,
     Notice,
     Float,
     Number,
@@ -43,17 +56,24 @@ pub enum Page {
     Time,
     Knob,
     Pick,
+    Values,
     List,
     Order,
     Tree,
+    Names,
     Sections,
     Path,
     Find,
     Arrange,
+    MenuBar,
     Ribbon,
+    Bars,
     Compose,
     Dock,
     Dialog,
+    Cards,
+    Seen,
+    Wizard,
     Settings,
     Looks,
 }
@@ -63,6 +83,9 @@ pub enum Page {
 pub struct State {
     focus: focus::State,
     input: input::State,
+    buttons: buttons::State,
+    note: note::State,
+    chips: chips::State,
     notice: notice::State,
     float: float::State,
     number: number::State,
@@ -70,17 +93,24 @@ pub struct State {
     time: time::State,
     knob: knob::State,
     pick: pick::State,
+    values: values::State,
     list: list::State,
     order: order::State,
     tree: tree::State,
+    names: names::State,
     sections: sections::State,
     path: path::State,
     find: find::State,
     arrange: arrange::State,
+    menu_bar: menu_bar::State,
     ribbon: ribbon::State,
+    bars: bars::State,
     compose: compose::State,
     dock: dock::State,
     dialog: dialog::State,
+    cards: cards::State,
+    seen: seen::State,
+    wizard: wizard::State,
     settings: settings::State,
     looks: looks::State,
 }
@@ -89,6 +119,9 @@ pub struct State {
 pub enum Message {
     Focus(focus::Message),
     Input(input::Message),
+    Buttons(buttons::Message),
+    Note(note::Message),
+    Chips(chips::Message),
     Notice(notice::Message),
     Float(float::Message),
     Number(number::Message),
@@ -96,17 +129,24 @@ pub enum Message {
     Time(time::Message),
     Knob(knob::Message),
     Pick(pick::Message),
+    Values(values::Message),
     List(list::Message),
     Order(order::Message),
     Tree(tree::Message),
+    Names(names::Message),
     Sections(sections::Message),
     Path(path::Message),
     Find(find::Message),
     Arrange(arrange::Message),
+    MenuBar(menu_bar::Message),
     Ribbon(ribbon::Message),
+    Bars(bars::Message),
     Compose(compose::Message),
     Dock(dock::Message),
     Dialog(dialog::Message),
+    Cards(cards::Message),
+    Seen(seen::Message),
+    Wizard(wizard::Message),
     Settings(settings::Message),
     Looks(looks::Message),
 }
@@ -116,6 +156,9 @@ impl State {
         match message {
             Message::Focus(message) => self.focus.update(message),
             Message::Input(message) => return self.input.update(message).map(Message::Input),
+            Message::Buttons(message) => self.buttons.update(message),
+            Message::Note(message) => self.note.update(message),
+            Message::Chips(message) => self.chips.update(message),
             Message::Notice(message) => self.notice.update(message),
             Message::Float(message) => self.float.update(message),
             Message::Number(message) => self.number.update(message),
@@ -123,19 +166,26 @@ impl State {
             Message::Time(message) => self.time.update(message),
             Message::Knob(message) => self.knob.update(message),
             Message::Pick(message) => self.pick.update(message),
+            Message::Values(message) => self.values.update(message),
             Message::List(message) => self.list.update(message),
             Message::Order(message) => self.order.update(message),
             Message::Tree(message) => self.tree.update(message),
+            Message::Names(message) => self.names.update(message),
             Message::Sections(message) => self.sections.update(message),
             Message::Path(message) => return self.path.update(message).map(Message::Path),
             Message::Find(message) => self.find.update(message),
             Message::Arrange(message) => self.arrange.update(message),
+            Message::MenuBar(message) => self.menu_bar.update(message),
             Message::Ribbon(message) => self.ribbon.update(message),
+            Message::Bars(message) => self.bars.update(message),
             Message::Compose(message) => {
                 return self.compose.update(message).map(Message::Compose);
             }
             Message::Dock(message) => self.dock.update(message),
+            Message::Cards(message) => self.cards.update(message),
+            Message::Seen(message) => self.seen.update(message),
             Message::Dialog(message) => self.dialog.update(message),
+            Message::Wizard(message) => self.wizard.update(message),
             Message::Looks(message) => self.looks.update(message),
             Message::Settings(message) => {
                 return self.settings.update(message).map(Message::Settings);
@@ -146,11 +196,14 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 34] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
         Self::Input,
+        Self::Buttons,
+        Self::Note,
+        Self::Chips,
         Self::Notice,
         Self::Float,
         Self::Number,
@@ -158,17 +211,24 @@ impl Page {
         Self::Time,
         Self::Knob,
         Self::Pick,
+        Self::Values,
         Self::List,
         Self::Order,
         Self::Tree,
+        Self::Names,
         Self::Sections,
         Self::Path,
         Self::Find,
         Self::Arrange,
+        Self::MenuBar,
         Self::Ribbon,
+        Self::Bars,
         Self::Compose,
         Self::Dock,
         Self::Dialog,
+        Self::Wizard,
+        Self::Cards,
+        Self::Seen,
         Self::Settings,
         Self::Looks,
     ];
@@ -184,6 +244,19 @@ impl Page {
                 "Foco y teclas",
             ],
             Self::Input => ["Input", "Eingabe", "Saisie", "Entrada"],
+            Self::Buttons => ["Buttons", "Knöpfe", "Boutons", "Botones"],
+            Self::Note => [
+                "Notes and search",
+                "Notiz und Suche",
+                "Note et recherche",
+                "Nota y búsqueda",
+            ],
+            Self::Chips => [
+                "Suggestions and chips",
+                "Vorschläge und Chips",
+                "Suggestions et puces",
+                "Sugerencias y fichas",
+            ],
             Self::Notice => [
                 "Messages and progress",
                 "Meldungen und Fortschritt",
@@ -211,12 +284,24 @@ impl Page {
                 "Choisir une couleur",
                 "Elegir un color",
             ],
+            Self::Values => [
+                "Range, font, path",
+                "Bereich, Schrift, Pfad",
+                "Plage, police, chemin",
+                "Intervalo, fuente, ruta",
+            ],
             Self::List => ["Lists", "Listen", "Listes", "Listas"],
             Self::Tree => [
                 "Tree and tiles",
                 "Baum und Kacheln",
                 "Arborescence et vignettes",
                 "Árbol y mosaicos",
+            ],
+            Self::Names => [
+                "Renaming and columns",
+                "Umbenennen und Spalten",
+                "Renommer et colonnes",
+                "Renombrar y columnas",
             ],
             Self::Sections => ["Sections", "Abschnitte", "Sections", "Secciones"],
             Self::Path => ["Path bar", "Pfadleiste", "Barre de chemin", "Barra de ruta"],
@@ -232,6 +317,12 @@ impl Page {
                 "Onglets et raccourcis",
                 "Pestañas y atajos",
             ],
+            Self::MenuBar => [
+                "Menu bar and keys",
+                "Menüleiste und Tasten",
+                "Menus et touches",
+                "Menús y teclas",
+            ],
             Self::Ribbon => ["Ribbon", "Menüband", "Ruban", "Cinta de opciones"],
             Self::Compose => [
                 "Own ribbon",
@@ -239,6 +330,7 @@ impl Page {
                 "Ruban personnalisé",
                 "Cinta propia",
             ],
+            Self::Bars => ["Bars", "Leisten", "Barres", "Barras"],
             Self::Dock => [
                 "Columns and rows",
                 "Spalten und Zeilen",
@@ -252,6 +344,25 @@ impl Page {
                 "Mover filas",
             ],
             Self::Dialog => ["Dialogs", "Dialoge", "Dialogues", "Diálogos"],
+            Self::Seen => [
+                "Pictures and files",
+                "Bilder und Dateien",
+                "Images et fichiers",
+                "Imágenes y archivos",
+            ],
+            Self::Cards => [
+                "Cards and lines",
+                "Karten und Linien",
+                "Cartes et lignes",
+                "Tarjetas y líneas",
+            ],
+
+            Self::Wizard => [
+                "Wizard and spinner",
+                "Assistent und Spinner",
+                "Assistant et attente",
+                "Asistente y espera",
+            ],
             Self::Settings => ["Settings", "Einstellungen", "Réglages", "Ajustes"],
             Self::Looks => [
                 "As in rCommander",
@@ -268,6 +379,9 @@ impl Page {
             Self::Text => text::view(app),
             Self::Focus => focus::view(app).map(Message::Focus),
             Self::Input => input::view(app).map(Message::Input),
+            Self::Buttons => buttons::view(app).map(Message::Buttons),
+            Self::Note => note::view(app).map(Message::Note),
+            Self::Chips => chips::view(app).map(Message::Chips),
             Self::Notice => notice::view(app).map(Message::Notice),
             Self::Float => float::view(app).map(Message::Float),
             Self::Number => number::view(app).map(Message::Number),
@@ -275,17 +389,24 @@ impl Page {
             Self::Time => time::view(app).map(Message::Time),
             Self::Knob => knob::view(app).map(Message::Knob),
             Self::Pick => pick::view(app).map(Message::Pick),
+            Self::Values => values::view(app).map(Message::Values),
             Self::List => list::view(app).map(Message::List),
             Self::Order => order::view(app).map(Message::Order),
             Self::Tree => tree::view(app).map(Message::Tree),
+            Self::Names => names::view(app).map(Message::Names),
             Self::Sections => sections::view(app).map(Message::Sections),
             Self::Path => path::view(app).map(Message::Path),
             Self::Find => find::view(app).map(Message::Find),
             Self::Arrange => arrange::view(app).map(Message::Arrange),
+            Self::MenuBar => menu_bar::view(app).map(Message::MenuBar),
             Self::Ribbon => ribbon::view(app).map(Message::Ribbon),
+            Self::Bars => bars::view(app).map(Message::Bars),
             Self::Compose => compose::view(app).map(Message::Compose),
             Self::Dock => dock::view(app).map(Message::Dock),
             Self::Dialog => dialog::view(app).map(Message::Dialog),
+            Self::Cards => cards::view(app).map(Message::Cards),
+            Self::Seen => seen::view(app).map(Message::Seen),
+            Self::Wizard => wizard::view(app).map(Message::Wizard),
             Self::Settings => settings::view(app).map(Message::Settings),
             Self::Looks => looks::view(app).map(Message::Looks),
         }
@@ -295,6 +416,9 @@ impl Page {
     pub fn over(self, app: &App) -> Option<Element<'_, Message>> {
         match self {
             Self::Dialog => dialog::over(app).map(|open| open.map(Message::Dialog)),
+            Self::Wizard => wizard::over(app).map(|open| open.map(Message::Wizard)),
+            Self::Cards => cards::over(app).map(|open| open.map(Message::Cards)),
+            Self::Names => names::over(app).map(|open| open.map(Message::Names)),
             Self::Find => find::over(app).map(|open| open.map(Message::Find)),
             _ => None,
         }

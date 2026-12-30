@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 # The oldest Rust that a program may build with.
 rust-version = "1.98"
@@ -43,7 +43,6 @@ iced = { version = "0.14", default-features = false, features = [
 [workspace.lints.rust]
 missing_docs = "warn"
 unsafe_code = "forbid"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(rcubes_as_mac)'] }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

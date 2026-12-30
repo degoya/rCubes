@@ -19,6 +19,7 @@ use super::{is_press, paint};
 use crate::Element;
 use crate::access::{self, Info, Role, State as Told};
 use crate::look;
+use crate::shortcut::caps::{Laid, plain};
 use crate::text::{SHORTENED, Size as TextSize};
 use crate::theme::{self, Colors};
 
@@ -39,6 +40,7 @@ pub struct Tooltip<'a, Message, Renderer = iced_widget::Renderer> {
     words: Cow<'a, str>,
     side: Side,
     look: look::Tooltip,
+    drawn: bool,
 }
 
 impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer> {
@@ -52,6 +54,7 @@ impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer> {
             words: words.into_fragment(),
             side: Side::Below,
             look: look::Tooltip::default(),
+            drawn: false,
         }
     }
 
@@ -59,6 +62,14 @@ impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer> {
     #[must_use]
     pub fn look(mut self, look: look::Tooltip) -> Self {
         self.look = look;
+        self
+    }
+
+    /// What stands between two `` ` `` in the words is drawn as keys: ``"Saves the letter `Ctrl+S`"``. The
+    /// marks are those of [`shortcut::Keys`](crate::shortcut::Keys).
+    #[must_use]
+    pub fn drawn_keys(mut self) -> Self {
+        self.drawn = true;
         self
     }
 
@@ -71,6 +82,14 @@ impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer> {
     #[must_use]
     pub fn above(mut self) -> Self {
         self.side = Side::Above;
+        self
+    }
+
+    /// Stands at the right of the control instead, or at its left where there is no room, for controls
+    /// below each other.
+    #[must_use]
+    pub fn beside(mut self) -> Self {
+        self.side = Side::Beside;
         self
     }
 }
@@ -89,6 +108,8 @@ struct State<P: Paragraph> {
     shown: Option<String>,
     /// Kept here, because iced draws only paragraphs that somebody still has.
     paragraph: Plain<P>,
+    /// The same with drawn keys.
+    laid: Option<Laid<P>>,
 }
 
 impl<P: Paragraph> State<P> {
@@ -172,6 +193,7 @@ where
             since: None,
             shown: None,
             paragraph: Plain::default(),
+            laid: None,
         })
     }
 
@@ -224,11 +246,11 @@ where
             Event::Mouse(_) => state.finger = false,
             _ => {}
         }
-        let frame = match event {
+        let mut now = match event {
             Event::Window(window::Event::RedrawRequested(now)) => Some(*now),
             _ => None,
         };
-        if frame.is_some() || matches!(event, Event::Mouse(_)) {
+        if now.is_some() || matches!(event, Event::Mouse(_)) {
             let over =
                 !state.finger && cursor.is_over(layout.bounds()) && cursor.is_over(*viewport);
             if over != state.over {
@@ -236,8 +258,9 @@ where
                 if over {
                     state.begin();
                 }
-                // The next frame knows what time it is.
-                if frame.is_none() {
+                if now.is_none() {
+                    // The next frame knows what time it is, which is no matter without a delay.
+                    now = self.look.delay.is_zero().then(crate::clock::now);
                     shell.request_redraw();
                 }
             }
@@ -245,7 +268,7 @@ where
         content.update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
-        if let Some(now) = frame {
+        if let Some(now) = now {
             let mut look = Look::default();
             content.operate(child, layout, renderer, &mut look);
             let own = (!self.words.is_empty()).then(|| self.words.to_string());
@@ -282,6 +305,7 @@ where
         Some(overlay::Element::new(Box::new(Shown {
             words: state.shown.as_deref()?,
             paragraph: &mut state.paragraph,
+            laid: self.drawn.then_some(&mut state.laid),
             face: layout.bounds() + moved,
             side: self.side,
             look: &self.look,
@@ -292,6 +316,7 @@ where
 struct Shown<'b, P: Paragraph> {
     words: &'b str,
     paragraph: &'b mut Plain<P>,
+    laid: Option<&'b mut Option<Laid<P>>>,
     face: Rectangle,
     side: Side,
     look: &'b look::Tooltip,
@@ -305,22 +330,32 @@ where
         let edge = self.look.edge.unwrap_or(GAP);
         let most = place::within(window, edge).width.min(self.look.widest);
         let most = most - self.look.padding.x();
-        self.paragraph.update(text::Text {
-            content: self.words,
-            bounds: Size::new(most.max(0.0), f32::INFINITY),
-            size: (self.look.text).unwrap_or_else(|| TextSize::Note.of(renderer.default_size())),
-            line_height: LineHeight::default(),
-            font: self.look.font.unwrap_or_else(|| renderer.default_font()),
-            align_x: Alignment::Default,
-            align_y: Vertical::Top,
-            shaping: if self.look.usual {
-                Shaping::Advanced
-            } else {
-                Shaping::default()
-            },
-            wrapping: Wrapping::WordOrGlyph,
-        });
-        let text = self.paragraph.min_bounds();
+        let bounds = Size::new(most.max(0.0), f32::INFINITY);
+        let size = (self.look.text).unwrap_or_else(|| TextSize::Note.of(renderer.default_size()));
+        let font = self.look.font.unwrap_or_else(|| renderer.default_font());
+        let shaping = if self.look.usual {
+            Shaping::Advanced
+        } else {
+            Shaping::default()
+        };
+        let text = if let Some(laid) = &mut self.laid {
+            let set = (size, font, shaping);
+            laid.insert(Laid::new(self.words, bounds, set, Alignment::Default))
+                .size()
+        } else {
+            self.paragraph.update(text::Text {
+                content: self.words,
+                bounds,
+                size,
+                line_height: LineHeight::default(),
+                font,
+                align_x: Alignment::Default,
+                align_y: Vertical::Top,
+                shaping,
+                wrapping: Wrapping::WordOrGlyph,
+            });
+            self.paragraph.min_bounds()
+        };
         // A whole dot, so that rounding breaks no line.
         let width = if self.look.usual {
             text.width.ceil()
@@ -334,7 +369,7 @@ where
             place.height = size.height;
             place.y = match self.side {
                 Side::Above => edge,
-                Side::Below => (window.height - size.height - edge).max(edge),
+                Side::Below | Side::Beside => (window.height - size.height - edge).max(edge),
             };
         }
         let card = layout::Node::new(place.size()).move_to(place.position());
@@ -343,15 +378,20 @@ where
 
     fn operate(&mut self, layout: Layout<'_>, _: &Renderer, operation: &mut dyn Operation) {
         let bounds = layout.child(0).bounds();
+        let words = if self.laid.is_some() {
+            Cow::from(plain(self.words))
+        } else {
+            self.words.into()
+        };
         let info = Info {
             role: Role::Tooltip,
-            label: self.words.to_owned(),
+            label: words.to_string(),
             description: None,
             state: Told::default(),
         };
         operation.container(Some(&TOOLTIP), bounds);
         access::report(operation, None, bounds, &info, false);
-        operation.text(None, bounds, self.words);
+        operation.text(None, bounds, &words);
     }
 
     fn draw(
@@ -369,7 +409,10 @@ where
         let at = Point::new(bounds.x + padding.left, bounds.y + padding.top);
         let usual = || Colors::of(theme).get(theme::Role::Text).into();
         let color = card.text_color.unwrap_or_else(usual);
-        renderer.fill_paragraph(self.paragraph.raw(), at, color, bounds);
+        match self.laid.as_deref() {
+            Some(Some(laid)) => laid.draw(renderer, theme, (at, color), bounds),
+            _ => renderer.fill_paragraph(self.paragraph.raw(), at, color, bounds),
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 # Colours and themes
 
-A theme is ten colours, one for each role. The library has four of them, and you can make your own.
+A theme is ten colours, one for each role. The library has four of them, 25 [designs](Designs.md) such as Nord or Gruvbox, and you can make your own.
 
 | Light | Dark |
 | --- | --- |

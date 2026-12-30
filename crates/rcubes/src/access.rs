@@ -15,6 +15,10 @@ use iced_core::{Rectangle, Vector};
 pub enum Role {
     /// Does something when it is pressed.
     Button,
+    /// Leads somewhere and changes nothing.
+    Link,
+    /// Controls that belong together, with a name.
+    Group,
     /// On or off, one of its own.
     Checkbox,
     /// One of several, of which one is chosen.
@@ -29,7 +33,9 @@ pub enum Role {
     Select,
     /// The entries that a button or a right click brings.
     Menu,
-    /// An entry of a menu.
+    /// The titles of all menus of a window.
+    MenuBar,
+    /// An entry of a menu, or a title of a menu bar.
     MenuItem,
     /// The rows of a list or the entries of a select.
     List,
@@ -45,6 +51,10 @@ pub enum Role {
     Tab,
     /// The steps from the root to what is open.
     Path,
+    /// The steps of a task, one after the other.
+    Steps,
+    /// One of these steps.
+    Step,
     /// A row of a list or a table.
     Row,
     /// The title of a column of a table.
@@ -63,6 +73,8 @@ pub enum Role {
     Progress,
     /// Words that explain what the pointer or the focus is on.
     Tooltip,
+    /// A picture. The label says what is on it.
+    Image,
 }
 
 /// How it is now. `None` is for what the control cannot be.
@@ -88,6 +100,8 @@ pub struct State {
     pub invalid: bool,
     /// What it holds, in words.
     pub value: Option<String>,
+    /// It takes several lines, so Enter begins a new one.
+    pub multiline: bool,
     /// The keys that do the same, in words.
     pub keys: Option<String>,
     /// The keys that lead to it one after the other, in words, such as the letters of a ribbon.

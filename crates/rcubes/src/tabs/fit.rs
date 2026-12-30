@@ -6,7 +6,7 @@ use std::ops::Range;
 /// they fit. Else as many as leave room for the button of the list behind them, which is `more` wide:
 /// from the first on while the chosen tab is among those, else those that end with the chosen one and
 /// reach as far back, then forward, as there is room. The chosen tab always shows.
-pub(super) fn visible(
+pub(crate) fn visible(
     widths: &[f32],
     chosen: usize,
     room: f32,

@@ -1,9 +1,12 @@
-//! Dialogs, rows of buttons and pages of settings.
+//! Dialogs, cards, rows of buttons and pages of settings.
 //!
 //! - [`dialog`] and [`question`] lie over the page, and [`over`] puts them there without changing
 //!   what is below.
 //! - [`Buttons`] knows the order of the buttons, so no program has to.
+//! - [`card`] and [`fields`] put a ground or a frame round what belongs together, and a [`Divider`] is
+//!   a line between parts.
 //! - [`beneath`] puts facts below what they are about, as high as they need to be.
+//! - [`wizard`] leads through a task step by step, and [`steps`] alone shows how far it is.
 //! - [`Settings`] is a list of entries; drawing, keys and search follow from it.
 //!
 //! ```
@@ -22,16 +25,25 @@
 
 mod beneath;
 mod buttons;
+mod card;
 mod dialog;
+mod line;
 mod placed;
 mod settings;
+mod steps;
 #[cfg(test)]
 mod tests;
+mod wizard;
 
 pub(crate) use beneath::beside;
 pub use beneath::{beneath, beneath_line};
 pub use buttons::Buttons;
+pub use card::{Card, card, fields};
+pub(crate) use dialog::card_style;
 pub use dialog::{Dialog, dialog, over, question};
-#[cfg(feature = "ribbon")]
-pub(crate) use placed::{Lay, Placed, follow};
+pub use line::Divider;
+pub(crate) use placed::follow;
+pub(crate) use placed::{Lay, Placed};
 pub use settings::{Entry, Group, Settings};
+pub use steps::{Step, Steps, steps};
+pub use wizard::{Wizard, wizard};

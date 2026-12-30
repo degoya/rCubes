@@ -37,6 +37,8 @@ pub(super) struct Seen {
     presses: bool,
     letter: Option<char>,
     safe: bool,
+    /// See [`Kind::Heading`].
+    heading: bool,
     /// It stands beside the work, see [`Edge::Aside`].
     pub aside: bool,
     /// The column it stands in, see [`Edge::Docked`].
@@ -48,6 +50,8 @@ pub(super) struct Seen {
     row: Option<usize>,
     /// Tab passes all of that row but one.
     in_bar: bool,
+    /// Home and End lead to its ends, and an upright one goes round.
+    in_tools: bool,
     bounds: Rectangle,
     /// The innermost scrollable around it.
     scroll: Option<usize>,
@@ -69,6 +73,8 @@ pub(super) struct Zone {
     pub stops: Vec<Seen>,
     /// From which number to which one the stops of the main part between columns go.
     main: Option<(usize, usize)>,
+    /// The letters of the ribbon in it, see [`Owns`](super::Owns).
+    owned: Option<Vec<char>>,
 }
 
 impl Zone {
@@ -111,14 +117,26 @@ impl Zone {
     /// answer, so a key that was pressed blindly never comes to rest on another one.
     pub fn toward(&self, arrow: Arrow) -> Option<&Seen> {
         let Some(from) = self.focused() else {
-            return self.stops.iter().find(|stop| stop.safe);
+            let is_arrow = !matches!(arrow, Arrow::First | Arrow::Last);
+            return self.stops.iter().find(|stop| stop.safe && is_arrow);
         };
+        let is_tool = self.stops[from].in_tools;
         let row = self.stops[from].row?;
         let row = self.stops.iter().filter(|stop| stop.row == Some(row));
         let row: Vec<_> = row.collect();
         let from = row.iter().position(|stop| stop.focused)?;
         let places: Vec<_> = row.iter().map(|stop| stop.bounds).collect();
-        arrows::next(&places, from, arrow).map(|to| row[to])
+        let last = row.len() - 1;
+        let to = match arrow {
+            Arrow::First => is_tool.then_some(0),
+            Arrow::Last => is_tool.then_some(last),
+            _ => arrows::next(&places, from, arrow).or_else(|| {
+                let all = places.iter().copied().reduce(|all, one| all.union(&one))?;
+                let is_upright = is_tool && last > 0 && all.height > all.width;
+                is_upright.then_some(if arrow == Arrow::Down { 0 } else { last })
+            }),
+        };
+        to.map(|to| row[to])
     }
 
     /// What a letter reaches, and whether it also presses it. Several with the same letter take
@@ -155,6 +173,16 @@ struct Scroll {
     around: Option<usize>,
 }
 
+/// A wizard and the step that it shows. The stops are told by their numbers, from one to another.
+#[derive(Debug)]
+pub(super) struct Wizard {
+    pub who: u64,
+    pub step: u64,
+    zone: usize,
+    all: (usize, usize),
+    page: (usize, usize),
+}
+
 /// All stops of a window as they are now.
 #[derive(Debug)]
 pub(super) struct Survey {
@@ -165,6 +193,8 @@ pub(super) struct Survey {
     scroll: Option<usize>,
     /// The scrollable whose content comes next.
     next: Option<usize>,
+    /// The wizards in the window.
+    pub wizards: Vec<Wizard>,
     aside: bool,
     /// The column that goes on, and the last one with the number of its stops.
     docked: bool,
@@ -172,10 +202,11 @@ pub(super) struct Survey {
     in_column: usize,
     /// How many are in no column.
     free: usize,
-    /// The rows of buttons so far, and whether the last one goes on.
+    /// The rows of buttons so far, and how deep the last one goes on: a group in a row is a part of it.
     rows: usize,
-    in_row: bool,
+    in_row: usize,
     in_bar: bool,
+    in_tools: bool,
     count: usize,
     /// Where the keys are within a stop, and the scrollable around it.
     spot: Option<(Rectangle, Option<usize>, Spot)>,
@@ -193,14 +224,16 @@ impl Survey {
             scrolls: Vec::new(),
             scroll: None,
             next: None,
+            wizards: Vec::new(),
             aside: false,
             docked: false,
             column: None,
             in_column: 0,
             free: 0,
             rows: 0,
-            in_row: false,
+            in_row: 0,
             in_bar: false,
+            in_tools: false,
             count: 0,
             spot: None,
             records: false,
@@ -213,6 +246,42 @@ impl Survey {
     /// Where the keys belong: the area on top, else the window.
     pub fn active(&self) -> &Zone {
         &self.zones[self.zones.len() - 1]
+    }
+
+    /// Whether the keys belong to the zone that this wizard is in.
+    pub fn is_active(&self, wizard: &Wizard) -> bool {
+        wizard.zone + 1 == self.zones.len()
+    }
+
+    /// The area that this wizard is in, `None` for the window.
+    pub fn area(&self, wizard: &Wizard) -> Option<u64> {
+        self.zones[wizard.zone].key
+    }
+
+    /// Where the focus goes when this wizard has turned to another page: to the first stop there. It
+    /// stays when it is there already, or at something beside the wizard.
+    pub fn turned(&self, wizard: &Wizard) -> Option<&Seen> {
+        let within = |(begin, end): (usize, usize), stop: &Seen| (begin..end).contains(&stop.at);
+        let stops = &self.zones[wizard.zone].stops;
+        let mut focused = self.zones.iter().flat_map(|zone| &zone.stops);
+        let focused = focused.find(|stop| stop.focused);
+        let moves =
+            focused.is_none_or(|stop| within(wizard.all, stop) && !within(wizard.page, stop));
+        stops.iter().find(|stop| moves && within(wizard.page, stop))
+    }
+
+    /// The heading of a page is a stop only where the page has no other one, or while it has the focus.
+    fn end_page(&mut self) {
+        let end = self.count;
+        let Some(wizard) = self.wizards.last_mut() else {
+            return;
+        };
+        wizard.page.1 = end;
+        let begin = wizard.page.0;
+        let stops = &mut self.zones[wizard.zone].stops;
+        if stops.iter().any(|stop| stop.at >= begin && !stop.heading) {
+            stops.retain(|stop| !stop.heading || stop.focused);
+        }
     }
 
     pub fn areas(&self) -> &[Zone] {
@@ -286,6 +355,15 @@ impl Survey {
         needs
     }
 
+    fn row(&mut self, begins: bool) {
+        if begins {
+            self.rows += usize::from(self.in_row == 0);
+            self.in_row += 1;
+        } else {
+            self.in_row -= 1;
+        }
+    }
+
     fn here(&mut self) -> &mut Vec<Seen> {
         let zone = self.inside.last().copied().unwrap_or(0);
         &mut self.zones[zone].stops
@@ -343,11 +421,13 @@ impl Operation for Survey {
             presses: false,
             letter: None,
             safe: false,
+            heading: false,
             aside: self.aside || self.docked,
             column: self.column.clone().filter(|_| self.docked),
             nth,
             row: None,
             in_bar: false,
+            in_tools: false,
             bounds,
             scroll: self.scroll,
         };
@@ -388,15 +468,36 @@ impl Operation for Survey {
                         *end = self.count;
                     }
                 }
-                Edge::Buttons(begins) => {
-                    self.rows += usize::from(begins);
-                    self.in_row = begins;
+                Edge::Wizard { who, step } => {
+                    let from = (self.count, usize::MAX);
+                    self.wizards.push(Wizard {
+                        who,
+                        step,
+                        zone: self.inside.last().copied().unwrap_or(0),
+                        all: from,
+                        page: from,
+                    });
                 }
+                Edge::Left => {
+                    if let Some(wizard) = self.wizards.last_mut() {
+                        wizard.all.1 = self.count;
+                    }
+                }
+                Edge::Page(true) => {
+                    if let Some(wizard) = self.wizards.last_mut() {
+                        wizard.page.0 = self.count;
+                    }
+                }
+                Edge::Page(false) => self.end_page(),
+                Edge::Buttons(begins) => self.row(begins),
                 #[cfg(feature = "ribbon")]
                 Edge::Bar(begins) => {
-                    self.rows += usize::from(begins);
-                    self.in_row = begins;
+                    self.row(begins);
                     self.in_bar = begins;
+                }
+                Edge::Tools(begins) => {
+                    self.row(begins);
+                    (self.in_bar, self.in_tools) = (begins, begins);
                 }
             }
         } else if let Some(spot) = state.downcast_ref::<Spot>() {
@@ -405,10 +506,13 @@ impl Operation for Survey {
             self.has_keys = true;
         } else if state.is::<Recording>() {
             self.records = true;
+        } else if let Some(owned) = owned(state) {
+            let zone = self.inside.last().copied().unwrap_or(0);
+            self.zones[zone].owned = Some(owned);
         } else if let Some(state) = state.downcast_ref::<State>() {
             let field = state.kind == Kind::Field;
-            let row = (self.in_row && state.kind == Kind::Button).then_some(self.rows);
-            let in_bar = self.in_bar;
+            let row = ((self.in_row > 0) && state.kind == Kind::Button).then_some(self.rows);
+            let (in_bar, in_tools) = (self.in_bar, self.in_tools);
             if !field && !state.enabled {
                 return;
             }
@@ -429,10 +533,23 @@ impl Operation for Survey {
             seen.presses = state.presses();
             seen.letter = state.letter;
             seen.safe = state.safe;
+            seen.heading = state.kind == Kind::Heading;
             seen.row = row;
-            seen.in_bar = in_bar;
+            (seen.in_bar, seen.in_tools) = (in_bar, in_tools);
         }
     }
+}
+
+/// The letters that a ribbon says are its own.
+#[cfg(feature = "ribbon")]
+fn owned(state: &dyn Any) -> Option<Vec<char>> {
+    let owns = state.downcast_ref::<super::Owns>()?;
+    Some(owns.0.clone())
+}
+
+#[cfg(not(feature = "ribbon"))]
+fn owned(_: &dyn Any) -> Option<Vec<char>> {
+    None
 }
 
 /// Gives the focus to one and takes it from all others, without scrolling.
@@ -541,7 +658,6 @@ impl Operation for Give {
         {
             state.armed = true;
         }
-        #[cfg(feature = "ribbon")]
         if let Some(alone) = state.downcast_mut::<super::Alone>() {
             alone.alt = false;
         }
@@ -549,25 +665,26 @@ impl Operation for Give {
 }
 
 /// Tells the blocks with letters after Alt whether the keys belong to an area that they are not in.
-#[cfg(feature = "ribbon")]
 pub(super) struct Cover {
     /// Where the keys belong.
     top: Option<u64>,
+    /// The letters of the ribbon there.
+    owned: Option<Vec<char>>,
     inside: Vec<u64>,
 }
 
-#[cfg(feature = "ribbon")]
 impl Cover {
     pub fn tell(run: Run<'_>) {
-        let top = Survey::of(run).active().key;
+        let survey = Survey::of(run);
+        let top = survey.active();
         run(&mut Self {
-            top,
+            top: top.key,
+            owned: top.owned.clone(),
             inside: Vec::new(),
         });
     }
 }
 
-#[cfg(feature = "ribbon")]
 impl Operation for Cover {
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
         visit(self);
@@ -583,6 +700,8 @@ impl Operation for Cover {
         }
         if let Some(alone) = state.downcast_mut::<super::Alone>() {
             alone.covered = self.inside.last() != self.top.as_ref();
+        } else if let Some(leaves) = state.downcast_mut::<super::Leaves>() {
+            leaves.0.clone_from(&self.owned);
         }
     }
 }

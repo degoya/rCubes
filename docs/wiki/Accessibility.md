@@ -16,7 +16,7 @@ What the blocks do for people who use no mouse, see little or need more time, an
 - **Screen readers cannot read these windows.** iced 0.14 has no way to talk to them. Do not promise your users that it works.
 - **No person has tested** the blocks with an aid for people with disabilities, and nobody has worked with them on Windows or macOS yet.
 - **Touch** is only tested with simulated fingers.
-- The library does not follow the settings of the system for contrast, size of text or less movement. The program chooses the look and the scale.
+- The library does not follow the settings of the system for contrast, size of text or less movement. The program chooses the look and the scale, and lets a [spinner](Ring-and-spinner.md) stand still.
 
 ## What the blocks know already
 
@@ -24,7 +24,7 @@ Each control reports its role, its name and its state. Today tests use that, and
 
 | Name | What it is |
 | --- | --- |
-| `Role` | of `rcubes::access`, not the one of the colours. What it is: `Button`, `Checkbox`, `Field`, `Dialog`, `Region` for a named part of a window, and others |
+| `Role` | of `rcubes::access`, not the one of the colours. What it is: `Button`, `Link`, `Group` for buttons that belong together, `Checkbox`, `Field`, `Dialog`, `Region` for a named part of a window, and others |
 | `State` | on, open, disabled, wrong, its value in words, which one of how many, and how a column is sorted |
 | `Info` | the role, the label, a description and the state |
 | `Node` | an `Info` with its place in the window and whether it has the focus |

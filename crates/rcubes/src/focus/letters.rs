@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use iced_core::Event;
+use iced_core::keyboard::key::{Code, Named, Physical};
 use iced_core::keyboard::{self, Key, Modifiers};
+use iced_core::{Event, input_method};
 
 /// A text whose letter is read: `"&Save"` says Save and has the letter s.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,6 +243,66 @@ pub(crate) fn pressed(event: &Event) -> Option<Pressed> {
         latin: key.to_latin(*physical_key).and_then(small),
         alt,
     })
+}
+
+/// The digit of a key, also where the keyboard writes something else with it, as a French one does.
+fn digit(place: Physical) -> Option<char> {
+    let Physical::Code(code) = place else {
+        return None;
+    };
+    Some(match code {
+        Code::Digit0 | Code::Numpad0 => '0',
+        Code::Digit1 | Code::Numpad1 => '1',
+        Code::Digit2 | Code::Numpad2 => '2',
+        Code::Digit3 | Code::Numpad3 => '3',
+        Code::Digit4 | Code::Numpad4 => '4',
+        Code::Digit5 | Code::Numpad5 => '5',
+        Code::Digit6 | Code::Numpad6 => '6',
+        Code::Digit7 | Code::Numpad7 => '7',
+        Code::Digit8 | Code::Numpad8 => '8',
+        Code::Digit9 | Code::Numpad9 => '9',
+        _ => return None,
+    })
+}
+
+/// An input method writes this. The empty one only ends what it showed before.
+pub(crate) fn is_written(event: &Event) -> bool {
+    match event {
+        Event::InputMethod(input_method::Event::Preedit(text, _)) => !text.is_empty(),
+        Event::InputMethod(input_method::Event::Commit(_)) => true,
+        _ => false,
+    }
+}
+
+/// What a key may mean: what it writes, what a Latin keyboard has there, and its digit.
+pub(crate) fn meant(key: &Key, place: Physical) -> impl Iterator<Item = char> {
+    let own = match key {
+        Key::Character(text) => {
+            let mut chars = text.chars();
+            chars.next().filter(|_| chars.next().is_none())
+        }
+        _ => None,
+    };
+    let all = [own, key.to_latin(place), digit(place)]
+        .into_iter()
+        .flatten();
+    all.filter(|letter| letter.is_alphanumeric())
+        .filter_map(small)
+}
+
+/// Whether an event is one that letters after Alt may be waiting for: a key that goes down, Alt that comes
+/// up, or what an input method writes.
+pub(crate) fn is_for_letters(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Keyboard(
+            keyboard::Event::KeyPressed { .. }
+                | keyboard::Event::KeyReleased {
+                    key: Key::Named(Named::Alt),
+                    ..
+                }
+        )
+    ) || is_written(event)
 }
 
 #[cfg(test)]

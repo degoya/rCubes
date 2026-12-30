@@ -9,6 +9,8 @@ use super::super::{Arrows, Chosen, Event, Group, Hand, Keys, List, Place};
 use crate::focus::Window;
 use crate::look;
 
+mod more;
+
 const ROW: f32 = 20.0;
 /// Two lists beside each other, each 200 wide. Ten rows are in sight.
 const SIZE: (f32, f32) = (400.0, 200.0);

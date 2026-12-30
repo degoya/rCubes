@@ -39,15 +39,12 @@ pub use label::Label;
 pub(crate) use label::{mark, place};
 #[cfg(test)]
 pub(crate) use letters::HELD;
-#[cfg(feature = "ribbon")]
-pub(crate) use letters::held;
 pub use letters::{Marked, assign};
-pub(crate) use letters::{complete, pressed, small};
-pub(crate) use stop::Focused;
+pub(crate) use letters::{complete, held, is_for_letters, is_written, meant, pressed, small};
 pub use stop::Stop;
 pub(crate) use stop::has_focus;
-#[cfg(feature = "ribbon")]
 pub(crate) use stop::holds_focus;
+pub(crate) use stop::{Focused, Live, Unfocus};
 pub(crate) use walk::{HasKeys, Spot, follow, goes};
 pub(crate) use wants::{Held, Wants};
 #[cfg(test)]
@@ -71,8 +68,16 @@ pub fn neighbours<'a, T: PartialEq>(
     }
 }
 
-/// What a block that has letters after Alt has to know of the keys.
+/// The letters with which a ribbon takes Alt. A menu bar in the same window leaves it those, Alt alone and
+/// F10.
 #[cfg(feature = "ribbon")]
+pub(crate) struct Owns(pub Vec<char>);
+
+/// What a menu bar has to leave to a ribbon. The window says so with each key that begins with Alt.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Leaves(pub Option<Vec<char>>);
+
+/// What a block that has letters after Alt has to know of the keys.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Alone {
     /// Alt went down and nothing else since. The window that takes a letter for one of its stops ends

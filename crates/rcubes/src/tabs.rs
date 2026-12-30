@@ -8,7 +8,7 @@
 //! one, and those that have no room are in a list behind them, together with all others. The chosen
 //! tab always shows.
 
-mod fit;
+pub(crate) mod fit;
 mod strip;
 #[cfg(test)]
 mod tests;

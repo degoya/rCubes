@@ -4,9 +4,9 @@ use std::ops::Range;
 
 use crate::focus::small;
 
-/// The words that were typed, in small letters.
+/// The words that were typed, in small letters, and whether only letters and digits count.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Query(Vec<String>);
+pub(crate) struct Query(Vec<String>, bool);
 
 /// A text in small letters, one for one, so that the places stay those of the text.
 pub(crate) fn folded(text: &str) -> String {
@@ -22,7 +22,24 @@ impl Query {
     /// `None` when nothing was typed.
     pub fn new(text: &str) -> Option<Self> {
         let words: Vec<_> = text.split_whitespace().map(folded).collect();
-        (!words.is_empty()).then_some(Self(words))
+        (!words.is_empty()).then_some(Self(words, false))
+    }
+
+    /// Blanks and signs count neither in what was typed nor in a text: `candybasins` and `candy-b`
+    /// find "Candy Basins".
+    pub fn loose(text: &str) -> Option<Self> {
+        let words = text.split(|letter: char| !letter.is_alphanumeric());
+        let words: Vec<_> = words.filter(|word| !word.is_empty()).map(folded).collect();
+        (!words.is_empty()).then_some(Self(words, true))
+    }
+
+    /// Whether each word stands in this one text.
+    pub fn finds_one(&self, text: &str) -> bool {
+        let mut text = folded(text);
+        if self.1 {
+            text.retain(char::is_alphanumeric);
+        }
+        self.finds_in(&text)
     }
 
     /// Whether each word stands in one of the texts.
@@ -39,13 +56,17 @@ impl Query {
 
     /// Where the words stand in a text, counted in characters, in order and never one over another.
     pub fn marks(&self, text: &str) -> Vec<Range<usize>> {
-        let text: Vec<char> = folded(text).chars().collect();
-        let mut hit = vec![false; text.len()];
+        let whole: Vec<char> = folded(text).chars().collect();
+        let counts = |at: &usize| !self.1 || whole[*at].is_alphanumeric();
+        let places: Vec<usize> = (0..whole.len()).filter(counts).collect();
+        let text: Vec<char> = places.iter().map(|at| whole[*at]).collect();
+        let mut hit = vec![false; whole.len()];
         for word in &self.0 {
             let word: Vec<char> = word.chars().collect();
             for (at, part) in text.windows(word.len()).enumerate() {
                 if part == word {
-                    hit[at..at + word.len()].fill(true);
+                    // With the blanks between its letters.
+                    hit[places[at]..=places[at + word.len() - 1]].fill(true);
                 }
             }
         }
@@ -71,6 +92,26 @@ mod tests {
         assert!(!query.finds(["Schriftart", "Farbe"]));
         assert!(!query.finds([]));
         assert!(Query::new(" \t").is_none());
+    }
+
+    #[test]
+    fn a_loose_one_passes_over_blanks_and_signs() {
+        let finds = |typed: &str, text| Query::loose(typed).unwrap().finds_one(text);
+        for typed in ["candybasins", "candy-b", "CANDY basins", "sins, can"] {
+            assert!(finds(typed, "Candy Basins"), "{typed}");
+        }
+        assert!(finds("ac dc", "AC/DC") && finds("größe", "GRÖßE (M)"));
+        assert!(!finds("candybasin", "Candy"));
+        assert!(Query::loose(" - ").is_none());
+        assert!(!Query::new("candybasins").unwrap().finds_one("Candy Basins"));
+        let marks = |typed: &str| -> Vec<_> {
+            let marks = Query::loose(typed).unwrap().marks("Candy Basins");
+            marks.iter().map(|at| (at.start, at.end)).collect()
+        };
+        assert_eq!(
+            (marks("candyb"), marks("sins")),
+            (vec![(0, 7)], vec![(8, 12)])
+        );
     }
 
     #[test]

@@ -66,6 +66,9 @@ A tile gets the width that it has. With less room there are fewer in a line:
 | `Tiles::new(label, keys, chosen, name, tile)` | As a [List](List.md). `tile` gets the number of the tile and its width. |
 | `.on_event(message)` | The events of a [List](List.md) |
 | `.on_sight(message)` | Tells which tiles are built and how many stand in a line, to load only the pictures that are needed |
+| `.on_scroll(message)` | As for a [List](List.md): how far they are scrolled, how high the part in sight is and how high all of it |
+| `.starts_at(dots)` | Where they begin when they come into the view, such as where they were last |
+| `.like_scrollable()` | They stay where they are in dots, whatever comes, goes or gets another width, as in a scrollable of iced. An operation hears how far they are moved. |
 | `.shape(look::Tiles)` | How wide a tile is at least, how much higher than wide, and the gaps, see [Look of your program](Look-of-your-program.md) |
 | `.empty(content)` | What stands there while there are no tiles, a function |
 | `.single()`, `.id(id)`, `.look(look::List)` | As for a [List](List.md) |
@@ -84,5 +87,5 @@ All other keys are those of a [List](List.md).
 
 - The tiles scroll by themselves and fill the room they get. Do not put them into a scrollable.
 - Only the lines in sight and one more on each side are built. Load a picture when `on_sight` names it. It also comes when other tiles stand at the same places.
-- When the window gets wider or narrower, the picture at the top stays at the top.
+- When the window gets wider or narrower, the picture at the top stays at the top. With `.like_scrollable()` it does not.
 - Tiles have no groups and cannot be moved yet.

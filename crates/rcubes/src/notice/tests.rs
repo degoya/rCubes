@@ -466,3 +466,106 @@ fn a_bar_of_the_program_is_only_the_bar_and_says_the_same() {
     assert!((43..=45).contains(&half), "{half}");
     assert!(blue(Amount::Done) >= 88);
 }
+
+#[cfg(feature = "ring")]
+mod rings {
+    use std::time::Duration;
+
+    use iced_core::window::RedrawRequest;
+    use iced_runtime::Task;
+    use iced_widget::{column, scrollable, space};
+    use rcubes_test::{Element, Rig};
+
+    use crate::access::{self, Role};
+    use crate::notice::{Amount, Ring, ring, spinner};
+    use crate::theme::Colors;
+
+    type Shown = Rig<Ring, ()>;
+
+    fn rig(ring: Ring) -> Shown {
+        fn view(ring: &Ring) -> Element<'_, ()> {
+            ring.clone().into()
+        }
+        let mut rig = Rig::new(ring, view, |_, ()| Task::none(), (200.0, 30.0));
+        rig.frame();
+        rig
+    }
+
+    fn dots(rig: &mut Shown) -> Vec<u8> {
+        rig.picture(&Colors::LIGHT.theme("light"), 2.0).1
+    }
+
+    #[test]
+    fn a_spinner_goes_round_once_a_second() {
+        let mut rig = rig(spinner("Loading"));
+        let first = dots(&mut rig);
+        for (after, same) in [(250, false), (500, false), (250, true)] {
+            rig.now += Duration::from_millis(after);
+            let RedrawRequest::At(next) = rig.frame() else {
+                panic!("not as often as the screen can, and not never");
+            };
+            assert!(next - rig.now >= Duration::from_millis(30));
+            assert_eq!(dots(&mut rig) == first, same, "{after}");
+        }
+    }
+
+    #[test]
+    fn only_a_spinner_in_sight_draws() {
+        assert!(rig(spinner("Loading")).restless().is_some());
+        let turned = [
+            spinner("Loading").still(true),
+            ring("Saving", Amount::Part(0.4)),
+            ring("Saving", Amount::Done),
+        ];
+        for ring in turned {
+            assert_eq!(rig(ring).restless(), None);
+        }
+        let view = |_: &()| -> Element<'_, ()> {
+            let page = column![space().height(500), spinner("Loading")];
+            scrollable(page).into()
+        };
+        let mut rig = Rig::new((), view, |(), ()| Task::none(), (200.0, 100.0));
+        assert_eq!(rig.restless(), None, "below the end of the window");
+        rig.wheel(iced_core::Point::new(20.0, 20.0), -100.0);
+        assert!(rig.restless().is_some());
+    }
+
+    /// Each of them is another picture, also one that stands still and a share as long as its arc.
+    #[test]
+    fn they_are_told_from_each_other() {
+        let shown = [
+            spinner("").still(true),
+            spinner(""),
+            ring("", Amount::Part(0.75)),
+            ring("", Amount::Part(0.0)),
+            ring("", Amount::Part(1.0)),
+            ring("", Amount::Done),
+        ];
+        let shown = shown.map(|ring| dots(&mut rig(ring)));
+        for (at, one) in shown.iter().enumerate() {
+            assert!(!shown[..at].contains(one), "{at}");
+        }
+        for (part, same) in [(f32::NAN, 3), (-1.0, 3), (7.0, 4)] {
+            assert!(dots(&mut rig(ring("", Amount::Part(part)))) == shown[same]);
+        }
+    }
+
+    #[test]
+    fn the_words_are_told_also_when_they_do_not_show() {
+        for alone in [false, true] {
+            let mut shown = ring("Saving", Amount::Part(0.4)).words("40 %");
+            if alone {
+                shown = shown.alone();
+            }
+            let mut rig = rig(shown);
+            assert_eq!(rig.texts().is_empty(), alone);
+            let all = rig.result(access::tree()).unwrap_or_default();
+            let [node] = all.as_slice() else {
+                panic!("{all:?}");
+            };
+            assert_eq!(node.info.role, Role::Progress);
+            assert_eq!(node.info.label, "Saving");
+            assert_eq!(node.info.state.value.as_deref(), Some("40 %"));
+        }
+    }
+}

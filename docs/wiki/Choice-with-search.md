@@ -78,7 +78,7 @@ In the open list:
 ## Take care
 
 - Show the label above it, as in the example.
-- What is typed is a search and never a value of its own. For that take a [text field](Text-field.md).
+- What is typed is a search and never a value of its own. For that take a field with [suggestions](Suggestions.md).
 - When nothing is typed yet, the field shows the chosen value. It is not there to be changed letter by letter.
 - It searches all options with each letter, and once more whenever your program builds a new view while the list is open, because they may be others by then. With a hundred thousand options one search takes about 5 to 11 milliseconds.
 - A [page of settings](Settings-page.md) does not take it yet.

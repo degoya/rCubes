@@ -29,6 +29,14 @@ where
     /// a cursor that went somewhere is in sight.
     fn stand(&self, state: &mut State<Key>, extent: Extent) {
         let plan = self.plan();
+        if self.by_dots {
+            state.top = None;
+            if let Some((wished, held)) = state.wished.take()
+                && held == state.offset
+            {
+                state.offset = wished;
+            }
+        }
         if let Some((at, key, over, high)) = &mut state.top
             && state.offset > 0.0
         {
@@ -47,10 +55,14 @@ where
                 state.top = None;
             }
         }
-        if state.followed.as_ref() != self.chosen.cursor() {
+        let begun = self.begun(state);
+        let moved = state.followed.as_ref() != self.chosen.cursor();
+        if moved || begun.is_some() {
             state.followed = self.chosen.cursor().cloned();
-            let cursor = state.followed.as_ref().filter(|_| !self.stays);
-            let row = cursor.and_then(|key| self.keys.find(key));
+            let cursor = state.followed.as_ref().filter(|_| moved && !self.stays);
+            // The field for a name has to be seen before the cursor.
+            let row = begun.as_ref().or(cursor);
+            let row = row.and_then(|key| self.keys.find(key));
             // The room above tiles does not come along, as far as the gap below them makes up for it.
             let spare = self
                 .tiles
@@ -76,11 +88,16 @@ where
             }
         }
         // The program may have scrolled it anywhere.
+        let wished = state.offset;
         state.offset = if self.look.whole_rows {
             extent.held(state.offset)
         } else {
             state.offset.clamp(0.0, extent.farthest())
         };
+        if self.by_dots && wished > state.offset {
+            // It goes back there when there is enough again.
+            state.wished = Some((wished, state.offset));
+        }
         state.laid = (state.offset, extent.farthest());
     }
 
@@ -100,13 +117,30 @@ where
 
     /// Whether there is nothing but what stands there without rows.
     fn is_bare(&self) -> bool {
-        self.keys.is_empty() && self.heading.is_none()
+        self.keys.is_empty() && self.heading.is_none() && self.foot_height == 0.0
     }
 
     /// The room above and below what stands there without rows.
     fn around(&self) -> (f32, f32) {
         let (above, below) = self.look.around;
         (above as f32, below.max(0.0) as f32)
+    }
+
+    fn fresh(&self) -> State<Key> {
+        let mut state = State::new(self.who);
+        if let Some(start) = self.start.filter(|start| start.is_finite()) {
+            state.offset = f64::from(start);
+            // That counts, and not where the cursor is.
+            state.followed = self.chosen.cursor().cloned();
+        }
+        state
+    }
+
+    /// How large it is in this room, as high as its content if it is to be that.
+    fn takes_up(&self, limits: &Limits, inside: f32) -> Size {
+        let rows = inside + 2.0 * self.look.padding.0;
+        let all = Size::new(limits.max().width, rows);
+        limits.resolve(self.size.0, self.size.1, all)
     }
 
     /// What is in sight, and where it belongs inside of the bounds.
@@ -177,9 +211,14 @@ where
 
     fn content(&mut self, slot: &Slot<Key>) -> Option<Element<'a, Message, R>> {
         match slot {
-            Slot::Row(row, _) => Some((self.row)(*row)),
+            Slot::Row(row, key) => {
+                let content = (self.row)(*row);
+                Some(self.with_field(*row, key, content))
+            }
             Slot::Heading(at) => self.heading.as_ref().map(|heading| heading(*at)),
             Slot::Empty => self.empty.take(),
+            // Laid out before all others.
+            Slot::Foot => None,
         }
     }
 }
@@ -248,6 +287,95 @@ impl Operation for Words<'_> {
     }
 }
 
+/// Tells an operation all places so far away.
+struct Moved<'o>(&'o mut dyn Operation, Vector);
+
+impl Operation for Moved<'_> {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        let by = self.1;
+        self.0.traverse(&mut |inner| visit(&mut Moved(inner, by)));
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        self.0.focusable(id, bounds + self.1, state);
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        self.0.container(id, bounds + self.1);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content: Rectangle,
+        moved: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        let by = self.1;
+        self.0
+            .scrollable(id, bounds + by, content + by, moved, state);
+    }
+
+    fn text_input(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn TextInput) {
+        self.0.text_input(id, bounds + self.1, state);
+    }
+
+    fn text(&mut self, id: Option<&Id>, bounds: Rectangle, text: &str) {
+        self.0.text(id, bounds + self.1, text);
+    }
+
+    fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
+        self.0.custom(id, bounds + self.1, state);
+    }
+}
+
+/// What stands below the rows, with its state and its place.
+type Foot<'a, Message, R> = (Element<'a, Message, R>, Tree, Node);
+
+impl<'a, Key, Message, R> List<'a, Key, Message, R>
+where
+    Key: Ord + Clone + 'static,
+    R: iced_core::Renderer,
+{
+    /// Lays out what stands below the rows, whose height decides whether there is a bar beside it.
+    fn lay_foot(
+        &mut self,
+        state: &mut State<Key>,
+        trees: &mut Vec<Tree>,
+        renderer: &R,
+        limits: &Limits,
+    ) -> Option<Foot<'a, Message, R>> {
+        self.foot_height = 0.0;
+        let was = state.slots.last() == Some(&Slot::Foot);
+        let before = was.then(|| (state.slots.pop(), trees.pop()).1).flatten();
+        let mut content = self.foot.take()?;
+        let mut tree = before.unwrap_or_else(|| Tree::new(&content));
+        tree.diff(&content);
+        let mut laid: Option<(f32, Node)> = None;
+        for _ in 0..2 {
+            let size = self.takes_up(limits, self.plan().total() as f32);
+            let places = self.places(Rectangle::with_size(size), 0.0);
+            let clear = self.clear.filter(|_| places.extent.scrolls());
+            let most = clear.map_or(f32::INFINITY, |clear| places.track.x - clear);
+            let sides = self.look.sides;
+            let width = (places.rows.width - 2.0 * sides).min(most - places.rows.x - sides);
+            let width = width.max(0.0);
+            if laid.as_ref().is_some_and(|(before, _)| *before == width) {
+                break;
+            }
+            let room = Limits::new(Size::ZERO, Size::new(width, f32::INFINITY));
+            let node = content.as_widget_mut().layout(&mut tree, renderer, &room);
+            self.foot_height = node.size().height;
+            laid = Some((width, node));
+        }
+        let (_, node) = laid?;
+        let size = Size::new(node.size().width + 2.0 * self.look.sides, self.foot_height);
+        let node = node.move_to(Point::new(self.look.sides, 0.0));
+        Some((content, tree, Node::with_children(size, vec![node])))
+    }
+}
+
 impl<Key, Message, R> Widget<Message, Theme, R> for List<'_, Key, Message, R>
 where
     Key: Ord + Clone + 'static,
@@ -258,13 +386,13 @@ where
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(State::<Key>::new(self.who))
+        tree::State::new(self.fresh())
     }
 
     fn diff(&self, tree: &mut Tree) {
         let state = tree.state.downcast_mut::<State<Key>>();
         if state.who != self.who {
-            *state = State::new(self.who);
+            *state = self.fresh();
             tree.children.clear();
         }
         state.focused &= self.takes_keys();
@@ -276,14 +404,20 @@ where
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &Limits) -> Node {
-        let (width, height) = self.size;
+        let height = self.size.1;
         let state = tree.state.downcast_mut::<State<Key>>();
         // The same view may be laid out more than once, and there is only one of it.
+        if state.slots.last() == Some(&Slot::Foot)
+            && let Some(content) = self.built.pop()
+        {
+            self.foot = Some(content);
+        }
         if state.slots.first() == Some(&Slot::Empty)
             && let Some(content) = self.built.pop()
         {
             self.empty = Some(content);
         }
+        let foot = self.lay_foot(state, &mut tree.children, renderer, limits);
         let mut inside = self.plan().total() as f32;
         if self.is_bare() && height == Length::Shrink {
             let places = self.places(Rectangle::with_size(limits.max()), 0.0);
@@ -296,8 +430,7 @@ where
                 inside = above + node.size().height + below;
             }
         }
-        let rows = inside + 2.0 * self.look.padding.0;
-        let size = limits.resolve(width, height, Size::new(limits.max().width, rows));
+        let size = self.takes_up(limits, inside);
         let parts = self.in_sight(state, Rectangle::with_size(size));
         let places = self.places(Rectangle::with_size(size), state.offset);
         let clear = self.clear.filter(|_| places.extent.scrolls());
@@ -321,7 +454,7 @@ where
                 child.diff(&content);
             }
             let sides = match slot {
-                Slot::Empty => 0.0,
+                Slot::Empty | Slot::Foot => 0.0,
                 Slot::Row(..) | Slot::Heading(_) => self.look.sides,
             };
             let below = match slot {
@@ -339,6 +472,13 @@ where
             let node = node.move_to(Point::new(sides, y));
             nodes.push(Node::with_children(place.size(), vec![node]).move_to(place.position()));
             state.slots.push(slot);
+            tree.children.push(child);
+            self.built.push(content);
+        }
+        if let Some((content, child, node)) = foot {
+            let y = places.seen(places.extent.total) - self.foot_height;
+            nodes.push(node.move_to(Point::new(places.rows.x, y)));
+            state.slots.push(Slot::Foot);
             tree.children.push(child);
             self.built.push(content);
         }
@@ -374,8 +514,20 @@ where
             operation.custom(None, seen, &mut Spot::Row);
         }
         // The rows stand where they are seen, so there is nothing to move.
-        operation.scrollable(id, places.rows, content, Vector::ZERO, state);
+        // On wish it is told as iced would have it: where they would stand, and how far that is moved.
+        let moved = Vector::new(
+            0.0,
+            if self.by_dots {
+                places.rows.y - content.y
+            } else {
+                0.0
+            },
+        );
+        operation.scrollable(id, places.rows, content + moved, moved, state);
+        let renamed = self.renamed.as_ref().map(|one| &one.key);
         operation.traverse(&mut |operation| {
+            let mut all = Moved(operation, moved);
+            let operation: &mut dyn Operation = &mut all;
             let parts = self.built.iter_mut().zip(&mut tree.children);
             let slots = state.slots.iter().zip(layout.children());
             for ((part, child), (slot, place)) in parts.zip(slots) {
@@ -403,7 +555,7 @@ where
                 };
                 let focused = status.focused && status.cursor;
                 access::report(operation, None, place.bounds(), &info, focused);
-                if status.cursor {
+                if status.cursor || renamed == Some(key) {
                     part.operate(child, inner, renderer, operation);
                 } else {
                     part.operate(child, inner, renderer, &mut Words(operation));
@@ -432,6 +584,7 @@ where
         };
         self.handle(state, &mut tree.children, event, layout, cursor, &mut with);
         self.tell_scroll(state, layout.bounds(), shell);
+        self.tell_gone(state, shell);
     }
 
     fn mouse_interaction(
@@ -497,6 +650,7 @@ where
                     let status = RowStatus {
                         held: held == Some(*row),
                         goal: goal == Some(*row),
+                        naming: self.renamed.as_ref().is_some_and(|one| one.key == *key),
                         ..status(self.pressed.as_ref(), self.chosen, state, *row, key)
                     };
                     has_cursor |= status.cursor;

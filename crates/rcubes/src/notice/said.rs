@@ -23,17 +23,30 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
+    let info = Info {
+        role,
+        label: label.into(),
+        description,
+        state: access::State {
+            value,
+            ..access::State::default()
+        },
+    };
+    told(content, info)
+}
+
+/// The same with all there is to say.
+pub(crate) fn told<'a, Message, Renderer>(
+    content: impl Into<Element<'a, Message, Renderer>>,
+    info: Info,
+) -> Element<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
     Element::new(Said {
         content: content.into(),
-        info: Info {
-            role,
-            label: label.into(),
-            description,
-            state: access::State {
-                value,
-                ..access::State::default()
-            },
-        },
+        info,
     })
 }
 

@@ -65,6 +65,8 @@ impl MenuStyle {
 pub(crate) enum Letters {
     Keyboard,
     Always,
+    /// While Alt is held.
+    Held,
     /// Entries have no letters. The first one of the words counts instead.
     Never,
 }
@@ -100,9 +102,14 @@ pub struct Menu {
     pub(crate) heading_down: f32,
     pub(crate) thumb: f32,
     pub(crate) keys_column: bool,
+    pub(crate) drawn_keys: bool,
+    pub(crate) lit_stays: bool,
+    pub(crate) idle_closes: bool,
     pub(crate) tick: Glyph,
     /// Behind an entry that opens a menu of its own, else a letter.
     pub(crate) deeper: Option<Glyph>,
+    /// Behind an entry whose submenu opens in place, closed and open.
+    pub(crate) folds: (Glyph, Glyph),
     pub(crate) shaping: Shaping,
 }
 
@@ -138,8 +145,12 @@ impl Menu {
             heading_down: 0.0,
             thumb: 1.0,
             keys_column: false,
+            drawn_keys: false,
+            lit_stays: false,
+            idle_closes: false,
             tick: Icon::Confirm.into(),
             deeper: None,
+            folds: (Icon::Unfold.into(), Icon::Expand.into()),
             shaping: Shaping::Advanced,
         }
     }
@@ -256,6 +267,18 @@ impl Menu {
         self
     }
 
+    /// The letters of the entries are underlined while Alt is held, not for the keyboard. Only a
+    /// [menu bar](crate::menu_bar::MenuBar) knows of Alt.
+    #[must_use]
+    pub fn letters_held(mut self) -> Self {
+        self.letters = Letters::Held;
+        self
+    }
+
+    pub(crate) fn is_held(&self) -> bool {
+        matches!(self.letters, Letters::Held)
+    }
+
     /// The line under a letter lies this far below the middle of the entry, on a whole point, for
     /// words of every size. A shortened entry has it too, as long as its letter is there. Else the
     /// line follows the size of the words, and shortened words have none.
@@ -284,6 +307,13 @@ impl Menu {
     #[must_use]
     pub fn keys_column(mut self) -> Self {
         self.keys_column = true;
+        self
+    }
+
+    /// The keys of the entries are drawn as keys. Else they are words.
+    #[must_use]
+    pub fn drawn_keys(mut self) -> Self {
+        self.drawn_keys = true;
         self
     }
 
@@ -336,6 +366,30 @@ impl Menu {
     #[must_use]
     pub fn signs(mut self, tick: impl Into<Glyph>, deeper: impl Into<Glyph>) -> Self {
         (self.tick, self.deeper) = (tick.into(), Some(deeper.into()));
+        self
+    }
+
+    /// The signs of an entry whose submenu opens [in place](crate::menu_bar::MenuBar::in_place), closed and
+    /// open.
+    #[must_use]
+    pub fn folds(mut self, closed: impl Into<Glyph>, open: impl Into<Glyph>) -> Self {
+        self.folds = (closed.into(), open.into());
+        self
+    }
+
+    /// The entry that the pointer was on stays lit until it is on another one, also while it is on a line, on
+    /// words above a part or on an entry that cannot be chosen.
+    #[must_use]
+    pub fn lit_stays(mut self) -> Self {
+        self.lit_stays = true;
+        self
+    }
+
+    /// Every click closes the menu but one with the left button on an entry that can be chosen: also one on a
+    /// line, on a disabled entry or with another button. A finger still has to be beside the menu.
+    #[must_use]
+    pub fn any_click_closes(mut self) -> Self {
+        self.idle_closes = true;
         self
     }
 

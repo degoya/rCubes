@@ -97,6 +97,13 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
         self
     }
 
+    /// Draws the keys of the entries as keys.
+    #[must_use]
+    pub fn drawn_keys(mut self) -> Self {
+        self.look = self.look.drawn_keys();
+        self
+    }
+
     /// For entries that come in turns, such as those that are there at once and those that had to be
     /// loaded. With another number the open menu begins anew without closing: scrolled to the start,
     /// for the keyboard on its first entry, and without the submenus that were open. A key that is
@@ -307,6 +314,8 @@ where
                 on_close: Some(&self.on_close),
                 field: self.field.as_ref(),
                 shape: Shape {
+                    stands: None,
+                    in_place: false,
                     label: &self.label,
                     look: &self.look,
                     wide: false,

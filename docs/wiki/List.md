@@ -125,13 +125,17 @@ There is no gap between two rows: each one becomes higher, so a click always hit
 | `.groups(groups, heading)` | Headings above parts of the rows |
 | `.heights(heights)` | One height for all rows, such as `32.0`, or `Heights::some_higher` for two heights, `Heights::some_higher_shared` when an `Arc` holds them |
 | `.empty(content)` | What stands there while there are no rows |
+| `.foot(content)` | What stands below the rows and scrolls with them, as high as it is: a field for a new row, or a hint. Without rows it stands at the top, and `.empty` is not shown. |
 | `.single()` | Only one row can be chosen |
 | `.stays()` | The list does not scroll along when the cursor goes out of sight |
 | `.id(id)` | Another list at this place begins at its top |
 | `.width(length)`, `.height(length)` | Without them it fills its room |
 | `.density(Density)` | The height of the rows, see [Distances and density](Distances-and-density.md) |
 | `.row_style(style)` | Changes the style of single rows, by their numbers: a flagged one on red |
+| `.row_edge(edge)` | How far a click stays away from the edges of single rows, by their numbers, in place of `look::List::edge` |
 | `.sortable()`, `.gives(hand)`, `.takes(hand)`, `.drag_words(words)` | See [Moving rows](Moving-rows.md) |
+| `.tells_let_go()` | See [Moving rows](Moving-rows.md) |
+| `.rename(rename)`, `.slow_clicks()` | See [Renaming](Renaming.md) |
 | `.look(look::List)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 
 | `Event` | When it comes |
@@ -142,6 +146,7 @@ There is no gap between two rows: each one becomes higher, so a click always hit
 | `Event::All` | Ctrl+A |
 | `Event::Open` | A double click or Enter. With `look::List::opens_held` also a double click while Ctrl or Shift is held |
 | `Event::Menu` | A right click or the menu key. The row is chosen by then. |
+| `Event::Rename` | Two slow clicks, see [Renaming](Renaming.md) |
 | `Event::Fold` | A click on a heading |
 | `Event::Turn` | Only in a [Tree](Tree.md) |
 | `Event::Move`, `Event::Take`, `Event::Put`, `Event::LetGo` | See [Moving rows](Moving-rows.md) |
@@ -171,4 +176,4 @@ On a Mac it is the command key in place of Ctrl.
 - A row that a filter hides stays chosen. `Chosen::len` counts it, `Chosen::among` leaves it out. Say how many are chosen before you delete them.
 - Pressing one of several chosen rows chooses it alone only when the button is let go. With `look::List::on_release` every click counts only then.
 - `Keys::find` and `Chosen::follow` look through the rows. Call them when something happens, not in your `view`.
-- Fingers are only tested in simulation. A finger scrolls and taps; there is no menu under a resting finger yet.
+- Fingers are only tested in simulation. A finger scrolls and taps, and takes the scroll bar like the mouse; there is no menu under a resting finger yet.

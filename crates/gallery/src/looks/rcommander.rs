@@ -5,14 +5,15 @@ use iced::theme::Palette;
 use iced::theme::palette::Extended;
 use iced::widget::{button, checkbox, container, pick_list, text_input};
 use iced::{Background, Border, Color, Shadow, Theme, Vector, border};
+use rcubes::icon::Glyph;
 use rcubes::look::{
     self, Bar, BarStatus, Focus, HeadStyle, MenuStyle, PaletteStyle, Place, Ring, RowStatus,
 };
-use rcubes::look::{RowStyle, TabStatus, TabStyle, TabsStyle};
+use rcubes::look::{RowStyle, TabStatus, TabStyle, TabsStyle, TitleStatus, TitleStyle};
 use rcubes::text::Cut;
 
 pub const TEXT_SIZE: f32 = 13.0;
-const ROW_HEIGHT: f32 = 24.0;
+pub const ROW_HEIGHT: f32 = 24.0;
 
 /// Those of its colours that the blocks need.
 #[derive(Debug, Clone, Copy)]
@@ -20,17 +21,19 @@ pub struct Tokens {
     dark: bool,
     window: Color,
     surface: Color,
-    stroke: Color,
+    pub stroke: Color,
     text: Color,
     pub text_secondary: Color,
-    accent: Color,
+    pub accent: Color,
     /// How strong the accent is behind the entry that the pointer is on.
-    cursor: f32,
+    pub cursor: f32,
     /// The cursor of the panel without the keyboard, a chosen row and every second one.
     cursor_inactive: Color,
     selected: Color,
     stripe: Color,
     field: Color,
+    /// Behind a button of a bar.
+    control: Color,
     success: Color,
     warning: Color,
     danger: Color,
@@ -61,6 +64,7 @@ pub const LIGHT: Tokens = Tokens {
     selected: shade(0x00_5FB8, 0.06),
     stripe: shade(0x00_0000, 0.03),
     field: hex(0x8A_8A8A),
+    control: hex(0xFB_FBFB),
     success: hex(0x0F_7B0F),
     warning: hex(0x9D_5D00),
     danger: hex(0xC4_2B1C),
@@ -79,6 +83,7 @@ pub const DARK: Tokens = Tokens {
     selected: shade(0x60_CDFF, 0.07),
     stripe: shade(0xFF_FFFF, 0.04),
     field: hex(0x9A_9A9A),
+    control: hex(0x2D_2D2D),
     success: hex(0x6C_CB5F),
     warning: hex(0xFC_E100),
     danger: hex(0xFF_99A4),
@@ -223,6 +228,36 @@ pub fn menu(tokens: Tokens) -> look::Menu {
         .first_letters()
 }
 
+/// `app/palette/menu_bar/view.rs`: the titles touch, and the menu stands right below. The window keeps 8 round
+/// its content.
+pub fn menu_bar(tokens: Tokens) -> look::MenuBar {
+    let sign = |code| Glyph {
+        code,
+        font: iced::Font::DEFAULT,
+    };
+    // It draws the titles twice while a menu is open, so the ground is as strong as two.
+    let twice = 1.0 - (1.0 - tokens.cursor).powi(2);
+    let title = move |_: &Theme, status: TitleStatus| TitleStyle {
+        ground: status.open.then(|| tokens.accent.scale_alpha(twice)),
+        border: Border::default().rounded(4),
+        text: if status.disabled {
+            tokens.text_secondary
+        } else {
+            tokens.text
+        },
+    };
+    let menu = menu(tokens)
+        .letters_held()
+        .folds(sign('\u{25b8}'), sign('\u{25be}'))
+        .lit_stays()
+        .any_click_closes();
+    look::MenuBar::new(title, menu)
+        .title(ROW_HEIGHT, 10.0)
+        .spacing(0.0)
+        .menu_at(0.0, 8.0)
+        .text(TEXT_SIZE)
+}
+
 /// `app/palette/view.rs`: every command by its name. What was found is not marked.
 pub fn palette(tokens: Tokens) -> look::Palette {
     let style = move |theme: &Theme| PaletteStyle {
@@ -266,7 +301,8 @@ pub fn row_style(tokens: Tokens, status: RowStatus) -> RowStyle {
             cursor: true,
             focused: true,
             ..
-        } => Some(tokens.accent.scale_alpha(tokens.cursor)),
+        }
+        | RowStatus { naming: true, .. } => Some(tokens.accent.scale_alpha(tokens.cursor)),
         RowStatus { cursor: true, .. } => Some(tokens.cursor_inactive),
         RowStatus { chosen: true, .. } => Some(tokens.selected),
         RowStatus { odd: true, .. } => Some(tokens.stripe),
@@ -423,6 +459,99 @@ pub fn page_tabs(tokens: Tokens) -> look::Tabs {
         .padding([6, 12])
         .focus(Focus::Ring(ring))
         .ring_round_all()
+}
+
+/// The text size of the bars with buttons, `app/drive_bar/view.rs`.
+pub const SMALL: f32 = 12.0;
+
+/// `button_style` of the bars with buttons: at the cursor of the keyboard, or not.
+pub fn bar_button(tokens: Tokens, current: bool) -> container::Style {
+    let edge = Border::default().rounded(4).width(1);
+    let (ground, edge) = if current {
+        let ground = tokens.accent.scale_alpha(tokens.cursor);
+        (ground, edge.color(tokens.accent))
+    } else {
+        (tokens.control, edge.color(tokens.stroke))
+    };
+    container::Style {
+        background: Some(ground.into()),
+        border: edge,
+        text_color: Some(tokens.text),
+        ..container::Style::default()
+    }
+}
+
+/// `card_style`: the hints of the bars.
+pub fn bar_card(tokens: Tokens) -> container::Style {
+    container::Style {
+        border: Border::default().rounded(6).width(1).color(tokens.stroke),
+        shadow: Shadow {
+            // fixed-colour: a shadow is black in every look
+            color: Color::BLACK.scale_alpha(if tokens.dark { 0.45 } else { 0.16 }),
+            offset: Vector::new(0.0, 4.0),
+            blur_radius: 12.0,
+        },
+        ..card(tokens)
+    }
+}
+
+/// `app/button_bar`: icons of this size with so much room round them. Flat ones have an edge only under the
+/// pointer.
+pub fn button_bar(tokens: Tokens, icon: f32, room: f32, flat: bool) -> look::Toolbar {
+    let paint = move |status, flat: bool| {
+        let lit = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let style = bar_button(tokens, false);
+        let is_drawn = !flat || lit;
+        button::Style {
+            background: style.background.filter(|_| is_drawn),
+            border: if is_drawn {
+                style.border
+            } else {
+                Border::default().rounded(4)
+            },
+            text_color: tokens.text,
+            ..button::Style::default()
+        }
+    };
+    let ring = Ring {
+        gap: -1.0,
+        width: 1.0,
+        radius: 4.0,
+        color: Some(|theme| theme.palette().primary),
+    };
+    let sign = |code| Glyph {
+        code,
+        font: iced::Font::DEFAULT,
+    };
+    let one = look::Button::new(move |_, status| paint(status, flat))
+        .padding(room)
+        .text(SMALL)
+        .icon(icon, 2.0)
+        .whole_icon()
+        .arrow(sign('\u{25be}'), SMALL)
+        .focus(Focus::Ring(ring));
+    let last = look::Button::new(move |_, status| paint(status, false))
+        .padding([2, 7])
+        .text(SMALL)
+        .icon(SMALL, 0.0)
+        .focus(Focus::Ring(ring));
+    let tip = look::Tooltip::new(move |_| bar_card(tokens))
+        // Its own room, and that of iced's tooltip round it.
+        .padding([4 + 5, 8 + 5])
+        .text(SMALL)
+        .gap(4.0)
+        .widest(f32::INFINITY)
+        .delay(std::time::Duration::ZERO)
+        .pointer_only()
+        .stays();
+    look::Toolbar::new(one.clone(), one, |_| Color::TRANSPARENT)
+        .spacing(3.0)
+        // Only a gap.
+        .line(8.0, 0.0)
+        .more(sign('\u{bb}'))
+        .last(last)
+        .tip(tip)
+        .menu(menu(tokens))
 }
 
 /// Below the panel or the column that has the keyboard.

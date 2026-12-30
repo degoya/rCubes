@@ -8,7 +8,9 @@ use iced_core::renderer::{self, Headless};
 use iced_core::widget::operation::Outcome;
 use iced_core::widget::{Id, Operation};
 use iced_core::window::{self, RedrawRequest};
-use iced_core::{Event, Font, Point, Rectangle, Size, Theme, Vector, clipboard, touch, widget};
+use iced_core::{
+    Event, Font, InputMethod, Point, Rectangle, Size, Theme, Vector, clipboard, touch, widget,
+};
 use iced_futures::futures::{FutureExt, StreamExt, executor};
 use iced_runtime::user_interface::{Cache, State, UserInterface};
 use iced_runtime::{Action, Task};
@@ -34,7 +36,28 @@ pub struct Rig<App, Message> {
     cache: Cache,
     cursor: Cursor,
     interaction: mouse::Interaction,
+    input_method: InputMethod,
     renderer: Renderer,
+    clipboard: Board,
+}
+
+/// What is copied. The test keeps it for itself, never the machine.
+#[derive(Default)]
+struct Board(Option<String>);
+
+impl clipboard::Clipboard for Board {
+    fn read(&self, kind: clipboard::Kind) -> Option<String> {
+        let copied = self.0.as_ref();
+        copied
+            .filter(|_| kind == clipboard::Kind::Standard)
+            .cloned()
+    }
+
+    fn write(&mut self, kind: clipboard::Kind, contents: String) {
+        if kind == clipboard::Kind::Standard {
+            self.0 = Some(contents);
+        }
+    }
 }
 
 impl<App, Message: Send + 'static> Rig<App, Message> {
@@ -65,7 +88,9 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
             cache: Cache::default(),
             cursor: Cursor::Unavailable,
             interaction: mouse::Interaction::default(),
+            input_method: InputMethod::Disabled,
             renderer: executor::block_on(drawing).expect("tiny-skia always draws"),
+            clipboard: Board::default(),
         };
         rig.frame();
         rig
@@ -108,7 +133,7 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
             events,
             self.cursor,
             &mut self.renderer,
-            &mut clipboard::Null,
+            &mut self.clipboard,
             &mut messages,
         );
         self.cache = page.into_cache();
@@ -116,8 +141,10 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
             State::Updated {
                 redraw_request,
                 mouse_interaction,
+                input_method,
                 ..
             } => {
+                self.input_method = input_method;
                 self.interaction = mouse_interaction;
                 redraw_request
             }
@@ -255,6 +282,16 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
         self.press(Key::Named(key), Modifiers::empty());
     }
 
+    /// Copies a text as another program would, for the view to paste.
+    pub fn copy(&mut self, text: impl Into<String>) {
+        self.clipboard.0 = Some(text.into());
+    }
+
+    /// What was copied last.
+    pub fn copied(&self) -> Option<&str> {
+        self.clipboard.0.as_deref()
+    }
+
     /// Types letter by letter.
     pub fn write(&mut self, text: &str) {
         for letter in text.chars() {
@@ -274,6 +311,11 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
     /// What the pointer looks like where it is, such as a hand over something to press.
     pub fn interaction(&self) -> mouse::Interaction {
         self.interaction
+    }
+
+    /// Where somebody writes, as the keyboard of the system hears it, since the last frame.
+    pub fn input_method(&self) -> InputMethod {
+        self.input_method.clone()
     }
 
     /// Moves the pointer there and presses the button.

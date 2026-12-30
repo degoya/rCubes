@@ -689,6 +689,9 @@ where
         let bounds = layout.bounds();
         let kept = tree.state.downcast_mut::<Kept>();
         operation.custom(None, bounds, &mut kept.ear.alone);
+        if let Some(owns) = self.table.owns() {
+            operation.custom(None, bounds, &mut focus::Owns(owns));
+        }
         operation.container(None, bounds);
         operation.traverse(&mut |operation| {
             let parts = self.parts.all.iter_mut().zip(&mut tree.children);

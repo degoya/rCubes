@@ -55,19 +55,19 @@ The icons are a font, `FONT` of `rcubes::icon`. Give it to your program once, or
 | C | `Icon::Calendar`, `Icon::Close`, `Icon::Collapse`, `Icon::Confirm`, `Icon::Copy`, `Icon::Cut` |
 | D | `Icon::Delete`, `Icon::Download` |
 | E | `Icon::Edit`, `Icon::Error`, `Icon::Expand`, `Icon::Export` |
-| F | `Icon::File`, `Icon::Filter`, `Icon::Folder`, `Icon::FolderAdd`, `Icon::Forward` |
+| F | `Icon::File`, `Icon::Filter`, `Icon::Fit`, `Icon::Folder`, `Icon::FolderAdd`, `Icon::Forward` |
 | H | `Icon::Help`, `Icon::Hide`, `Icon::History` |
 | I | `Icon::Import`, `Icon::Info` |
 | K | `Icon::Key`, `Icon::Keyboard` |
-| L | `Icon::Language`, `Icon::Link`, `Icon::Lock` |
+| L | `Icon::Language`, `Icon::Less`, `Icon::Link`, `Icon::Lock` |
 | M | `Icon::Menu`, `Icon::More`, `Icon::MoveDown`, `Icon::MoveUp` |
 | N | `Icon::Notification` |
 | O | `Icon::Open`, `Icon::OpenExternal` |
-| P | `Icon::Paste`, `Icon::Pause`, `Icon::Play`, `Icon::Plugin`, `Icon::Print` |
+| P | `Icon::Paste`, `Icon::Pause`, `Icon::Picture`, `Icon::Play`, `Icon::Plugin`, `Icon::Print` |
 | Q | `Icon::Quit` |
 | R | `Icon::Redo`, `Icon::Refresh`, `Icon::Rename`, `Icon::Reset` |
 | S | `Icon::Save`, `Icon::Search`, `Icon::Send`, `Icon::Settings`, `Icon::Share`, `Icon::Show`, `Icon::Sort`, `Icon::Stop`, `Icon::Success`, `Icon::Sync` |
-| T | `Icon::Theme` |
+| T | `Icon::Theme`, `Icon::Turn` |
 | U | `Icon::Undo`, `Icon::Unfold`, `Icon::Unlock`, `Icon::Upload`, `Icon::User` |
 | W | `Icon::Warning` |
 

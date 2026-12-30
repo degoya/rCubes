@@ -69,6 +69,7 @@ Opened with the pointer it marks no entry and underlines no letter until a key i
 | `Menu::context(content, label, items, on_open, on_close)` | A menu at the pointer. `on_open` comes with a right click, with a finger that rests there for half a second, and with the menu key or Shift+F10 while the focus is inside. |
 | `.look(look::Menu)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.page(number)` | For entries that come in turns, such as first those that are there and then those that had to be loaded. With another number the menu begins anew at the top, without closing. |
+| `.drawn_keys()` | The keys of the entries are [drawn as keys](Drawn-keys.md) |
 | `.density(Density)` | The height of the entries, see [Distances and density](Distances-and-density.md) |
 
 An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries that follow, or an `Item::Line`. Lines at the edge and double ones are left out. An `Entry` becomes an item with `into`:
@@ -81,6 +82,7 @@ An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries t
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
 | `.shortcut(keys)` | Shows the keys that do the same. The program itself has to listen for them. |
 | `.checked(bool)` | A tick before the words when it is on, and room for one when it is off |
+| `.chosen(bool)` | For the one of several that holds, such as an order: a dot where the tick would be. Your program turns the others off. |
 | `.acts()` | For something to do among such values, such as "Other colour...". Its words begin where theirs do, also when it is the only entry. |
 | `.stays()` | The menu stays open after it, for one of several that are turned on and off |
 | `.swatch(color)` | A spot of this colour where the icon stands. The words have to name the colour. |

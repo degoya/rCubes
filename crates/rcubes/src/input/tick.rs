@@ -195,6 +195,7 @@ where
         font,
         letters,
         partly,
+        tells_all,
         ..
     } = look;
     let on = check != Check::Off;
@@ -249,6 +250,7 @@ where
     if words.text.is_empty() && width == Length::Shrink {
         return mark;
     }
+    let told = (tells_all && !words.text.is_empty()).then(|| words.text.clone());
     let label = (!words.text.is_empty()).then(|| {
         let label = Label::new(words).font(font).underlined(letters);
         let label = match text {
@@ -263,7 +265,7 @@ where
         .push(label)
         .spacing(gap)
         .align_y(iced_core::Alignment::Center);
-    Whole { content, ink }.into()
+    Whole { content, ink, told }.into()
 }
 
 /// A mark and its words, both to be clicked.

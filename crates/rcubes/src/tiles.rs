@@ -10,7 +10,7 @@ use iced_core::{Font, Length, Size, Theme, text};
 use iced_widget::responsive;
 
 use crate::Element;
-use crate::list::{Chosen, Event, Group, Keys, List, Restyle, Sight, Tiled};
+use crate::list::{Chosen, Event, Group, Keys, List, Restyle, Scrolled, Sight, Tiled};
 use crate::look::{self, RowStatus, RowStyle};
 
 type Name<'a> = Rc<dyn Fn(usize) -> String + 'a>;
@@ -30,6 +30,9 @@ pub struct Tiles<'a, Key, Message, Renderer = iced_widget::Renderer> {
     empty: Option<Build<'a, (), Message, Renderer>>,
     on_event: Option<Tell<'a, Event<Key>, Message>>,
     on_sight: Option<Tell<'a, Sight, Message>>,
+    on_scroll: Option<Tell<'a, Scrolled, Message>>,
+    by_dots: bool,
+    start: Option<f32>,
     several: bool,
     id: Option<Id>,
     look: look::List,
@@ -56,6 +59,9 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
             empty: None,
             on_event: None,
             on_sight: None,
+            on_scroll: None,
+            by_dots: false,
+            start: None,
             several: true,
             id: None,
             look: look::List::usual(crate::theme::Density::default()),
@@ -75,6 +81,32 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn on_sight(mut self, on_sight: impl Fn(Sight) -> Message + 'a) -> Self {
         self.on_sight = Some(Rc::new(on_sight));
+        self
+    }
+
+    /// As [`List::on_scroll`]: how far the tiles are scrolled, and how high they are.
+    #[must_use]
+    pub fn on_scroll(mut self, on_scroll: impl Fn(Scrolled) -> Message + 'a) -> Self {
+        self.on_scroll = Some(Rc::new(on_scroll));
+        self
+    }
+
+    /// Begins so many dots down when the tiles come into the view, such as where
+    /// [`on_scroll`](Self::on_scroll) saw them last. Later it says nothing, and a cursor out of sight
+    /// moves nothing at the beginning.
+    #[must_use]
+    pub fn starts_at(mut self, dots: f32) -> Self {
+        self.start = Some(dots);
+        self
+    }
+
+    /// Scrolls as a scrollable of iced does. What stands at the top is not held there when tiles come or
+    /// go, or when the width gives a line other ones: the place in dots stays, and it is there again after
+    /// there was too little for it. An operation hears how far the tiles are moved, and of them where they
+    /// would stand without that.
+    #[must_use]
+    pub fn like_scrollable(mut self) -> Self {
+        self.by_dots = true;
         self
     }
 
@@ -157,6 +189,7 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
             lead: self.shape.lead,
         });
         list.steady = true;
+        (list.by_dots, list.start) = (self.by_dots, self.start);
         list.several = self.several;
         list.row_style = self.style.clone();
         if let Some(id) = &self.id {
@@ -167,6 +200,9 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
         }
         if let Some(on_sight) = self.on_sight.clone() {
             list = list.on_sight(move |sight| on_sight(sight));
+        }
+        if let Some(on_scroll) = self.on_scroll.clone() {
+            list = list.on_scroll(move |to| on_scroll(to));
         }
         if let Some(empty) = self.empty.as_ref().filter(|_| self.keys.is_empty()) {
             list = list.empty(empty(()));

@@ -1,6 +1,8 @@
 //! Text that shortens itself to its room. iced's own text only clips, in the middle of a letter.
 
 use std::borrow::Cow;
+use std::cell::Cell;
+use std::rc::Rc;
 
 use iced_core::alignment::Vertical;
 use iced_core::text::paragraph::Plain;
@@ -31,6 +33,8 @@ pub struct Shortened<'a, R: Renderer> {
     long: Option<String>,
     silent: bool,
     shown: bool,
+    as_is: bool,
+    noted: Option<Rc<Cell<bool>>>,
     cut: Cut,
     size: Size,
     points: Option<Pixels>,
@@ -50,6 +54,8 @@ pub fn shortened<'a, R: Renderer>(words: impl IntoFragment<'a>) -> Shortened<'a,
         long: None,
         silent: false,
         shown: false,
+        as_is: false,
+        noted: None,
         cut: Cut::End,
         size: Size::Body,
         points: None,
@@ -81,6 +87,22 @@ impl<'a, R: Renderer> Shortened<'a, R> {
     #[must_use]
     pub fn tells_shown(mut self) -> Self {
         self.shown = true;
+        self
+    }
+
+    /// Writes into this whether it is short, each time it is laid out. A program that needs that in its
+    /// view keeps the cell, and one that builds what stands beside it later gives a new one.
+    #[must_use]
+    pub fn notes_short(mut self, is_short: Rc<Cell<bool>>) -> Self {
+        self.noted = Some(is_short);
+        self
+    }
+
+    /// Leaves the words as they are instead of [writing out](super::reveal) what hides in them. Only for
+    /// words that nobody else can choose: a name of a file may pass for another one then.
+    #[must_use]
+    pub fn as_is(mut self) -> Self {
+        self.as_is = true;
         self
     }
 
@@ -142,7 +164,8 @@ impl<'a, R: Renderer> Shortened<'a, R> {
 struct State<P: Paragraph> {
     words: String,
     cut: Cut,
-    /// The words with everything written out that would hide.
+    as_is: bool,
+    /// The words with everything written out that would hide, unless they are to stay as they are.
     whole: String,
     short: bool,
     room: f32,
@@ -169,6 +192,7 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
         tree::State::new(State::<R::Paragraph> {
             words: String::new(),
             cut: Cut::End,
+            as_is: false,
             whole: String::new(),
             short: false,
             room: 0.0,
@@ -182,7 +206,7 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
 
     fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &layout::Limits) -> layout::Node {
         let state = tree.state.downcast_mut::<State<R::Paragraph>>();
-        layout::sized(limits, self.width, Length::Shrink, |limits| {
+        let node = layout::sized(limits, self.width, Length::Shrink, |limits| {
             let room = limits.max().width;
             state.room = room;
             let wrapping = match self.cut {
@@ -201,15 +225,17 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
                 wrapping,
             };
             let paragraph = &mut state.paragraph;
-            let same_words = state.words == self.words && state.cut == self.cut;
+            let same_words =
+                state.words == self.words && (state.cut, state.as_is) == (self.cut, self.as_is);
             // This also sees a font that was loaded later.
             if same_words && paragraph.raw().compare(format) == Difference::None {
                 return paragraph.min_bounds();
             }
             if !same_words {
                 self.words.as_ref().clone_into(&mut state.words);
-                state.cut = self.cut;
+                (state.cut, state.as_is) = (self.cut, self.as_is);
                 state.whole = match self.cut {
+                    _ if self.as_is => Cow::Borrowed(&*self.words),
                     Cut::Lines(_) => hidden::reveal_lines(&self.words),
                     _ => hidden::reveal(&self.words),
                 }
@@ -232,7 +258,11 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
             let shown = short.as_deref().unwrap_or(&state.whole);
             paragraph.update(format.with_content(shown));
             paragraph.min_bounds()
-        })
+        });
+        if let Some(noted) = &self.noted {
+            noted.set(state.short);
+        }
+        node
     }
 
     fn operate(
@@ -269,9 +299,14 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
         let bounds = layout.bounds();
         let state = tree.state.downcast_ref::<State<R::Paragraph>>();
         // Not even the ellipsis may lie on a neighbour. The last letter may reach a little over its own
-        // width, where there is room.
+        // width, where there is room, and the first one a little before its place.
         let width = (bounds.width + 1.0).min(state.room).max(bounds.width);
-        if let Some(seen) = (Rectangle { width, ..bounds }).intersection(viewport) {
+        let whole = Rectangle {
+            x: bounds.x - 1.0,
+            width: width + 1.0,
+            ..bounds
+        };
+        if let Some(seen) = whole.intersection(viewport) {
             let paragraph = state.paragraph.raw();
             if let Some(query) = &self.found {
                 let words = state.paragraph.content();
@@ -433,6 +468,31 @@ mod tests {
     fn a_name_cannot_hide_its_ending() {
         let mut rig = rig("photo\u{202e}gpj.exe", Cut::Middle, 500.0);
         assert_eq!(told(&mut rig).0, "photo\\u{202e}gpj.exe");
+    }
+
+    #[test]
+    fn a_program_can_learn_that_it_is_short_and_leave_the_words_as_they_are() {
+        type Own = (Rc<Cell<bool>>, bool);
+        const NAME: &str = "One\u{ad}     two\u{200b} and what else belongs to it";
+        let view = |(is_short, as_is): &Own| -> rcubes_test::Element<'_, ()> {
+            let text = shortened(NAME).notes_short(Rc::clone(is_short));
+            if *as_is { text.as_is() } else { text }.into()
+        };
+        let own = (Rc::default(), false);
+        let mut rig = Rig::new(own, view, |_, ()| Task::none(), (1000.0, 200.0));
+        for (width, is_short) in [(1000.0, false), (60.0, true), (1000.0, false)] {
+            rig.resize((width, 200.0));
+            assert_eq!(rig.app.0.get(), is_short, "{width}");
+            // Also where nothing is measured anew.
+            rig.app.0 = Rc::default();
+            rig.frame();
+            assert_eq!(rig.app.0.get(), is_short, "{width}");
+        }
+        assert!(rig.texts()[0].0.contains("\\u{20}"));
+        rig.app.1 = true;
+        assert_eq!(rig.texts()[0].0, NAME);
+        rig.app.1 = false;
+        assert!(rig.texts()[0].0.contains("\\u{200b}"));
     }
 
     #[test]

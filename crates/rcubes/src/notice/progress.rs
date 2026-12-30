@@ -27,7 +27,7 @@ const RUNNER: f32 = 0.3;
 /// Once to and fro.
 const TURN: Duration = Duration::from_secs(3);
 /// Between two pictures of it.
-const STEP: Duration = Duration::from_millis(33);
+pub(super) const STEP: Duration = Duration::from_millis(33);
 
 /// How much of it is done.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -144,11 +144,21 @@ where
 /// The bar alone. That of iced knows neither an edge nor an unknown length.
 struct Track(Amount);
 
-/// The clock of the runner.
+/// The clock of what runs.
 #[derive(Default)]
-struct Clock {
+pub(super) struct Clock {
     start: Option<Instant>,
-    now: Duration,
+    /// Since the last turn began.
+    pub now: Duration,
+}
+
+impl Clock {
+    pub(super) fn run(&mut self, now: Instant, turn: Duration) {
+        let start = *self.start.get_or_insert(now);
+        // Within one turn, so that the number stays exact after hours.
+        let after = now.saturating_duration_since(start).as_millis() % turn.as_millis();
+        self.now = Duration::from_millis(after.try_into().unwrap_or(0));
+    }
 }
 
 /// Where the runner begins, from 0 to 1 of the way, slower at both ends.
@@ -189,11 +199,7 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Track {
             && let Event::Window(window::Event::RedrawRequested(now)) = event
             && layout.bounds().intersects(viewport)
         {
-            let clock = tree.state.downcast_mut::<Clock>();
-            let start = *clock.start.get_or_insert(*now);
-            // Within one turn, so that the number stays exact after hours.
-            let after = now.saturating_duration_since(start).as_millis() % TURN.as_millis();
-            clock.now = Duration::from_millis(after.try_into().unwrap_or(0));
+            tree.state.downcast_mut::<Clock>().run(*now, TURN);
             shell.request_redraw_at(*now + STEP);
         }
     }

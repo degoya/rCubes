@@ -42,6 +42,9 @@ pub enum Event<Key> {
         /// Where the menu belongs, in the window.
         at: Point,
     },
+    /// Two slow clicks on a row: it is to get another name, see
+    /// [`List::slow_clicks`](super::List::slow_clicks).
+    Rename(Key),
     /// The row of a [tree](crate::tree) is to be opened, or closed.
     Turn {
         /// The row.
@@ -108,6 +111,7 @@ impl<Key: Ord + Clone> Chosen<Key> {
             Event::All => self.all(keys),
             Event::Open(_)
             | Event::Menu { .. }
+            | Event::Rename(_)
             | Event::Turn { .. }
             | Event::Fold(_)
             | Event::Move { .. }

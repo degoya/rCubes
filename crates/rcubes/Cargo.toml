@@ -14,8 +14,11 @@ categories = ["gui", "accessibility"]
 publish = ["crates-io"]
 
 [features]
+image = ["iced_widget/image"]
 # The knob. It is drawn with the canvas of iced, which a program without one need not build.
 knob = ["iced_widget/canvas"]
+# The ring that shows a share, and the spinner. They are drawn with the canvas, too.
+ring = ["iced_widget/canvas"]
 # The ribbon. It needs nothing more, but it is much code for a program without one.
 ribbon = []
 

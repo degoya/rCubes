@@ -337,6 +337,35 @@ fn the_thumb_can_be_taken_and_leads_from_end_to_end() {
 }
 
 #[test]
+fn a_finger_takes_the_bar_as_the_pointer_does() {
+    let mut rig = rig(rows(100_000));
+    let bar = |y| Point::new(194.0, y);
+    let (one, two) = (touch::Finger(1), touch::Finger(2));
+    let down = |id, position| Input::Touch(touch::Event::FingerPressed { id, position });
+    let to = |id, position| Input::Touch(touch::Event::FingerMoved { id, position });
+    let up = |id, position| Input::Touch(touch::Event::FingerLifted { id, position });
+    rig.send(down(one, bar(10.0)));
+    rig.send(to(one, bar(500.0)));
+    assert_eq!(top(&mut rig), "Row 99990");
+    // Neither a second finger nor the pointer changes anything.
+    rig.send(down(two, at(3)));
+    rig.send(to(two, at(1)));
+    rig.send(up(two, at(1)));
+    rig.point(bar(100.0));
+    assert_eq!(top(&mut rig), "Row 99990");
+    // Also beside the bar it is held, until it is lifted.
+    rig.send(to(one, Point::new(20.0, 0.0)));
+    assert_eq!(top(&mut rig), "Row 0");
+    rig.send(up(one, Point::new(20.0, 0.0)));
+    rig.send(to(one, bar(500.0)));
+    assert_eq!(top(&mut rig), "Row 0");
+    rig.send(down(one, bar(150.0)));
+    rig.send(up(one, bar(150.0)));
+    assert_eq!(top(&mut rig), "Row 10", "a page on");
+    assert!(rig.app.heard.is_empty() && rig.app.chosen == Chosen::default());
+}
+
+#[test]
 fn a_heading_folds_its_group_and_is_no_row() {
     let groups = vec![Group { start: 0, len: 2 }, Group { start: 2, len: 8 }];
     let mut rig = rig(App { groups, ..rows(10) });
@@ -926,7 +955,7 @@ fn a_list_tells_how_far_it_is_scrolled_with_the_event_that_scrolls_it() {
 }
 
 // On a Mac the system turns the wheel by itself, and the event says so.
-#[cfg(not(any(target_os = "macos", rcubes_as_mac)))]
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_list_that_scrolls_as_iced_goes_nowhere_with_shift() {
     fn view(app: &App) -> Element<'_, Message> {

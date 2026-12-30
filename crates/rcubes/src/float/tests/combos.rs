@@ -455,3 +455,96 @@ pub(super) fn opened() -> Rig<App, String> {
     assert!(is_open(&mut rig));
     rig
 }
+
+/// All keys of a fast hand come with one frame, when the list still belongs to the first letter.
+#[test]
+fn enter_right_behind_a_letter_takes_no_value_of_an_older_text() {
+    let mut rig = rig(None);
+    rig.write("a");
+    assert_eq!(cursor(&mut rig).as_deref(), Some("Arial"));
+    let letter = |letter: &str| {
+        let Event::Keyboard(iced_core::keyboard::Event::KeyPressed {
+            physical_key,
+            location,
+            modifiers,
+            repeat,
+            ..
+        }) = pressed(Named::Enter, false)
+        else {
+            unreachable!("a key goes down");
+        };
+        Event::Keyboard(iced_core::keyboard::Event::KeyPressed {
+            key: Key::Character(letter.into()),
+            modified_key: Key::Character(letter.into()),
+            text: Some(letter.into()),
+            physical_key,
+            location,
+            modifiers,
+            repeat,
+        })
+    };
+    // "an" is only in the two that end with "Sans".
+    rig.together(&[letter("n"), pressed(Named::Enter, false)]);
+    assert_eq!(rig.app.chosen, None);
+    // The list has caught up, and the next one takes what is seen.
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.chosen.as_deref(), Some("Fira Sans"));
+}
+
+/// As in the combo box of iced, which a program had before.
+#[test]
+fn one_that_keeps_goes_on_where_it_was_left() {
+    let field = look::Field::new(iced_widget::text_input::default);
+    let list = look::Menu::new(look::MenuStyle::of);
+    let look = look::Combo::new(field, list).eager();
+    let open = |look| {
+        let mut rig = with(fonts(), Some("Zilla Slab"));
+        rig.app.look = Some(look);
+        rig.frame();
+        let at = node(&mut rig, "Font").bounds.center();
+        rig.click(at);
+        (rig, at)
+    };
+    for leave in [Named::Escape, Named::F35] {
+        let (mut rig, at) = open(look.clone().keeps());
+        assert_eq!(cursor(&mut rig).as_deref(), Some("Arial"));
+        rig.write("n");
+        rig.named(Named::ArrowDown);
+        rig.named(Named::ArrowDown);
+        assert_eq!(cursor(&mut rig).as_deref(), Some("Noto Sans"));
+        if leave == Named::Escape {
+            rig.named(leave);
+        } else {
+            rig.click(Point::new(390.0, 490.0));
+        }
+        assert!(!is_open(&mut rig) && rig.app.sent == 0);
+        rig.click(at);
+        assert_eq!(entries(&mut rig).len(), 3, "still those with an n");
+        rig.named(Named::Enter);
+        assert_eq!(rig.app.chosen.as_deref(), Some("Noto Sans"));
+        // The choice emptied the field.
+        rig.click(at);
+        assert_eq!(entries(&mut rig).len(), 5);
+    }
+    // Without it the list begins anew.
+    let (mut rig, at) = open(look);
+    rig.write("fira");
+    rig.named(Named::Escape);
+    rig.click(at);
+    assert_eq!(entries(&mut rig).len(), 5);
+}
+
+#[test]
+fn blanks_and_signs_count_only_without_loose() {
+    let mut rig = rig(None);
+    let field = look::Field::new(iced_widget::text_input::default);
+    let look = look::Combo::new(field, look::Menu::new(look::MenuStyle::of));
+    rig.app.look = Some(look.clone());
+    rig.write("firasans");
+    assert_eq!(entries(&mut rig), [""; 0]);
+    rig.named(Named::Escape);
+    rig.app.look = Some(look.loose());
+    rig.frame();
+    rig.write("firasans");
+    assert_eq!(entries(&mut rig), ["Fira Sans"]);
+}

@@ -9,30 +9,48 @@
 **Input**
 
 - [Buttons](Buttons.md)
+- [Toggle button, group, segments](Toggle-group-segments.md)
+- [Split button](Split-button.md)
+- [Link](Link.md)
 - [Checkbox, radio buttons, switch](Checkbox-radio-switch.md)
 - [Text field](Text-field.md)
+- [Text area](Text-area.md)
+- [Search field](Search-field.md)
 - [Number field](Number-field.md)
 - [Date](Date.md)
+- [Span of days](Span-of-days.md)
 - [Time](Time.md)
 - [Slider](Slider.md)
+- [Range](Range.md)
 - [Knob](Knob.md)
 - [Colour picker](Colour-picker.md)
+- [Font](Font.md)
+- [Path field](Path-field.md)
 
 **What opens**
 
 - [Tooltip](Tooltip.md)
 - [Popover](Popover.md)
 - [Menu](Menu.md)
+- [Menu bar](Menu-bar.md)
 - [Select](Select.md)
 - [Choice with a search](Choice-with-search.md)
+- [Choice of several](Choice-of-several.md)
+- [Suggestions](Suggestions.md)
+- [Chips](Chips.md)
+- [Moving chips](Moving-chips.md)
+- [Chips in a line](Chips-in-a-line.md)
+- [Filter bar](Filter-bar.md)
 - [Command palette](Command-palette.md)
 
 **Many things**
 
 - [List](List.md)
 - [Table](Table.md)
+- [Choosing columns](Choosing-columns.md)
 - [Moving rows](Moving-rows.md)
 - [Tree](Tree.md)
+- [Renaming](Renaming.md)
 - [Tiles](Tiles.md)
 
 **Parts of a window**
@@ -41,23 +59,36 @@
 - [Tabs](Tabs.md)
 - [Ribbon](Ribbon.md)
 - [Own ribbon](Own-ribbon.md)
+- [Toolbar](Toolbar.md)
+- [Navigation bar](Navigation-bar.md)
+- [Status bar and state](Status-bar.md)
 - [Split](Split.md)
 - [Sections](Sections.md)
 - [Dock](Dock.md)
 - [Shortcut](Shortcut.md)
+- [Drawn keys](Drawn-keys.md)
 
 **Messages**
 
 - [Message bar](Message-bar.md)
 - [Toasts](Toasts.md)
 - [Progress](Progress.md)
+- [Ring and spinner](Ring-and-spinner.md)
 - [Empty view, count, fold](Empty-view-count-and-fold.md)
 
 **Dialogs and pages**
 
+- [Card, frame, line](Card.md)
 - [Dialog and question](Dialog.md)
 - [Row of buttons](Row-of-buttons.md)
+- [Wizard and steps](Wizard-and-steps.md)
 - [Page of settings](Settings-page.md)
+
+**Pictures and files**
+
+- [Picture](Picture.md)
+- [Zoom](Zoom.md)
+- [Place for files](Place-for-files.md)
 
 **Text and icons**
 
@@ -67,6 +98,7 @@
 **For all blocks**
 
 - [Colours and themes](Colours-and-themes.md)
+- [Designs](Designs.md)
 - [Distances and density](Distances-and-density.md)
 - [Look of your program](Look-of-your-program.md)
 - [Keyboard and focus](Keyboard-and-focus.md)

@@ -2,7 +2,7 @@
 
 use iced_core::layout::Limits;
 use iced_core::text::Renderer;
-use iced_core::{Font, Point, Size};
+use iced_core::{Font, Length, Point, Size};
 
 use super::placed::Placed;
 use crate::Element;
@@ -20,18 +20,23 @@ const SLACK: f32 = 0.01;
 /// The arrows go from one to the next, Enter and Space press.
 #[derive(Debug, Clone)]
 pub struct Buttons<Message> {
-    accept: Option<Button<Message>>,
+    /// Before what the window is for, such as Back.
+    pub(super) before: Vec<Button<Message>>,
+    pub(super) accept: Option<Button<Message>>,
     danger: bool,
-    others: Vec<Button<Message>>,
+    pub(super) others: Vec<Button<Message>>,
     pub(super) cancel: Option<(Marked, Message)>,
     apply: Option<Button<Message>>,
-    apart: Vec<Button<Message>>,
+    pub(super) apart: Vec<Button<Message>>,
     density: Density,
+    /// Why what it is for cannot be done now.
+    pub(super) why: Option<String>,
 }
 
 impl<Message> Default for Buttons<Message> {
     fn default() -> Self {
         Self {
+            before: Vec::new(),
             accept: None,
             danger: false,
             others: Vec::new(),
@@ -39,6 +44,7 @@ impl<Message> Default for Buttons<Message> {
             apply: None,
             apart: Vec::new(),
             density: Density::default(),
+            why: None,
         }
     }
 }
@@ -120,12 +126,19 @@ where
         } else {
             others.checked_sub(1).map(|last| 1 + last)
         };
-        let answers = buttons.accept.into_iter().chain(buttons.others);
+        let first = buttons.before.len();
+        let safe = safe.map(|at| at + first);
+        let deed = first..first + 1 + others;
+        let answers = buttons.before.into_iter().chain(buttons.accept);
+        let answers = answers.chain(buttons.others);
         let answers: Vec<_> = answers.chain(cancel).chain(buttons.apply).collect();
         let count = answers.len();
         let all = answers.into_iter().chain(buttons.apart).enumerate();
         let parts = all.map(|(at, button)| {
-            let stop = button.density(buttons.density).stop();
+            let mut stop = button.density(buttons.density).stop();
+            if stop.info.state.disabled && deed.contains(&at) {
+                stop.info.description.clone_from(&buttons.why);
+            }
             if safe == Some(at) { stop.safe() } else { stop }.into()
         });
         let parts: Vec<_> = parts.collect();
@@ -139,6 +152,7 @@ where
             }),
             keys: Vec::new(),
             row: true,
+            width: Length::Fill,
         })
     }
 }

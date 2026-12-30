@@ -22,6 +22,7 @@ pub struct Tick {
     pub(crate) font: Option<Font>,
     pub(crate) letters: bool,
     pub(crate) partly: Option<Glyph>,
+    pub(crate) tells_all: bool,
     pub(crate) focus: Focus,
 }
 
@@ -36,6 +37,7 @@ impl Tick {
             font: None,
             letters: false,
             partly: None,
+            tells_all: false,
             focus: Focus::default(),
         }
     }
@@ -95,6 +97,14 @@ impl Tick {
     #[must_use]
     pub fn partly(mut self, sign: impl Into<Glyph>) -> Self {
         self.partly = Some(sign.into());
+        self
+    }
+
+    /// An operation hears of the words with the place of the whole control, as from a checkbox of iced, and
+    /// not only with that of the words. For a program whose tests look for a control by its words.
+    #[must_use]
+    pub fn tells_all(mut self) -> Self {
+        self.tells_all = true;
         self
     }
 

@@ -127,6 +127,8 @@ pub(crate) struct Plan<'a> {
     pub rows: Heights<'a>,
     /// The room above the first part and below the last one.
     pub around: (f64, f64),
+    /// The height of what stands below all that.
+    pub foot: f64,
 }
 
 /// The first number below `count` for which `is` holds, and then for every later one, else `count`.
@@ -175,7 +177,7 @@ impl Plan<'_> {
 
     /// The height of the whole list.
     pub fn total(&self) -> f64 {
-        self.headings(self.groups.len()) + self.rows.above(self.len()) + self.below()
+        self.headings(self.groups.len()) + self.rows.above(self.len()) + self.below() + self.foot
     }
 
     /// The group that holds a row.
@@ -324,6 +326,7 @@ mod tests {
             heading: HEADING,
             rows: ROW.into(),
             around: (0.0, 0.0),
+            foot: 0.0,
         }
     }
 
@@ -459,6 +462,7 @@ mod tests {
         let folded = [group(0, 2), group(2, 0)];
         let without = |groups| Plan {
             around: (0.0, -8.0),
+            foot: 0.0,
             ..plan(groups)
         };
         assert_eq!(without(&folded).total(), plan(&folded).total());

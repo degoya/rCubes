@@ -14,6 +14,8 @@ const OVERLAP: f32 = 3.0;
 pub(super) enum Side {
     Above,
     Below,
+    /// At the right, its middle at that of the control.
+    Beside,
 }
 
 /// All the room that there can be.
@@ -52,6 +54,18 @@ pub(super) fn at_edge(
     edge: f32,
 ) -> Rectangle {
     let width = size.width.min(within(window, edge).width);
+    if side == Side::Beside {
+        let right = face.x + face.width + gap;
+        let left = face.x - gap - width;
+        let has_right = right + width + edge <= window.width;
+        if has_right || left >= edge {
+            let height = size.height.min(within(window, edge).height);
+            let y = face.center_y() - height / 2.0;
+            let y = y.min(window.height - height - edge).max(edge);
+            let x = if has_right { right } else { left };
+            return Rectangle::new(Point::new(x, y), Size::new(width, height));
+        }
+    }
     let x = if centred {
         face.center_x() - width / 2.0
     } else {
@@ -64,7 +78,7 @@ pub(super) fn at_edge(
     let above = (top - gap - edge).max(0.0);
     let below = (window.height - bottom - gap - edge).max(0.0);
     let is_below = match side {
-        Side::Below => size.height <= below || below >= above,
+        Side::Below | Side::Beside => size.height <= below || below >= above,
         Side::Above => size.height > above && below > above,
     };
     let (y, height) = if is_below {

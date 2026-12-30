@@ -138,6 +138,7 @@ mod tests {
             heading: 0.0,
             rows: Heights::from(20.0),
             around: (0.0, 0.0),
+            foot: 0.0,
         };
         leads(&Key::Named(key), from, len, &plan, 200.0)
     }

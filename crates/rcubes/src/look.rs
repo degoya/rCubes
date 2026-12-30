@@ -19,44 +19,69 @@
 #[cfg(feature = "ribbon")]
 mod arranger;
 mod button;
+mod card;
+mod chips;
+mod chooser;
 mod combo;
 mod dock;
 mod drag;
+mod drop;
 mod field;
 mod focus;
+mod fonts;
 mod head;
 #[cfg(feature = "knob")]
 mod knob;
 mod list;
 mod menu;
+mod menu_bar;
 mod month;
 mod offers;
 mod palette;
 mod path;
 mod popover;
 mod progress;
+mod rail;
+mod range;
 #[cfg(feature = "ribbon")]
 mod ribbon;
 mod sections;
+mod segments;
 mod select;
 mod slider;
+#[cfg(feature = "ring")]
+mod spinner;
 mod split;
+mod split_button;
+mod status;
 mod tabs;
 #[cfg(test)]
 mod tests;
 mod tick;
 mod tiles;
+mod toolbar;
 mod tooltip;
 mod tree;
+#[cfg(feature = "image")]
+mod viewer;
+mod wizard;
+mod zoom;
 
 #[cfg(feature = "ribbon")]
 pub use arranger::Arranger;
 pub use button::Button;
+pub use card::{Card, Divider};
+pub use chips::{ChipStatus, ChipStyle, Chips};
+pub use chooser::Chooser;
+pub(crate) use combo::Arrow;
 pub use combo::Combo;
 pub use dock::{Dock, DockStatus};
 pub use drag::{Drag, DragStyle};
+pub use drop::Drop;
 pub use field::{Field, Place};
 pub use focus::{Focus, Ring};
+pub use fonts::Fonts;
+pub(crate) use fonts::Listed;
 pub use head::{Head, HeadStyle};
 #[cfg(feature = "knob")]
 pub use knob::{Knob, KnobStatus, KnobStyle};
@@ -64,6 +89,7 @@ pub use list::{Bar, BarStatus, Line, List, RowStatus, RowStyle, thumb};
 pub(crate) use list::{ICED_NOTCH, draw_bar};
 pub(crate) use menu::Letters;
 pub use menu::{Menu, MenuStyle};
+pub use menu_bar::{MenuBar, TitleStatus, TitleStyle};
 pub use month::{DayStatus, DayStyle, Month};
 pub use offers::Offers;
 pub(crate) use offers::Opener;
@@ -71,17 +97,29 @@ pub use palette::{Palette, PaletteStyle};
 pub use path::{PathBar, PathStyle, StepStatus, StepStyle};
 pub use popover::Popover;
 pub use progress::Progress;
+pub use rail::Rail;
+pub use range::{Range, RangeStatus, RangeStyle};
 #[cfg(feature = "ribbon")]
 pub use ribbon::{CommandStatus, FieldStatus, Ribbon, RibbonStyle};
 pub use sections::Sections;
+pub use segments::Segments;
 pub use select::Select;
 pub use slider::Slider;
+#[cfg(feature = "ring")]
+pub use spinner::{Spinner, SpinnerStyle};
 pub use split::{Split, SplitStatus};
+pub use split_button::SplitButton;
+pub use status::{Sign, SignStyle, StatusBar};
 pub use tabs::{TabStatus, TabStyle, Tabs, TabsStyle};
 pub use tick::Tick;
 pub use tiles::Tiles;
+pub use toolbar::Toolbar;
 pub use tooltip::Tooltip;
 pub use tree::Tree;
+#[cfg(feature = "image")]
+pub use viewer::Viewer;
+pub use wizard::Wizard;
+pub use zoom::Zoom;
 
 use std::fmt;
 use std::rc::Rc;

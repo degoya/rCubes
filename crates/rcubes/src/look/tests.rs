@@ -325,6 +325,60 @@ fn a_checkbox_with_a_look_is_the_checkbox_of_the_program() {
 }
 
 /// A box that is half on, as a program makes it with iced: another sign in the box that is on.
+/// The words of a view with their places.
+fn told(view: fn(&bool) -> Element<'_, ()>, own: bool) -> Vec<(String, iced_core::Rectangle)> {
+    let mut rig = Rig::new(own, view, |_, ()| Task::none(), (320.0, 160.0));
+    rig.texts()
+}
+
+#[test]
+fn a_checkbox_tells_the_place_of_all_of_it_only_on_wish() {
+    fn view(own: &bool) -> Element<'_, ()> {
+        use iced_widget::{checkbox, column};
+        let words = "Hidden files";
+        let row: Element<'_, ()> = if *own {
+            let tick = checkbox(true).label(words).size(14).spacing(7);
+            tick.text_size(SIZE).on_toggle(|_| ()).into()
+        } else {
+            let tick = super::Tick::checkbox(checkbox::primary).size(14.0);
+            let tick = tick.gap(7.0).text(SIZE).tells_all();
+            input::checkbox(words, true, Some(())).look(tick).into()
+        };
+        column![row].padding(10).into()
+    }
+    let own = told(view, true);
+    assert_eq!(own[0].1.x, 10.0);
+    assert_eq!(told(view, false), own);
+    same(view, |_| {});
+    // Else only the words count, which stand beside the box.
+    assert_eq!(told(ticks, false)[0].1.x, 31.0);
+}
+
+/// A button in a row that has too little room for its icon.
+fn narrow(own: &bool) -> Element<'_, ()> {
+    use iced_widget::Space;
+    let line = LineHeight::default().to_absolute(Pixels(SIZE));
+    let button: Element<'_, ()> = if *own {
+        let glyph = text("A").size(18).line_height(line).width(18);
+        button(glyph.align_x(iced_core::Alignment::Center))
+            .padding([6, 8])
+            .style(faint)
+            .on_press(())
+            .into()
+    } else {
+        let look = look().padding([6, 8]);
+        input::icon_button(GLYPH, "Save", Some(()))
+            .look(look)
+            .into()
+    };
+    row![Space::new().width(296), button].into()
+}
+
+#[test]
+fn an_icon_without_enough_room_stays_in_the_middle() {
+    same(narrow, |_| {});
+}
+
 fn half(own: &bool) -> Element<'_, ()> {
     use iced_widget::{checkbox, column, text::LineHeight};
     let tick = |may: bool| -> Element<'_, ()> {

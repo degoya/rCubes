@@ -162,4 +162,4 @@ While the month of a field is open it has all keys. The field keeps its frame me
 - The month always has six weeks, so it stays as high as it is. In a low window the one below a field can be scrolled. When you put a month into a [Popover](Popover.md) yourself, put it into a `scrollable`. The day with the ring scrolls into sight when a [`focus::Window`](Keyboard-and-focus.md) lies round your page.
 - A finger on a month may also scroll what lies around it. When you lay a month over something else yourself, put it into `opaque` of iced, or the finger reaches what is below. A field and a popover do that for you.
 - `closed` is asked for each day that shows, each time it is drawn. Look the days up before.
-- Days are those of the calendar of today, from the year 1 to 9999. For a time of day there is a [field of its own](Time.md); spans of days there are none.
+- Days are those of the calendar of today, from the year 1 to 9999. For a time of day there is a [field of its own](Time.md); a first and a last day are a [span](Span-of-days.md).

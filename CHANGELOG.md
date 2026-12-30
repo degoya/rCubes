@@ -4,9 +4,83 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 ### Added
 
 - A logo and an icon: in the README, the wiki and the documentation, and at the window of the gallery.
+- `input::Button::on`: a button that stays pressed.
+- `input::split_button`: one part acts at once, the arrow opens the rest, also with Alt and an arrow.
+- `input::button_group`: buttons in one frame.
+- `input::segments`: two to four options beside each other, of which one holds.
+- `input::link` and `input::linked_text`: links alone and in the middle of a text.
+- `input::back_forward`: the way back and the way on.
+- `toolbar::toolbar`: tools across or upright, flat or framed, with icons from 16 to 48, lines, menus and split buttons. What has no room stands in the menu of a last button with its name, state and submenu, and the keyboard goes there with it. `toolbar::room_for` says how many show.
+- `toolbar::Tool::context`: a menu about one tool, with a right click, a resting finger or the menu key.
+- `rail::rail`: the places of a program, with names in hints or below the icons, dots and menus of their own. What is dragged out of a list can be put onto a place that takes it, with the mouse, a finger or the keyboard.
+- `status::status_bar`: words that shorten, parts in the middle and at the right that never do. `status::state`: an icon or a dot with words.
+- A toolbar, a rail and a status bar are one stop for Tab each, with the arrows, Home and End.
+- `look::Segments`, `look::SplitButton`, `look::Toolbar`, `look::Rail`, `look::StatusBar` and `look::Sign` draw these as a program does.
+- `float::Tooltip::beside`: a hint beside its control.
+- `access::Role` has `Link` and `Group`.
+- `input::text_area`: a field for several lines with its label, help and error. It grows with its text or has a fixed height, shows a scroll bar, takes a finger, and leaves with Tab. Ctrl+Enter can tell the program.
+- `input::search`: a field with a magnifier and a cross, which Escape empties.
+- `Field::reveal`: a password with a button that shows it until somebody leaves the field. `Field::icon`: a sign before the text.
+- `float::Suggest`: a field with suggestions below it, in which a text of one's own counts too. Enter takes only a suggestion that somebody went to or that is surely meant, and never one for an older text.
+- `float::Several`: any number of many values, found by typing, each with a tick.
+- `chips::Chips`: entries as chips in a field, with all keys, a cross for each, and one chip for each part of what is pasted.
+- `Chips::moves`: a chip goes to another field, with the mouse, a finger or the keyboard. What is dragged out of a list can be put there, too.
+- `chips::line`: chips in one line that are only to look at, with a number such as `+3` for those without room. `Chip::color`: a small square before the words.
+- `filter::Filters`: the filters that are set as chips, to be taken away one by one or together.
+- `look::Chips`, `look::Combo::arrow` for the size, place and colour of the arrow, `look::Field::icon` and `look::Field::without_bar`.
+- `access::State::multiline`.
+- `list::List::foot`: what stands below the rows and scrolls with them. `List::row_edge` for single rows. `List::tells_let_go`: a list that only sorts tells when a dragged row goes nowhere.
+- `look::Drag::any_key`, `goes_on` and `line_alone`: a row is dragged also with Ctrl or Shift, stays in the hand while another window is in front, and shows its line in a list without rows.
+- `tiles::Tiles::on_scroll` and `starts_at`: where the tiles are, and where they begin. `Tiles::like_scrollable`: they keep their place in dots, and an operation hears how far they are moved.
+- `look::Combo::keeps` and `loose`: the typed text and the row stay after closing, and blanks and signs do not count in a search.
+- `text::Shortened::notes_short` tells the program whether a text is short, `as_is` leaves hidden characters as they are.
+- `look::Tick::tells_all`: an operation hears of the words with the place of the whole control.
+- In `rcubes-test`, `Rig::input_method` says where somebody writes, and `Rig::copy` and `Rig::copied` are the clipboard.
+- `menu_bar::MenuBar`: the menus of a program in a row at the top of the window. A click opens one, then it follows the pointer; Alt, F10, arrows and letters lead through it, and the keyboard is back where it was afterwards. Titles without room go behind a button. It gets along with a ribbon in the same window: the ribbon has its letters first. `look::MenuBar` draws it as a program does. `MenuBar::in_place` opens submenus below their entry in the same menu, and `MenuBar::led_by` chooses which keys lead into the bar. `look::Menu` has `folds`, `letters_held`, `lit_stays` and `any_click_closes` for it. The wiki tells how a program hands its menus to a Mac itself.
+- `layout::card` and `layout::fields`: a part of a page on a ground of its own, with a title, something at its right and actions below, and a frame round fields that belong together. `layout::Divider` is a line between parts, also upright, with a word if somebody wants one. `look::Card` and `look::Divider` draw them as a program does.
+- `table::column_items` and `table::choose_columns`: which columns a table shows, in a menu that stays open or in a dialog, where they also get another order. `table::Chooser` keeps what somebody changes until OK. `look::Chooser` draws it as a program does.
+- `list::Rename` for `List::rename`, `Tree::rename` and `Table::rename`: a field where the name of a row stands. It has the keyboard until Enter, Escape or a press elsewhere, tells each of them once, and says when its row is out of sight. `list::stem` marks the name without its ending. `slow_clicks` on all three sends `list::Event::Rename` after two slow clicks.
+- `look::List::begins` lets the colour of a row begin behind a box or an icon, and `look::RowStatus::naming` tells of the row whose name is being typed.
+- `float::Entry::chosen`: a dot instead of a tick, for the one of several that holds.
+- `shortcut::Keys`: words with shortcuts in them that are drawn as keys. `float::Tooltip::drawn_keys` and `float::Menu::drawn_keys` draw them, too, and without that call both look as before.
+- `shortcut::NextKeys`: a list of the keys that are possible after the first ones, at the lower edge of the window. It takes no key and no focus and goes with the next key.
+- `input::range`: a slider with two ends, for mouse, finger and keyboard. Each end moves alone, and both move together. The ends can have a direction and pass each other, and a dot can show the value of now. `look::Range` is its look.
+- `date::span`: a first and a last day, typed in two fields or chosen in a month. `date::Month::span` takes both days in a month alone, with two clicks or a drag, and `date::Dates::span` reads two typed days.
+- `look::Month::between` for the days between both ends, and `look::DayStatus::within`.
+- `pick::font`: a choice of fonts with a search, each written in itself, with a sample and a field for the size. A font that is not installed stays to be read.
+- `look::Fonts`: the choice of fonts in the style of a program, also as a list without a search and with the sample as a bare text. `pick::FontPicker::beside` puts a checkbox behind the name, `note` a line below it.
+- `look::Field::apart`: the distance between a field and its unit or button.
+- `pick::path`: a field for a path with a button to look for it. The program opens the window of the system and says whether the path is good.
+- `theme::Design`: 25 known colour schemes to choose from, such as Nord, Solarized and Gruvbox, light and dark, with an id to save. Every text in them can be read. The same colours are in `resources/designs.json` for other programs, and `NOTICE` has the licences of their authors.
+- `layout::wizard`: a task in steps, on a page or in a dialog, with the steps above or at the left, a page for each and the buttons Back, Next, Finish and Cancel. While something is missing, Next is disabled and the wizard says why. After each step the keyboard is in the new page. `look::Wizard` draws it as the program does.
+- `layout::steps`: which steps of a task are done, which one shows, what is to come and where a fault is. In a narrow window only "Step 2 of 4" stands there.
+- `notice::ring` and `notice::spinner`: a small ring beside words that fills with what is done, or turns while something runs. It can stand still for people who want no motion. It is behind the feature `ring`, and `look::Spinner` gives it other colours.
+- `image::viewer`: a picture that fits into its room, or is enlarged and moved, with the wheel, two fingers, the hand or the keyboard. What is below the pointer stays there. `image::View` has the steps and the turns. It is behind the feature `image`, and `look::Viewer` draws it as a program does.
+- `input::zoom`: minus, how large something is shown, plus, and a button for fitting. It may stand in a status bar. `look::Zoom` draws it as a program does.
+- `drop::area` and `drop::over`: a place for files that are dragged out of another program, as a frame with a button or on a whole page. All of one drag come together, and what does not fit comes with a reason. `look::Drop` draws it as a program does.
+- `Icon::Fit`, `Icon::Less`, `Icon::Picture` and `Icon::Turn`. A program that keeps a list of `icon::COUNT` icons has four more in it.
+- `access::Role::Image`.
+- `access::Role::Steps` and `access::Role::Step`.
+
+### Changed
+
+- With a theme of iced, such as Nord or Solarized, secondary text is dark or light enough to be read on the background and on surfaces: headings, explanations, keys, hints in empty fields and what is disabled. The themes of `rcubes` stay as they are. Whoever wants the old colour in a look takes `theme.extended_palette().secondary.base.color`.
+- `input::field`, `input::number`, `input::search`, `date::field` and `time::field` take `impl Into<Cow<str>>`, so also a `String` made just now. Where a program lent a smart pointer such as `&Arc<str>`, it writes `&**text` now.
+- With `look::Tooltip::delay(Duration::ZERO)` a tooltip comes and goes with the pointer and not only with the next picture.
+- While a row of the list of a `float::Combo` has the keyboard, `access` tells only that row as focused and no longer the field, too.
+
+### Fixed
+
+- A second finger that comes up elsewhere no longer takes back the press of the first one on a button, a checkbox or a radio button.
+- A finger can press and drag the scroll bar of a `list::List`, as the mouse does.
+- The icon of a button without words stays in the middle where the button is narrower than the icon.
+- A shortened text no longer loses the edge of its first letter.
+- A `float::Combo` took a value that was found for an older text when Enter came in the same moment as a letter, also in 0.2.0 and 0.3.0. Now that Enter does nothing, and the next one takes what is seen.
 
 ## [0.3.0] - 2026-12-29
 

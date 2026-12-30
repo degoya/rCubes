@@ -13,6 +13,9 @@ pub(super) enum Arrow {
     Right,
     Up,
     Down,
+    /// Home and End.
+    First,
+    Last,
 }
 
 /// The arrow that an event presses alone, and whether it is held.
@@ -31,6 +34,8 @@ pub(super) fn pressed(event: &Event) -> Option<(Arrow, bool)> {
         Named::ArrowRight => Arrow::Right,
         Named::ArrowUp => Arrow::Up,
         Named::ArrowDown => Arrow::Down,
+        Named::Home => Arrow::First,
+        Named::End => Arrow::Last,
         _ => return None,
     };
     modifiers.is_empty().then_some((arrow, *repeat))
@@ -49,6 +54,8 @@ pub(super) fn next(places: &[Rectangle], from: usize, arrow: Arrow) -> Option<us
         Arrow::Left => return Some((from + count - 1) % count),
         Arrow::Down => true,
         Arrow::Up => false,
+        Arrow::First => return Some(0),
+        Arrow::Last => return Some(count - 1),
     };
     // Below 0 for one beside this one, or the other way.
     let gap = |place: &Rectangle| {

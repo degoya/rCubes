@@ -4,29 +4,26 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
-use iced_core::text::{LineHeight, Renderer};
+use iced_core::text::Renderer;
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Event, Font, Layout, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
     layout, mouse, overlay, renderer,
 };
-use iced_widget::text_input::{State as Caret, Value};
-use iced_widget::{TextInput, text::Style};
+use iced_widget::text::Style;
 
 use super::open::{Open, Shape, Typed};
 use super::state::State;
+use super::typing::{Text, Typing, text_in};
 use super::{Entry, Item, is_press};
 use crate::Element;
 use crate::access::Role;
-use crate::focus::{Focused, Marked, Stop};
+use crate::focus::{Focused, Live, Marked, Stop};
 use crate::icon::{Icon, icon};
 use crate::look;
-use crate::search::{Query, folded};
-use crate::theme::{Colors, Density, Role as Color, space};
-
-/// How large the arrow is, as that of a [`Select`](super::Select).
-const ARROW: f32 = 14.0;
+use crate::search::Query;
+use crate::theme::{Density, space};
 
 /// One of many values. What is typed finds those in which each word stands, the arrows and Page Up
 /// and Down choose one of them, Enter takes it, and Escape leaves everything as it was. A click,
@@ -46,7 +43,11 @@ pub struct Combo<'a, T: Clone, Message> {
     description: Option<String>,
     id: Option<Id>,
     look: look::Combo,
+    fonts: Option<Fonts<'a, T>>,
 }
+
+/// The font that the words of a value have in the list, if it is not that of the others.
+type Fonts<'a, T> = Box<dyn Fn(&T) -> Option<Font> + 'a>;
 
 impl<'a, T: Clone, Message> Combo<'a, T, Message> {
     /// The label names it for whoever cannot see it, and its letter reaches it. Without options it
@@ -70,6 +71,7 @@ impl<'a, T: Clone, Message> Combo<'a, T, Message> {
             description: None,
             id: None,
             look: look::Combo::usual(Density::default()),
+            fonts: None,
         }
     }
 
@@ -105,6 +107,12 @@ impl<'a, T: Clone, Message> Combo<'a, T, Message> {
     #[must_use]
     pub fn look(mut self, look: look::Combo) -> Self {
         self.look = look;
+        self
+    }
+
+    /// Writes each value in the list in a font of its own.
+    pub(crate) fn fonts(mut self, fonts: impl Fn(&T) -> Option<Font> + 'a) -> Self {
+        self.fonts = Some(Box::new(fonts));
         self
     }
 
@@ -155,15 +163,20 @@ where
         let typing = Typing {
             input: None,
             value: value.clone(),
+            given: None,
             placeholder: shows,
             enabled: combo.enabled,
             width: combo.width,
             id: combo.id.clone(),
-            look: combo.look.clone(),
+            look: combo.look.field.clone(),
+            arrow: combo.look.room(),
+            short: false,
         };
+        let live = Rc::<Live>::default();
         let mut content = Stop::field(typing, combo.label.text)
             .role(Role::Select)
-            .value(value)
+            .value(value.clone())
+            .live(Some(Rc::clone(&live)))
             .letter(combo.label.letter)
             .enabled(combo.enabled)
             .look(combo.look.field.focus);
@@ -173,222 +186,54 @@ where
         if let Some(id) = combo.id {
             content = content.id(id);
         }
-        let on_select = combo.on_select;
+        let (on_select, chosen) = (combo.on_select, combo.chosen);
         let options = Rc::new(combo.options);
         let of = Rc::clone(&options);
         Self::new(Whole {
             content,
-            sign: (combo.look.signs).then(|| {
-                let sign = icon(Icon::Expand, ARROW).style(|theme: &Theme| Style {
-                    color: Some(Colors::of(theme).get(Color::TextMuted).into()),
-                });
-                sign.into()
-            }),
+            sign: combo.look.signs.then(|| arrow(&combo.look.arrow)),
             options,
-            chosen: combo.chosen,
+            is_chosen: Box::new(move |option| chosen.as_ref() == Some(option)),
+            value,
+            live,
+            stays: false,
             select: Box::new(move |at| on_select(of[at].clone())),
             empty: combo.empty,
             look: combo.look,
+            fonts: combo.fonts,
         })
     }
 }
 
-/// The field. It keeps what was typed, because nobody would save that.
-struct Typing<'a, R: Renderer> {
-    /// Made when it is laid out: only then it is known what was typed.
-    input: Option<(String, TextInput<'a, String, Theme, R>)>,
-    value: String,
-    placeholder: String,
-    enabled: bool,
-    width: Length,
-    id: Option<Id>,
-    look: look::Combo,
-}
-
-/// What stands in the field now.
-#[derive(Default)]
-struct Text {
-    typed: String,
-    /// It was typed since somebody looked.
-    fresh: bool,
-}
-
-type Written<R> = Caret<<R as Renderer>::Paragraph>;
-
-impl<R: Renderer<Font = Font>> Typing<'_, R> {
-    fn make<'b>(&self, typed: &str) -> TextInput<'b, String, Theme, R> {
-        let look::Field {
-            paint,
-            padding,
-            text,
-            font,
-            line,
-            ..
-        } = &self.look.field;
-        let mut padding = *padding;
-        if self.look.signs {
-            padding.right += ARROW + space::SMALL;
-        }
-        let paint = paint.clone();
-        // no-label: the stop around it has the label
-        let mut input = TextInput::new(&self.placeholder, typed)
-            .on_input_maybe(self.enabled.then_some(|text| text))
-            .padding(padding)
-            .width(self.width)
-            .style(move |theme: &Theme, status| paint.style(theme, status));
-        if let Some(size) = text {
-            input = input.size(*size);
-        }
-        if let Some(font) = font {
-            input = input.font(*font);
-        }
-        if let Some(line) = line {
-            input = input.line_height(LineHeight::Absolute((*line).into()));
-        }
-        if let Some(id) = &self.id {
-            input = input.id(id.clone());
-        }
-        input
-    }
-}
-
-impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_, R> {
-    fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<Text>()
-    }
-
-    fn state(&self) -> tree::State {
-        tree::State::new(Text::default())
-    }
-
-    fn children(&self) -> Vec<Tree> {
-        vec![Tree {
-            tag: tree::Tag::of::<Written<R>>(),
-            state: tree::State::new(Written::<R>::new()),
-            children: Vec::new(),
-        }]
-    }
-
-    fn diff(&self, _: &mut Tree) {}
-
-    fn size(&self) -> Size<Length> {
-        Size::new(self.width, Length::Shrink)
-    }
-
-    fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &layout::Limits) -> layout::Node {
-        let text = tree.state.downcast_ref::<Text>();
-        let child = &mut tree.children[0];
-        let focused = child.state.downcast_ref::<Written<R>>().is_focused();
-        // Once it is painted it knows its status, and a new one would look disabled.
-        let mut input = match self.input.take() {
-            Some((typed, input)) if typed == text.typed => input,
-            _ => self.make(&text.typed),
-        };
-        let value = (!focused).then(|| Value::new(&self.value));
-        let node = input.layout(child, renderer, limits, value.as_ref());
-        self.input = Some((text.typed.clone(), input));
-        node
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut Tree,
-        layout: Layout<'_>,
-        renderer: &R,
-        operation: &mut dyn Operation,
-    ) {
-        if let Some((_, input)) = &mut self.input {
-            let input: &mut dyn Widget<String, Theme, R> = input;
-            input.operate(&mut tree.children[0], layout, renderer, operation);
-        }
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut Tree,
-        event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &R,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        let Some((_, input)) = &mut self.input else {
-            return;
-        };
-        let mut texts = Vec::new();
-        let mut inner = Shell::new(&mut texts);
-        let child = &mut tree.children[0];
-        input.update(
-            child, event, layout, cursor, renderer, clipboard, &mut inner, viewport,
-        );
-        if inner.is_event_captured() {
-            shell.capture_event();
-        }
-        shell.request_redraw_at(inner.redraw_request());
-        shell.request_input_method(inner.input_method());
-        if let Some(typed) = texts.pop() {
-            let text = tree.state.downcast_mut::<Text>();
-            *text = Text { typed, fresh: true };
-            shell.invalidate_layout();
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &Tree,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-        renderer: &R,
-    ) -> mouse::Interaction {
-        let input = self.input.as_ref();
-        input.map_or(mouse::Interaction::None, |(_, input)| {
-            let input: &dyn Widget<String, Theme, R> = input;
-            input.mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
-        })
-    }
-
-    fn draw(
-        &self,
-        tree: &Tree,
-        renderer: &mut R,
-        theme: &Theme,
-        _: &renderer::Style,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        let child = &tree.children[0];
-        let focused = child.state.downcast_ref::<Written<R>>().is_focused();
-        let value = (!focused).then(|| Value::new(&self.value));
-        if let Some((_, input)) = &self.input {
-            let value = value.as_ref();
-            input.draw(child, renderer, theme, layout, cursor, value, viewport);
-        }
-    }
-}
-
-impl<'a, Message: 'a, R> From<Typing<'a, R>> for Element<'a, Message, R>
+/// Says that a list opens here.
+pub(super) fn arrow<'a, Message, R>(look: &look::Arrow) -> Element<'a, Message, R>
 where
+    Message: 'a,
     R: Renderer<Font = Font> + 'a,
 {
-    fn from(typing: Typing<'a, R>) -> Self {
-        Self::new(typing)
-    }
+    let color = look.color.clone();
+    let sign = icon(Icon::Expand, look.size).style(move |theme: &Theme| Style {
+        color: Some(color.style(theme, ())),
+    });
+    sign.into()
 }
 
 /// The field with its arrow, and with its list while that is open.
-struct Whole<'a, T: Clone, Message, R> {
-    content: Stop<'a, Message, R>,
-    sign: Option<Element<'a, Message, R>>,
-    options: Rc<Cow<'a, [T]>>,
-    chosen: Option<T>,
+pub(super) struct Whole<'a, T: Clone, Message, R> {
+    pub content: Stop<'a, Message, R>,
+    pub sign: Option<Element<'a, Message, R>>,
+    pub options: Rc<Cow<'a, [T]>>,
+    pub is_chosen: Box<dyn Fn(&T) -> bool + 'a>,
+    /// What the closed field holds, in words.
+    pub value: String,
+    pub live: Rc<Live>,
+    /// The list stays open for the next one, and each has a tick.
+    pub stays: bool,
     /// Sends an option, by its number.
-    select: Box<dyn Fn(usize) -> Message + 'a>,
-    empty: String,
-    look: look::Combo,
+    pub select: Box<dyn Fn(usize) -> Message + 'a>,
+    pub empty: String,
+    pub look: look::Combo,
+    pub fonts: Option<Fonts<'a, T>>,
 }
 
 #[derive(Default)]
@@ -420,8 +265,7 @@ impl Operation for Unfocus {
 
 fn text_of(tree: &mut Tree) -> &mut Text {
     // The stop, and the field in it.
-    let typing = &mut tree.children[0].children[0];
-    typing.state.downcast_mut::<Text>()
+    text_in(&mut tree.children[0].children[0])
 }
 
 impl<T, Message, R> Whole<'_, T, Message, R>
@@ -442,20 +286,32 @@ where
         &mut self.content
     }
 
+    fn query(&self, typed: &str) -> Option<Query> {
+        if self.look.loose {
+            Query::loose(typed)
+        } else {
+            Query::new(typed)
+        }
+    }
+
     fn find(&self, query: Option<&Query>) -> Vec<Item<usize>> {
         let options = self.options.iter().enumerate();
         let found = options.filter_map(|(at, option)| {
             let words = option.to_string();
             if let Some(query) = query
-                && !query.finds_in(&folded(&words))
+                && !query.finds_one(&words)
             {
                 return None;
             }
-            let chosen = self.chosen.as_ref() == Some(option);
+            let chosen = (self.is_chosen)(option);
             let mut entry = Entry::value(words, chosen, at);
-            if self.look.eager {
+            entry.stays = self.stays;
+            if self.look.eager && !self.stays {
                 // That of iced has no ticks.
                 entry.checked = None;
+            }
+            if let Some(font) = self.fonts.as_ref().and_then(|font| font(option)) {
+                entry = entry.font(font, None);
             }
             Some(entry.into())
         });
@@ -467,16 +323,19 @@ where
     }
 
     /// Opens the list with what fits to the text. Without a text it begins on the chosen one.
-    fn open(&self, tree: &mut Tree, pointer: bool) {
+    fn open(&self, tree: &mut Tree, pointer: bool, fresh: bool) {
         let typed = std::mem::take(&mut text_of(tree).typed);
         let kept = tree.state.downcast_mut::<Kept>();
-        kept.query = Query::new(&typed);
+        kept.query = self.query(&typed);
         kept.items = self.find(kept.query.as_ref());
         let chosen = |item: &Item<usize>| {
             let entry = item.entry();
             entry.is_some_and(|entry| entry.checked == Some(true))
         };
-        let start = if typed.is_empty() {
+        let start = if self.look.keeps {
+            let last = kept.list.left.filter(|_| !fresh).unwrap_or(0);
+            last.min(kept.items.len().saturating_sub(1))
+        } else if typed.is_empty() {
             kept.items.iter().position(chosen).unwrap_or(0)
         } else {
             0
@@ -494,8 +353,13 @@ where
     }
 }
 
+/// Whether the keyboard is on a row of the list, so that the field above has only the letters.
+pub(super) fn row_has_keys(list: &State) -> bool {
+    list.open && list.levels.first().is_some_and(|all| all.cursor.is_some())
+}
+
 /// Whether this key went down, alone.
-fn pressed(event: &Event, wanted: Named) -> bool {
+pub(super) fn pressed(event: &Event, wanted: Named) -> bool {
     matches!(event, Event::Keyboard(keyboard::Event::KeyPressed {
         key: Key::Named(key),
         modifiers,
@@ -504,7 +368,7 @@ fn pressed(event: &Event, wanted: Named) -> bool {
 }
 
 /// Whether a key opens the list of a field that has the focus.
-fn opens(event: &Event) -> bool {
+pub(super) fn opens(event: &Event) -> bool {
     let Event::Keyboard(keyboard::Event::KeyPressed {
         key: Key::Named(key),
         modifiers,
@@ -568,7 +432,7 @@ where
                 let cursor = kept.list.levels[0].cursor;
                 let here = cursor.and_then(|at| kept.items.get(at).and_then(words).cloned());
                 let was_empty = kept.items.iter().all(|item| item.entry().is_none());
-                kept.query = Query::new(&typed);
+                kept.query = self.query(&typed);
                 kept.items = self.find(kept.query.as_ref());
                 kept.list.follow(&kept.items);
                 // The cursor stays on its option, wherever that is now.
@@ -588,7 +452,10 @@ where
             }
         } else {
             // What was typed belongs to the open list.
-            text_of(tree).typed.clear();
+            let list = &mut tree.state.downcast_mut::<Kept>().list;
+            if std::mem::take(&mut list.chose) || !self.look.keeps {
+                text_of(tree).typed.clear();
+            }
         }
         let node = self
             .stop_mut()
@@ -598,7 +465,7 @@ where
         if let (Some(sign), Some(tree)) = (&mut self.sign, tree.children.get_mut(1)) {
             let limits = layout::Limits::new(Size::ZERO, size);
             let sign = sign.as_widget_mut().layout(tree, renderer, &limits);
-            let x = size.width - space::SMALL - sign.size().width;
+            let x = size.width - self.look.arrow.right - sign.size().width;
             let y = (size.height - sign.size().height) / 2.0;
             parts.push(sign.move_to(Point::new(x, y)));
         }
@@ -612,13 +479,14 @@ where
         renderer: &R,
         operation: &mut dyn Operation,
     ) {
-        let open = tree.state.downcast_ref::<Kept>().list.open;
-        self.content.info.state.expanded = Some(open);
-        let chosen = self.chosen.as_ref().map(ToString::to_string);
+        let kept = tree.state.downcast_ref::<Kept>();
+        let open = kept.list.open;
+        self.live.open.set(Some(open));
+        self.live.below.set(row_has_keys(&kept.list));
         self.content.info.state.value = Some(if open {
             text_of(tree).typed.clone()
         } else {
-            chosen.unwrap_or_default()
+            self.value.clone()
         });
         let layout = layout.child(0);
         let child = &mut tree.children[0];
@@ -638,6 +506,8 @@ where
     ) {
         let place = layout.child(0);
         let kept = tree.state.downcast_mut::<Kept>();
+        // The list has heard all of this frame before the field gets the first of it.
+        kept.list.behind = false;
         if kept.list.closed.swallows(event) {
             shell.capture_event();
             return;
@@ -715,7 +585,7 @@ where
                     || self.look.eager && !before
                     || !shell.is_event_captured() && opens(event))
         {
-            self.open(tree, press);
+            self.open(tree, press, fresh);
             shell.capture_event();
         } else {
             return;
@@ -785,6 +655,8 @@ where
             on_close: None,
             field: None,
             shape: Shape {
+                stands: None,
+                in_place: false,
                 label: &self.content.info.label,
                 look: &self.look.list,
                 wide: true,
@@ -792,6 +664,7 @@ where
                 typed: Some(Typed {
                     gap: self.look.gap,
                     iced: self.look.eager,
+                    own: false,
                     highest: self.look.most,
                     fixed: self.look.fixed,
                     bar: self.look.bar.as_ref(),

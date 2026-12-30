@@ -41,6 +41,10 @@ The pages are in `docs/wiki`. Each one has its example in `crates/gallery/src/wi
 
 The wiki on GitHub is made from these files. Change them here, not there.
 
+## Designs
+
+`scripts/designs.py` makes the list of designs from `crates/rcubes/resources/designs.json`, the only source of their colours. It also checks that every text can be read. `--check` writes nothing.
+
 ## Icons
 
 `scripts/icons.py` makes the icon font and its names from `crates/rcubes/resources/icons.json`. It needs the network and fontTools; `--check` needs neither.

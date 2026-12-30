@@ -9,7 +9,7 @@ Tabs with groups of large and small commands, for a program with more commands t
 A small program does without it, so it is a feature. It brings no other package along:
 
 ```toml
-rcubes = { version = "0.3", features = ["ribbon"] }
+rcubes = { version = "0.4", features = ["ribbon"] }
 ```
 
 ```rust
@@ -282,6 +282,7 @@ With `.led()` the ribbon hears neither Alt nor F10 nor a letter. Your program ma
 
 ## Take care
 
+- In a window that also has a [menu bar](Menu-bar.md) the ribbon has Alt alone, F10 and the letters of its tabs. The bar gets the letters that are left.
 - A box, a field, a launcher, `.first` and `.end` are too small for two parts. With a menu they only open it, and their message is not sent.
 - A menu whose entry is made with `.stays()` stays open after it, see [Menu](Menu.md).
 - It takes Alt and F10 while it is in the view and a tab has letters, so a window has only one. Below an open dialog or popover of `rcubes` it leaves them alone, but it knows of them only within a `focus::Window`. For a layer of your own, such as a password dialog in an `opaque`, and for all of them without the window, say so with `.covered(true)`, or the letters run commands behind it. A letter in a label of the window goes before the same letter of a tab.

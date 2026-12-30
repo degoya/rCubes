@@ -20,6 +20,8 @@ enum Message {
     Help,
     Delete,
     Refresh,
+    Earlier,
+    Later,
 }
 
 fn view(changed: &bool) -> Element<'_, Message> {
@@ -44,6 +46,22 @@ Disabled, a button has no fill, pale words and a dotted edge, so it can be told 
 | --- | --- |
 | ![The first button is disabled, in light colours](pictures/buttons-disabled-light.png) | ![The first button is disabled, in dark colours](pictures/buttons-disabled-dark.png) |
 
+To go through things one after the other there is a finished pair. Each of the two has its name in a hint:
+
+| Light | Dark |
+| --- | --- |
+| ![A month between two arrows, the one to the next month is disabled, in light colours](pictures/back-forward-light.png) | ![The same in dark colours](pictures/back-forward-dark.png) |
+
+```rust
+/// The month that shows, between the ways to the others.
+fn months((month, has_more): &(&'static str, bool)) -> Element<'static, Message> {
+    let ways = [Some(Message::Earlier), has_more.then_some(Message::Later)];
+    input::back_forward(["Previous month", "Next month"], ways)
+        .between(*month)
+        .into()
+}
+```
+
 ## Settings
 
 | Call | What it does |
@@ -51,6 +69,7 @@ Disabled, a button has no fill, pale words and a dotted edge, so it can be told 
 | `button(words, message)` | A button with words. `None` as the message disables it. |
 | `icon_button(icon, name, message)` | Square and quiet, only an icon. The name is for the keyboard and for tests, nobody sees it. |
 | `color_button(…)` | Shows a colour before its words, see [Colour picker](Colour-picker.md). |
+| `.on(bool)` | For a button that stays pressed, see [Toggle button, group, segments](Toggle-group-segments.md) |
 | `.kind(Kind)` | `Main`, `Secondary` (without a call), `Quiet` or `Danger` |
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
@@ -58,12 +77,21 @@ Disabled, a button has no fill, pale words and a dotted edge, so it can be told 
 | `.width(Length)` | As wide as its words without a call |
 | `.stop()` | The `Stop` round the `Button`, to give it an `id` or a description |
 
+| Call | What it does |
+| --- | --- |
+| `back_forward(names, messages)` | A `BackForward`: the way back, then the way on. `None` as a message disables that one. |
+| `.between(content)` | Stands between the two |
+| `.signs(icons)` | Other icons than the arrows |
+| `.density(Density)` | The height |
+| `.look(look::Button, look::Tooltip)` | Your own style for both and for their hints |
+
 ## Keyboard
 
 | Key | What happens |
 | --- | --- |
 | Tab, Shift+Tab | go to the next and the previous button; disabled ones are passed over |
 | Space, Enter | press it |
+| Left, Right | go from back to forward and the other way |
 | Alt and a letter, on a Mac Ctrl+Option | press it, when the words mark a letter: `Marked::parse("&Save")`, see [Keyboard and focus](Keyboard-and-focus.md) |
 
 ## Take care

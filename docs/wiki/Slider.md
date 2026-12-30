@@ -88,4 +88,4 @@ With the mouse, a click on the line leads there, and the wheel goes in steps whi
 - The program makes the words, also the sign for the parts of a number in its language.
 - When the label changes, it counts as another slider and loses the focus. Then it needs an `.id(Id)`.
 - The wheel over a slider changes its value and does not scroll the page. On a long page somebody may do that by accident.
-- Upright it is only with a `look::Slider`. There is none with two knobs, and there are no marks on the line. For an exact value take a [number field](Number-field.md).
+- Upright it is only with a `look::Slider`. With two knobs it is a [Range](Range.md). There are no marks on the line. For an exact value take a [number field](Number-field.md).

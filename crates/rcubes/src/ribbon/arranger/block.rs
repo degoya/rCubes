@@ -758,6 +758,7 @@ where
                 place: Box::new(place),
                 keys: Vec::new(),
                 row: false,
+                width: Length::Fill,
             });
             Container::new(all).height(Length::Fill).into()
         } else {

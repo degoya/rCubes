@@ -1,4 +1,4 @@
-//! Buttons, fields for text and numbers, sliders, colours, and what is on or off.
+//! Buttons, links, fields for text and numbers, sliders, colours, and what is on or off.
 //!
 //! Each of them is a [`Stop`](crate::focus::Stop) with its role, its label and its state, so the
 //! keyboard reaches it. A label is a plain text or a [`Marked`](crate::focus::Marked) one, whose
@@ -8,6 +8,8 @@
 //! Call the functions with the name of the module, `input::button(…)`, because iced has the same
 //! names.
 
+mod area;
+mod beside;
 mod button;
 mod color;
 pub(crate) mod dots;
@@ -17,36 +19,56 @@ mod field;
 #[cfg(feature = "knob")]
 mod knob;
 mod leave;
+mod link;
 mod numbers;
 mod opens;
+mod pair;
 mod radio;
+mod range;
+mod search;
+mod segments;
 mod slider;
+mod split;
 mod steps;
 #[cfg(test)]
 mod tests;
 mod tick;
+mod veil;
 mod whole;
+mod zoom;
 
+pub use area::{TextArea, text_area};
 pub use button::{Button, Kind, button, color_button, icon_button};
+pub(crate) use button::{in_rail, ring_inside};
 pub use color::{ColorPicker, ColorWords, PickedColor, color_picker, remember_color};
 pub(crate) use dots::dotted_if;
 pub(crate) use ends::Ends;
-pub(crate) use field::usual_field;
 pub use field::{Field, field, number};
 pub(crate) use field::{Opening, opening_field};
+pub(crate) use field::{around, usual_field};
 pub(crate) use field::{problem, style as field_style};
 #[cfg(feature = "knob")]
 pub use knob::{Knob, knob, knob_grid, knobs};
+pub use link::{Link, LinkedText, Part, link, linked_text};
 pub use numbers::{NumberError, Numbers, Separators};
 pub(crate) use opens::{BUTTON, List, Opens, turns};
+pub use pair::{BackForward, back_forward};
 pub use radio::{Radio, radio};
+pub use range::{Range, range};
+pub use search::search;
+pub(crate) use segments::in_tools;
+pub use segments::{ButtonGroup, Segments, button_group, segments};
 pub use slider::{Slider, slider};
+pub use split::{SplitButton, split_button};
 #[cfg(feature = "ribbon")]
 pub(crate) use tick::tick_box;
 pub use tick::{Check, Tick, checkbox, switch};
+pub use zoom::{Zoom, zoom};
 
 use iced_core::Shell;
 use iced_widget::Space;
+/// What the program keeps for a [`text_area`]: its `Content`, and the `Action`s for it.
+pub use iced_widget::text_editor;
 
 /// The size of an icon beside words of the body.
 const ICON: f32 = 16.0;

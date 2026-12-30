@@ -16,6 +16,8 @@ pub(super) struct Whole<'a, Message, Renderer> {
     /// The mark is the first in it.
     pub content: Row<'a, Message, Theme, Renderer>,
     pub ink: Ink,
+    /// Told with the place of all of it, as iced does for a checkbox with words of its own.
+    pub told: Option<String>,
 }
 
 impl<Message, Renderer: iced_core::Renderer> Whole<'_, Message, Renderer> {
@@ -61,7 +63,10 @@ where
         renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
-        self.content.operate(tree, layout, renderer, operation);
+        match &self.told {
+            Some(words) => operation.text(None, layout.bounds(), words),
+            None => self.content.operate(tree, layout, renderer, operation),
+        }
     }
 
     fn update(

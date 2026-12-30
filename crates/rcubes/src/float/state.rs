@@ -151,6 +151,12 @@ pub(crate) struct State {
     /// What stands in the field above, and whether it was typed since the last arrow.
     typed: Option<String>,
     pub by_typing: bool,
+    /// A key went on to the field above and the field has not had it yet, so the rows may be those of
+    /// an older text.
+    pub behind: bool,
+    /// The row where it was when it closed last, and whether that was with a choice.
+    pub left: Option<usize>,
+    pub chose: bool,
     /// The key that is down, in the menu or before it opens.
     pub down: ClosedBy,
     /// The key that was down when the menu opened or began anew. While it is held it only moves.
@@ -161,6 +167,10 @@ pub(crate) struct State {
     wanted: Vec<usize>,
     /// The keyboard begins on the entry that is on.
     pub at_ticked: bool,
+    /// Alt is held.
+    pub held: bool,
+    /// The row of a submenu that somebody opened or closed in place. Whoever has the menu does it.
+    pub folds: Option<usize>,
     /// The size of the letters that the widths belong to.
     pub size: Pixels,
     signature: u64,
@@ -176,6 +186,7 @@ impl State {
             pointer: self.pointer,
             anchor: self.anchor,
             at_ticked: self.at_ticked,
+            left: self.left,
             levels: vec![level],
             signature: signature(items),
             ..Self::default()
@@ -274,6 +285,8 @@ impl State {
             hold: self.hold,
             anchor: self.anchor,
             at_ticked: self.at_ticked,
+            left: self.levels.first().map_or(self.left, |level| level.cursor),
+            chose: self.chose,
             closed: std::mem::take(&mut self.closed),
             ..Self::default()
         };

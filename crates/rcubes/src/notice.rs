@@ -6,6 +6,8 @@
 mod bar;
 mod fold;
 mod progress;
+#[cfg(feature = "ring")]
+mod ring;
 mod said;
 #[cfg(test)]
 mod tests;
@@ -14,7 +16,9 @@ mod toast;
 pub use bar::{Bar, Notice};
 pub use fold::{badge, collapsible, empty};
 pub use progress::{Amount, Progress};
-pub(crate) use said::said;
+#[cfg(feature = "ring")]
+pub use ring::{Ring, ring, spinner};
+pub(crate) use said::{said, told};
 pub use toast::{Event, STANDS, Toast, Toasts};
 
 use crate::icon::Icon;
@@ -51,7 +55,7 @@ impl Kind {
         }
     }
 
-    fn color(self, colors: &Colors) -> Rgb {
+    pub(crate) fn color(self, colors: &Colors) -> Rgb {
         match self {
             Self::Info => colors.accent_text(),
             Self::Success => colors.get(Role::Success),

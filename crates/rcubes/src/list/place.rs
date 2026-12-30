@@ -167,6 +167,7 @@ mod tests {
             heading: 30.0,
             rows: Heights::from(20.0),
             around: (0.0, 0.0),
+            foot: 0.0,
         }
     }
 

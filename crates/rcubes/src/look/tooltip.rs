@@ -89,7 +89,7 @@ impl Tooltip {
         self
     }
 
-    /// How long the pointer rests before it shows.
+    /// How long the pointer rests before it shows. With none it comes and goes with the pointer.
     #[must_use]
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay;

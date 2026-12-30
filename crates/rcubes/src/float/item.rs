@@ -45,6 +45,10 @@ pub(super) struct More {
     reason: String,
     /// It is no value, though it stands among some.
     pub(super) acts: bool,
+    /// A dot says that it is on, not a tick.
+    pub(super) dot: bool,
+    /// In how many submenus it stands that opened in place.
+    pub(super) depth: usize,
 }
 
 static NOTHING_MORE: More = More {
@@ -53,6 +57,8 @@ static NOTHING_MORE: More = More {
     sign: None,
     reason: String::new(),
     acts: false,
+    dot: false,
+    depth: 0,
 };
 
 #[derive(Debug, Clone)]
@@ -60,6 +66,8 @@ pub(super) enum Does<Message> {
     Nothing,
     Send(Message),
     Open(Vec<Item<Message>>),
+    /// Shows the rows of its submenu below itself, or takes them away while they show.
+    Fold(bool),
 }
 
 impl<Message> Entry<Message> {
@@ -95,6 +103,14 @@ impl<Message> Entry<Message> {
         Self::with(&label.into(), does)
     }
 
+    /// The same for a menu that has its title already.
+    pub(crate) fn titled(label: Marked, items: Vec<Item<Message>>) -> Self {
+        Self {
+            label,
+            ..Self::submenu("", items)
+        }
+    }
+
     /// The program keeps whether its [submenu](Self::submenu) is open, too: it opens and closes it here, and
     /// hears of it when somebody else does. When the whole menu closes, only the message for that comes.
     #[must_use]
@@ -110,6 +126,20 @@ impl<Message> Entry<Message> {
             checked: Some(chosen),
             ..Self::with("", Does::Send(message))
         }
+    }
+
+    /// In the place of a button, whose letter it has.
+    pub(crate) fn marked(label: Marked, on_press: Option<Message>) -> Self {
+        Self {
+            label,
+            ..Self::with("", on_press.map_or(Does::Nothing, Does::Send))
+        }
+    }
+
+    /// The same words and the same letter as a button.
+    pub(crate) fn called(mut self, label: Marked) -> Self {
+        self.label = label;
+        self
     }
 
     /// Another letter that leads to it, besides the first one of its label.
@@ -163,11 +193,19 @@ impl<Message> Entry<Message> {
         self
     }
 
-    /// Whether it is on or chosen.
+    /// Whether it is on, with a tick. For the one of several that holds there is [`chosen`](Self::chosen).
     #[must_use]
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = Some(checked);
         self
+    }
+
+    /// Whether it is the one of several that holds, such as an order or a size. A dot says so in the place of
+    /// the tick, and the others of them have it, too, with `false`. The program turns the others off.
+    #[must_use]
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.add().dot = true;
+        self.checked(chosen)
     }
 
     /// Something to do that stands among [values](Self::checked), such as "Other colour...". Its words begin
@@ -184,6 +222,19 @@ impl<Message> Entry<Message> {
     pub fn stays(mut self) -> Self {
         self.stays = true;
         self
+    }
+
+    /// Whether it shows the rows of its submenu below itself.
+    pub(crate) fn fold(&self) -> Option<bool> {
+        match self.does {
+            Does::Fold(open) => Some(open),
+            _ => None,
+        }
+    }
+
+    /// Whether there is a sign at its right edge for the menu that it leads to.
+    pub(super) fn leads(&self) -> bool {
+        matches!(self.does, Does::Open(_) | Does::Fold(_))
     }
 
     fn add(&mut self) -> &mut More {
@@ -204,7 +255,7 @@ impl<Message> Entry<Message> {
         reason.filter(|words| !words.is_empty() && !self.is_enabled())
     }
 
-    pub(super) fn opens(&self) -> Option<&[Item<Message>]> {
+    pub(crate) fn opens(&self) -> Option<&[Item<Message>]> {
         match &self.does {
             Does::Open(items) => Some(items),
             _ => None,
@@ -220,7 +271,6 @@ impl<Message> From<Entry<Message>> for Item<Message> {
 
 impl<Message> Item<Message> {
     /// The same with other messages. `to` hears, too, whether the menu stays open after it.
-    #[cfg(feature = "ribbon")]
     pub(crate) fn map<To>(self, to: &impl Fn(Message, bool) -> To) -> Item<To> {
         let entry = match self {
             Self::Heading(words) => return Item::Heading(words),
@@ -242,6 +292,7 @@ impl<Message> Item<Message> {
             does: match entry.does {
                 Does::Nothing => Does::Nothing,
                 Does::Send(message) => Does::Send(to(message, entry.stays)),
+                Does::Fold(open) => Does::Fold(open),
                 Does::Open(items) => {
                     Does::Open(items.into_iter().map(|item| item.map(to)).collect())
                 }
@@ -249,8 +300,12 @@ impl<Message> Item<Message> {
         })
     }
 
+    pub(crate) fn is_usable(&self) -> bool {
+        self.entry().is_some()
+    }
+
     /// Its entry, when it can be used.
-    pub(super) fn entry(&self) -> Option<&Entry<Message>> {
+    pub(crate) fn entry(&self) -> Option<&Entry<Message>> {
         match self {
             Self::Entry(entry) if entry.is_enabled() => Some(entry),
             _ => None,
@@ -280,6 +335,67 @@ pub(crate) fn finish<Message>(items: Vec<Item<Message>>) -> Vec<Item<Message>> {
     tidy
 }
 
+/// The rows of a menu whose submenus open in place, while the one with the number `opened` and those round it
+/// are open. Each row has its number: every item counts from the top, also in submenus that are closed. So a
+/// row keeps its number, whatever opens.
+pub(crate) fn in_place<Message: Clone>(
+    items: &[Item<Message>],
+    opened: Option<usize>,
+) -> (Vec<Item<Message>>, Vec<usize>) {
+    /// Adds the rows. `count` is the number of the next one. Says whether `opened` is among them.
+    fn add<Message: Clone>(
+        items: &[Item<Message>],
+        (depth, opened): (usize, Option<usize>),
+        count: &mut usize,
+        rows: &mut (Vec<Item<Message>>, Vec<usize>),
+    ) -> bool {
+        let mut is_in = false;
+        for item in items {
+            let (number, at) = (*count, rows.0.len());
+            *count += 1;
+            is_in |= opened == Some(number);
+            rows.0.push(item.clone());
+            rows.1.push(number);
+            let Item::Entry(entry) = item else { continue };
+            let open = entry.opens().is_some_and(|inside| {
+                let open = add(inside, (depth + 1, opened), count, rows);
+                open || opened == Some(number)
+            });
+            if entry.opens().is_some() {
+                if !open {
+                    rows.0.truncate(at + 1);
+                    rows.1.truncate(at + 1);
+                }
+                is_in |= open;
+            }
+            let mut entry = entry.clone();
+            if let Does::Open(_) = entry.does {
+                entry.does = Does::Fold(open);
+                entry.expanded = None;
+            }
+            if depth > 0 {
+                entry.add().depth = depth;
+            }
+            rows.0[at] = Item::Entry(entry);
+        }
+        is_in
+    }
+    let mut rows = (Vec::new(), Vec::new());
+    add(items, (0, opened), &mut 0, &mut rows);
+    rows
+}
+
+/// The submenu that a row stands in, of rows that opened [in place](in_place).
+pub(crate) fn round<Message>(items: &[Item<Message>], row: usize) -> Option<usize> {
+    let depth = |at: usize| match &items[at] {
+        Item::Entry(entry) => entry.more().depth,
+        _ => 0,
+    };
+    let less = depth(row).checked_sub(1)?;
+    let is_round = |at: &usize| depth(*at) == less && items[*at].entry().is_some_and(Entry::leads);
+    (0..row).rev().find(is_round)
+}
+
 /// Changes when a row comes, goes, moves or is another one.
 pub(super) fn signature<Message>(items: &[Item<Message>]) -> u64 {
     fn add<Message>(items: &[Item<Message>], hasher: &mut DefaultHasher) {
@@ -295,6 +411,7 @@ pub(super) fn signature<Message>(items: &[Item<Message>]) -> u64 {
                         .font
                         .map(|(font, size)| (font, size.map(|size| size.0.to_bits())));
                     (font, more.sign.is_some(), more.acts, entry.hindrance()).hash(hasher);
+                    (more.depth, entry.fold()).hash(hasher);
                     if let Some(items) = entry.opens() {
                         add(items, hasher);
                     }
@@ -348,7 +465,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "ribbon")]
     fn another_message_changes_nothing_else() {
         let deep = Entry::new("Deep", Some(1)).icon(Icon::Info);
         let mut all = Entry::submenu("&All", vec![deep.into(), Entry::new("Off", None).into()]);
@@ -356,7 +472,7 @@ mod tests {
         let all = all
             .icon(Icon::Add)
             .shortcut("Ctrl+A")
-            .checked(true)
+            .chosen(true)
             .stays()
             .swatch(iced_core::Color::BLACK)
             .font(iced_core::Font::MONOSPACE, Some(14.into()))

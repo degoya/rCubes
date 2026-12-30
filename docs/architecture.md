@@ -13,14 +13,15 @@ What the parts are and why. Change this file together with the structure.
 | `theme` | colours by role, contrast, measures, density, the way to iced's theme and back |
 | `icon` | the icons that every program needs |
 | `text` | sizes, shortened text, names that hide something |
-| `input` | buttons, fields for text and numbers with their label, slider, knob, checkbox, radio buttons, switch, colour picker |
-| `date` | a day: a month to choose it in, a field to type it, and the little that both need to know about dates |
+| `input` | buttons, alone, in groups and of two parts, segments, links, fields for text and numbers with their label, slider with one end or two, knob, checkbox, radio buttons, switch, colour picker |
+| `date` | a day: a month to choose it in, a field to type it, a span of days in both, and the little that both need to know about dates |
 | `time` | a time of day: a field to type it with a list to choose it from, reading and writing with 24 or 12 hours |
+| `pick` | a font out of the list that the program gives, and a path with a button to look for it. Neither reads the disk |
 | `focus` | Tab, the ring, arrows, letters, several windows |
 | `access` | label, role and state of every block |
-| `notice` | bar of messages, toasts, progress, empty view, count, parts that fold |
+| `notice` | bar of messages, toasts, progress, a ring that fills or turns, empty view, count, parts that fold |
 | `float` | what opens above the rest: tooltip, popover, menu, select, choice with a search |
-| `layout` | dialogs, rows of buttons, pages of settings |
+| `layout` | dialogs, rows of buttons, pages of settings, wizards and their steps |
 | `list` | rows of any content: which are in sight, what is chosen, the scroll bar, wheel, finger, keys and letters |
 | `table` | a list with columns below a head |
 | `palette` | finds one of many things over the window |
@@ -28,11 +29,15 @@ What the parts are and why. Change this file together with the structure.
 | `tiles` | a list with several rows beside each other |
 | `path` | where one is: the steps from the root to what is open, and what reads them from a path |
 | `tabs` | titles of pages in a row, with the list of all where they have no room |
+| `menu_bar` | the menus of a program in a row at the top of the window |
 | `ribbon` | tabs with groups of commands that give way in a narrow window |
+| `toolbar` | tools in a line, across or upright, with a menu for those without room |
+| `rail` | the places of a program below each other at the edge of its window |
+| `status` | one state with its sign, and the line at the bottom of a window |
 | `split` | two parts with a border between them that moves |
 | `sections` | rows below headings that fold and move: the places of a side bar, and facts |
 | `dock` | columns beside the main part of a window, which come, go and give way |
-| `shortcut` | a shortcut as text, in words and in signs; recording one |
+| `shortcut` | a shortcut as text, in words and in signs, and drawn as keys; recording one; which keys are possible next |
 | `look` | how a block looks and behaves where a program has a look of its own, one value for each block, with the style functions of iced. Without one nothing of it runs |
 
 ## Rules for every block
@@ -44,7 +49,7 @@ What the parts are and why. Change this file together with the structure.
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
 6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
 7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
-8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `knob` brings the canvas. So is a large block that most programs do without, such as `ribbon`. `rcubes-test` is for tests and brings its own renderer and font.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `knob` and `ring` bring the canvas. So is a large block that most programs do without, such as `ribbon`. `rcubes-test` is for tests and brings its own renderer and font.
 9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
 10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
 
@@ -60,13 +65,34 @@ A column beside the main part of a window is aside, too (`Edge::Docked`). Escape
 
 The arrows go between the buttons of one row (`layout::Buttons`). The window leads them before the content sees the key, because a button has no use for an arrow; every other control keeps its own.
 
+A block with such a row of its own may stand in the row of another one: then it is a part of that row, and the arrows go through all. Segments are one stop and keep the arrows for themselves.
+
+A bar of tools, of places or at the bottom of a window is one stop for Tab as a whole (`Edge::Tools`), as the bars of the ribbon are, and Home and End lead to its ends. In one that is higher than wide Up and Down go round.
+
 A field of iced puts its caret at the end whenever it gets the focus. So the window notes the caret when a dialog or a popover takes the focus, and puts it back afterwards.
+
+When a wizard shows another step, the window leads the focus into its page (`Edge::Wizard`). Only the window can do that: it knows whether an area lies above, and whether the focus is elsewhere and stays there. The heading of a page is a stop only where the page has no other one.
+
+## Fields
+
+**A field of several lines is the editor of iced, as high as all of its text**, and `input/area/lines.rs` shows a part of it. The editor can scroll by itself, but it does not tell where it stands, keeps every turn of the wheel for itself and does not hear a finger. iced tells where the caret is only while nothing is marked. So the end that moves is measured then, counted from the last place that was known (`input/area/place.rs`). While somebody writes, the window asks once more where the caret is, because the page around a high field has to follow it, too.
+
+With 10,000 lines a key takes 1 ms and a new width 6 ms. A program that draws with the processor needs 60 ms for each picture of such a text, because `tiny-skia` draws the lines that are out of sight, too; a graphics card does not get them.
+
+**A field and its list are told as one part with the focus** (`focus::Live`). While a row of the list has the keyboard, the row is told as focused and the field is not. The field stays the stop, so typing goes on in it.
+
+**A suggestion belongs to the text it was made for** (`float/suggest.rs`). All keys of a fast hand may come with one frame, when the list still shows the rows of the text before. So Enter is left to the field, and it takes a row only when that row was made for what stands in the field now. In a `float::Combo` such an Enter does nothing, and the next one takes what is seen by then.
+
+**Chips and filters are one widget** (`chips/flow.rs`). It measures each text once and draws and tells only what is in sight, so ten thousand chips cost little. A chip with the keyboard is a stop of its own before the field, and the field really has no focus then.
+
+**A shown password is known only to the field** (`input/beside.rs`). The program does not hear of it, so it cannot leave it open. What `access` gets says nothing of the text, and the system is told all the time that this is a secret field.
 
 ## Dialogs and settings
 
 - **`layout::over` puts the dialogs over the page**, inside of `focus::Window`. The page is always the first layer of a `stack`, so it keeps its state. The dimmed ground takes the pointer. The dialog takes every key that nothing in it used, so neither the page nor the program acts on it; only Tab goes on, to the window. For 0.4 seconds after it opens it takes no click: the second click of a double click on "Delete …" would answer a question that nobody has read. A test that clicks in a dialog has to wait for that long.
 - **Escape** comes before the content, because a field of iced would only give up the focus. An open list or menu inside still gets it first.
 - **A row of buttons knows the places**, the program only says what each button is for.
+- **A page of a wizard is another one with each step.** It begins with nothing of the one before, not its scrolling and not its caret; what was typed is the program's. It scrolls by itself, so the steps and what is missing stay in sight. A part that has no room (`layout/placed.rs`) keeps its state but is not drawn, is told to nobody and gives up the focus.
 - **A page of settings is a list** of entries made of the blocks of `input` and `float`. The page reads names, explanations and values from the list for the search and the letters. The program keeps the values and what was typed. What somebody typed into a setting is never looked through.
 - **A list builds its rows when it is laid out**, and only those in sight, because only then it knows its room. It knows a row by a key of the program and never by its number, so what is chosen, what stands at the top and what a control in a row remembers stay with the row when others come or go. The program holds what is chosen (`Chosen`), the list holds where it is scrolled to. It looks through all keys only when something happened, never to draw.
 - **A table is a list below a head**, both from one description of the columns and one calculation of the widths. So a title cannot stand beside its cells.
@@ -87,6 +113,9 @@ A dialog covers the window, so it lies in a `stack` of the view. A tooltip, a po
 - **The stops are found all the same.** iced gives its operations first to the view and then to the overlay. `focus::Window` does the same when it looks for stops, so a popover is a `focus::Area` like a dialog: the focus goes in, stays, and comes back. `focus::within` reaches it too.
 - **A menu takes no focus.** It has all keys while it is open, and the focus stays on its control. Its entries report themselves to `access`.
 - **The shape stays.** What is open is no child of the layout, open or closed. A popover has one more tree of state behind the one of its control.
+- **A menu bar is a widget that opens the menus of `float`**, one at a time, in one overlay that covers the window. So the next title opens with the same event that closes the last one, and no frame shows none of them. The titles without room are the entries of one more menu. An open bar is an area for `focus::Window`, so a field gives its caret away and gets it back at the same place.
+- **Alt belongs to one part of a window.** With the operation that finds the stops a ribbon tells which letters its tabs have, and the bar leaves those, Alt alone and F10 to it, wherever both stand in the view. Without a ribbon all of it is the bar's.
+- **Keys that are possible next only look on.** Their list is an overlay that captures nothing. A key takes it away at once, before the program knows what the key means, and only another list brings it back.
 - **Below it the pointer reaches nothing**, because the overlay also answers for what lies beside it. A right click beside a menu closes it and goes on, so another menu opens there.
 - **What a popover opens stays inside of it.** iced asks only the topmost overlay for the pointer, and a tooltip says nowhere; then what lies below the popover had the pointer.
 - **A choice with a search is a field with the list of a select.** The field keeps the focus and the letters, the list takes the arrows. Nobody would save what is typed, so the control keeps it. Only the rows in sight are measured, marked and reported. While the list is open each new view searches all options again, because they may be others: 7 ms with a hundred thousand.
@@ -99,6 +128,16 @@ A dialog covers the window, so it lies in a `stack` of the view. A tooltip, a po
 Grey has no hue and black no saturation, and a half typed value is no colour. So the program keeps a `PickedColor` instead of a bare `Rgb`: the place in the area and on the line, and the text. All parts of the picker show this one value, so they cannot differ. What is saved is its `rgb`.
 
 Slider, area and line of the hue are the same widget (`input/drag.rs`) with another face, so drag, keys and the one end for each change have one set of rules. iced has gradients of eight colours at most and the graphics card mixes them in a curve, so the area is put together of narrow columns with exact colours at short distances (`input/color/paint.rs`).
+
+## Bars
+
+`toolbar` and `rail` are one widget (`bar.rs`). What has room is known only when it is laid out, so it makes its parts then, as the ribbon does, and each keeps its state under its name. How many show is a function of lengths alone (`bar::room_for`), so every width can be tested without a window. The bar itself keeps which of its menus is open, because no program would save it; what the program has to hear goes through `Act::Say`. When the part with the keyboard loses its room, the bar gives the focus to the last button in the same step, before anybody can press a key.
+
+A place of a `rail` takes what is in the `Hand` of a list as another list does: the program gives the hand to both. Whoever holds it lets go for all of them, so each looks with the next picture whether the program has emptied the hand, and says so if not. The bar tells which place it is over only when that place takes it.
+
+## Links in a text
+
+A text with links is one paragraph, so it breaks into lines as any other text. Over the words of each link lies a button that shows nothing, in a `Stop`, so mouse, finger, focus and `access` are those of every button (`input/link.rs`). A link can go over two lines, so the paragraph says which of them the pointer is on, and it draws line and ring itself. iced takes the colour of a piece when it lays out the text, and the theme is known only when it draws. So the paragraph is made once more when the colours change.
 
 ## Dates
 

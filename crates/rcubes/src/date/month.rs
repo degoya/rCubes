@@ -37,6 +37,14 @@ pub trait Words {
     fn today(&self) -> String;
 }
 
+/// How a month chooses a span.
+pub(crate) struct Spanning<'a, Message> {
+    pub(super) chosen: [Option<Day>; 2],
+    /// With this day it begins, so that the next one makes a span with it.
+    pub(super) begun: Option<Day>,
+    pub(super) send: Box<dyn Fn([Day; 2]) -> Message + 'a>,
+}
+
 type Reads<'a> = Box<dyn Fn(&str) -> Option<Day> + 'a>;
 
 /// A month to choose a day in, made by [`month`].
@@ -53,6 +61,7 @@ pub struct Month<'a, Message> {
     pub(crate) closed: Option<Box<dyn Fn(Day) -> bool + 'a>>,
     pub(crate) reads: Option<Reads<'a>>,
     pub(crate) on_choose: Option<Box<dyn Fn(Day) -> Message + 'a>>,
+    pub(crate) span: Option<Spanning<'a, Message>>,
     pub(crate) on_show: Option<Box<dyn Fn(Day) -> Message + 'a>>,
     pub(crate) id: Option<Id>,
     pub(crate) density: Density,
@@ -89,6 +98,7 @@ pub fn month<'a, Message>(
         closed: None,
         reads: None,
         on_choose: None,
+        span: None,
         on_show: None,
         id: None,
         density: Density::default(),
@@ -102,6 +112,32 @@ impl<'a, Message> Month<'a, Message> {
     #[must_use]
     pub fn on_choose(mut self, on_choose: impl Fn(Day) -> Message + 'a) -> Self {
         self.on_choose = Some(Box::new(on_choose));
+        self
+    }
+
+    /// Chooses a span of days in place of one: the first day and the last one, both of them in it,
+    /// in any order, or with a drag of the mouse from one to the other. `chosen` is the span as it is;
+    /// one that is open at an end has `None` there. The program hears of both days at once, the first
+    /// of them first. Escape lets go of a day that was taken alone.
+    ///
+    /// Neither end can be a day that is [`closed`](Self::closed), but one may lie between them.
+    /// `on_choose` and the day that was given to [`month`] count no more.
+    #[must_use]
+    pub fn span(
+        self,
+        chosen: [Option<Day>; 2],
+        on_choose: impl Fn([Day; 2]) -> Message + 'a,
+    ) -> Self {
+        self.spanning(Spanning {
+            chosen,
+            begun: None,
+            send: Box::new(on_choose),
+        })
+    }
+
+    pub(super) fn spanning(mut self, span: Spanning<'a, Message>) -> Self {
+        self.chosen = span.chosen[0].or(span.chosen[1]);
+        self.span = Some(span);
         self
     }
 
@@ -187,10 +223,15 @@ impl<'a, Message> Month<'a, Message> {
         self
     }
 
+    /// Whether a day can be taken at all.
+    pub(super) fn is_enabled(&self) -> bool {
+        self.on_choose.is_some() || self.span.is_some()
+    }
+
     /// Whether this day can be taken.
     pub(super) fn is_open(&self, day: Day) -> bool {
         let closed = self.closed.as_ref();
-        self.on_choose.is_some()
+        self.is_enabled()
             && (self.least..=self.most).contains(&day)
             && !closed.is_some_and(|closed| closed(day))
     }
@@ -212,7 +253,7 @@ impl<'a, Message> Month<'a, Message> {
 
     /// Whether the month before or after has a day to go to.
     pub(super) fn turns(&self, day: Day, on: bool) -> bool {
-        self.on_choose.is_some()
+        self.is_enabled()
             && if on {
                 day.last_of_month() < self.most
             } else {
@@ -269,6 +310,17 @@ where
     month.chosen = typed.or(month.chosen);
     month.at = month.chosen.or(month.at);
     let enabled = on_input.is_some();
+    if let Some(span) = month.span.take() {
+        let done = Rc::clone(&done);
+        let send = move |days| {
+            done.set(true);
+            (span.send)(days)
+        };
+        month.span = Some(Spanning {
+            send: Box::new(send),
+            ..span
+        });
+    }
     let own = month.on_choose.take();
     month.on_choose = on_input.map(|on_input| {
         let done = Rc::clone(&done);

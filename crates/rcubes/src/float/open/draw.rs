@@ -8,7 +8,7 @@ use crate::focus::{mark, place as label_place};
 use crate::icon::Glyph;
 use crate::input::dots;
 use crate::look::{self, BarStatus, Letters, MenuStyle, draw_bar};
-use crate::text::{Cut, shorten};
+use crate::shortcut::caps;
 use crate::theme::{Colors, RADIUS, RING_WIDTH, Role};
 
 /// The mark at the right of a menu that scrolls.
@@ -145,7 +145,7 @@ impl<Message: Clone> Open<'_, Message> {
                         let y = place.center_y() + look.heading_down;
                         let at = Point::new(place.x + look.sides, y);
                         let room = place.width - 2.0 * look.sides;
-                        let words = fitted::<Renderer>(words, set, room);
+                        let words = paint::fitted::<Renderer>(words, set, room);
                         paint::write(renderer, words, set, (at, style.heading), place);
                     }
                     Item::Line => {
@@ -197,6 +197,7 @@ impl<Message: Clone> Open<'_, Message> {
         let look = self.shape.look;
         let plain = self.set(false, renderer.default_font());
         let set = Self::own(entry, plain);
+        let indent = Self::indent::<Renderer>(entry, plain);
         let size = set.0;
         let icon_size = self.icon();
         let (ink, soft, tick) = if !entry.is_enabled() {
@@ -207,6 +208,14 @@ impl<Message: Clone> Open<'_, Message> {
             (style.text, style.keys, style.tick)
         };
         let middle = place.center_y();
+        let start = place.x + look.sides;
+        let dot = entry.more().dot;
+        if entry.checked == Some(true) && dot {
+            let side = (icon_size.0 * 0.4).round();
+            let corner = Point::new(start + (icon_size.0 - side) / 2.0, middle - side / 2.0);
+            let spot = Rectangle::new(corner, Size::new(side, side));
+            paint::fill(renderer, spot, side / 2.0, tick);
+        }
         // The software renderer clips a text only where it is smaller than its layer, so the clip
         // is the row and not the menu.
         let mut sign = |x: f32, icon: Glyph, ink| {
@@ -214,13 +223,12 @@ impl<Message: Clone> Open<'_, Message> {
             let set = (icon_size, icon.font, look.shaping);
             paint::write(renderer, words, set, (Point::new(x, middle), ink), place);
         };
-        let start = place.x + look.sides;
-        let words = start + columns.lead;
-        if entry.checked == Some(true) {
+        let words = start + columns.lead + indent;
+        if entry.checked == Some(true) && !dot {
             sign(start, look.tick, tick);
         }
         let end = place.x + place.width - covered - look.sides;
-        let arrow = entry.opens().is_some();
+        let arrow = entry.leads();
         if let Some(icon) = entry.more().sign {
             // Before the arrow, which belongs to the edge.
             let x = if arrow { end - keys } else { end - icon_size.0 };
@@ -249,8 +257,8 @@ impl<Message: Clone> Open<'_, Message> {
         };
         let room = end - behind - words;
         let label = &entry.label.text;
-        let shown = if width > room + 0.5 {
-            fitted::<Renderer>(label, set, room)
+        let shown = if width - indent > room + 0.5 {
+            paint::fitted::<Renderer>(label, set, room)
         } else {
             label.clone()
         };
@@ -284,6 +292,7 @@ impl<Message: Clone> Open<'_, Message> {
             // Like the ring.
             Letters::Keyboard => !self.state.pointer,
             Letters::Always => true,
+            Letters::Held => self.state.held,
             Letters::Never => false,
         };
         if let Some(letter) = entry
@@ -312,7 +321,7 @@ impl<Message: Clone> Open<'_, Message> {
         }
         if keys > 0.0 {
             let (shown, set) = self.keys(entry, plain);
-            let ink = if arrow && look.deeper.is_none() {
+            let ink = if entry.opens().is_some() && look.deeper.is_none() {
                 ink
             } else {
                 soft
@@ -323,15 +332,13 @@ impl<Message: Clone> Open<'_, Message> {
                 0.0
             };
             let at = Point::new(end - keys + after, middle);
-            paint::write(renderer, shown.into_owned(), set, (at, ink), place);
+            if look.drawn_keys && !arrow {
+                caps::draw(renderer, theme, &shown, set, (at, ink), place);
+            } else {
+                paint::write(renderer, shown.into_owned(), set, (at, ink), place);
+            }
         }
     }
-}
-
-/// The words, shortened where they have too little room.
-fn fitted<R: text::Renderer>(words: &str, set: paint::Set<R::Font>, room: f32) -> String {
-    let fits = |part: &str| paint::width::<R>(part, set) <= room + 0.5;
-    shorten(words, Cut::End, fits).unwrap_or_else(|| words.to_owned())
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ pub(super) enum Step {
 
 /// The next entry that can be used, or the one before, round the end. From nowhere the first or
 /// the last.
-pub(super) fn next<M>(items: &[Item<M>], from: Option<usize>, back: bool) -> Option<usize> {
+pub(crate) fn next<M>(items: &[Item<M>], from: Option<usize>, back: bool) -> Option<usize> {
     let count = items.len();
     (1..=count)
         .map(|by| match (from, back) {
@@ -81,7 +81,10 @@ pub(super) fn step<M>(
         Key::Named(Named::End | Named::PageDown) => to(next(items, None, true)),
         Key::Named(Named::Enter | Named::Space) => run(cursor.filter(|at| entry(*at).is_some())),
         Key::Named(Named::ArrowRight) => {
-            let opens = |at: &usize| entry(*at).is_some_and(|entry| entry.opens().is_some());
+            let opens = |at: &usize| {
+                let entry = entry(*at);
+                entry.is_some_and(|entry| entry.opens().is_some() || entry.fold() == Some(false))
+            };
             run(cursor.filter(opens))
         }
         Key::Named(Named::ArrowLeft) => Step::Back,
@@ -158,10 +161,18 @@ fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event, initials: 
         return Step::Stay(cursor);
     };
     for letter in [Some(pressed.letter), pressed.latin].into_iter().flatten() {
-        let own = items.iter().position(|item| match item {
-            Item::Entry(entry) => entry.label.letter == Some(letter),
-            _ => false,
-        });
+        let own = items
+            .iter()
+            .enumerate()
+            .filter_map(|(at, item)| match item {
+                Item::Entry(entry) if entry.label.letter == Some(letter) => {
+                    Some((at, entry.more().depth))
+                }
+                _ => None,
+            });
+        // The letters of a submenu that opened in place come before those round it.
+        let own = own.min_by_key(|(_, depth)| std::cmp::Reverse(*depth));
+        let own = own.map(|(at, _)| at);
         if let Some(at) = own.filter(|_| !initials) {
             return if items[at].entry().is_some() {
                 Step::Run(at)

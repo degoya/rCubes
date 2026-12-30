@@ -20,9 +20,9 @@ use super::{Event, List};
 use crate::text::{Cut, shorten};
 
 /// How far the pointer slips in a click before the row is dragged.
-const SLIP: f32 = 5.0;
+pub(crate) const SLIP: f32 = 5.0;
 /// A finger that rests so long on a row takes it.
-const REST: Duration = Duration::from_millis(500);
+pub(crate) const REST: Duration = Duration::from_millis(500);
 /// A handle, see `Pressed`, is held a little shorter, whatever holds it.
 const HOLD: Duration = Duration::from_millis(400);
 /// How near to an edge the list scrolls, and how many dots in a second at the very edge.
@@ -44,6 +44,8 @@ pub struct Hand {
     by_keys: bool,
     /// What holds it, when that is no mouse.
     finger: Option<Finger>,
+    /// It stays in the hand when the window is left, see `look::Drag::goes_on`.
+    stays: bool,
 }
 
 impl Hand {
@@ -54,6 +56,44 @@ impl Hand {
             from: 0,
             by_keys: false,
             finger: None,
+            stays: false,
+        }
+    }
+
+    /// Out of the control with this number, by the keyboard or by whatever holds it.
+    pub(crate) fn out_of(from: u64, name: String, by_keys: bool, finger: Option<Finger>) -> Self {
+        Self {
+            from,
+            by_keys,
+            finger,
+            ..Self::new(name)
+        }
+    }
+
+    /// The number of what it comes from, 0 for none.
+    pub(crate) fn from(&self) -> u64 {
+        self.from
+    }
+
+    /// Whether it was cut with the keyboard and waits.
+    pub(crate) fn is_cut(&self) -> bool {
+        self.by_keys
+    }
+
+    /// What holds it, when that is no mouse.
+    pub(crate) fn finger(&self) -> Option<Finger> {
+        self.finger
+    }
+
+    /// Whether whoever holds it lets go now.
+    pub(crate) fn is_let_go(&self, event: &Input) -> bool {
+        match event {
+            Input::Window(window::Event::Unfocused) => !self.stays,
+            Input::Mouse(mouse::Event::ButtonReleased(Button::Left)) => self.finger.is_none(),
+            Input::Touch(
+                touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. },
+            ) => self.finger.is_none_or(|holder| holder == *id),
+            _ => false,
         }
     }
 }
@@ -186,12 +226,6 @@ where
     /// Whether something is dragged here, so that no row is under the pointer.
     pub(super) fn is_busy(&self, state: &State<Key>) -> bool {
         state.sort.carried.is_some() || self.guest().is_some()
-    }
-
-    /// The finger that holds what is in the hand. What a program put there may be anybody's.
-    fn holder(&self) -> Option<Finger> {
-        let gives = self.moves.gives.flatten();
-        gives.or(self.moves.takes)?.finger
     }
 
     /// Whether Escape puts something back.
@@ -367,6 +401,7 @@ where
             state.sort.carried = self.carry(carried.all);
             if state.sort.carried.is_none() {
                 state.touch = None;
+                self.goes_nowhere(shell);
                 self.end(state, shell);
             }
         }
@@ -381,24 +416,33 @@ where
         self.plan().rests(gap, carried.ends, carried.keys.len())
     }
 
-    /// Tells that rows go to a gap. Nothing is told when they stand there.
+    /// Tells that rows go to a gap, and whether they do. Nothing is told when they stand there.
     fn bring(
         &self,
         state: &mut State<Key>,
         carried: Carried<Key>,
         gap: Gap,
         shell: &mut Shell<'_, Message>,
-    ) {
+    ) -> bool {
         if self.rests(&carried, gap) {
-            return;
+            return false;
         }
         let Some(place) = self.place(gap) else {
-            return;
+            return false;
         };
         // The row at the top may be one that goes away, and must not take the list along.
         state.top = None;
         let keys = carried.keys;
         self.tell(Event::Move { keys, place }, shell);
+        true
+    }
+
+    /// Tells that rows of a list that only sorts are where they were. The others tell it with the next
+    /// picture.
+    fn goes_nowhere(&self, shell: &mut Shell<'_, Message>) {
+        if self.tells_let_go && !self.is_full() {
+            self.tell(Event::LetGo, shell);
+        }
     }
 
     fn name_of(&self, keys: &[Key]) -> String {
@@ -441,6 +485,7 @@ where
             from: self.who,
             by_keys,
             finger,
+            stays: self.look.drag.goes_on,
         };
         let keys = keys.to_vec();
         self.tell(Event::Take { keys, hand }, shell);
@@ -465,15 +510,17 @@ where
             return cursor.is_over(places.rows);
         }
         let gap = self.gap(places, cursor).filter(|_| self.moves.sorts);
-        if let Some(gap) = gap {
-            self.bring(state, carried, gap, shell);
+        if !gap.is_some_and(|gap| self.bring(state, carried, gap, shell)) {
+            self.goes_nowhere(shell);
         }
         gap.is_some() || cursor.is_over(places.rows)
     }
 
     /// Nothing is moved.
     pub(super) fn end(&self, state: &mut State<Key>, shell: &mut Shell<'_, Message>) {
-        state.sort.carried = None;
+        if state.sort.carried.take().is_some() {
+            self.goes_nowhere(shell);
+        }
         state.sort.ends = true;
         shell.request_redraw();
     }
@@ -492,14 +539,10 @@ where
         }
         self.refresh(state, shell);
         // Whoever holds it lets go now, also when that is no list.
-        let lets_go = match event {
-            Input::Window(window::Event::Unfocused) => true,
-            Input::Mouse(mouse::Event::ButtonReleased(Button::Left)) => self.holder().is_none(),
-            Input::Touch(
-                touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. },
-            ) => self.holder().is_none_or(|holder| holder == *id),
-            _ => false,
-        };
+        let hand = self.moves.gives.flatten().or(self.moves.takes);
+        let stays =
+            self.look.drag.goes_on && matches!(event, Input::Window(window::Event::Unfocused));
+        let lets_go = !stays && hand.is_some_and(|hand| hand.is_let_go(event));
         if self.is_full() && lets_go {
             state.sort.ends = true;
             shell.request_redraw();
@@ -571,7 +614,7 @@ where
                 }
                 false
             }
-            Input::Window(window::Event::Unfocused) => {
+            Input::Window(window::Event::Unfocused) if !self.look.drag.goes_on => {
                 state.press = None;
                 if holds {
                     state.touch = None;
@@ -936,19 +979,25 @@ where
             let area = places.rows;
             let gap = self.gap(places, cursor);
             let carried = state.sort.carried.as_ref();
+            let alone = look.line_alone
+                && carried.is_none()
+                && matches!(self.target(places, cursor), Some(Place::Alone));
             let moves = match (gap, carried) {
                 (Some(gap), Some(carried)) => self.moves.sorts && !self.rests(carried, gap),
                 (Some(_), None) => true,
                 (None, _) => false,
             };
-            if moves && let Some(gap) = gap {
-                let group = plan.groups[gap.group];
-                let y = if gap.row < group.start + group.len {
-                    row_at(gap.row).map(|(top, _)| top - 1.0)
-                } else {
-                    let last = gap.row.checked_sub(1).and_then(row_at);
-                    last.map(|(top, height)| top + height + 1.0)
-                };
+            let gap = gap.filter(|_| moves);
+            if gap.is_some() || alone {
+                let y = gap.and_then(|gap| {
+                    let group = plan.groups[gap.group];
+                    if gap.row < group.start + group.len {
+                        row_at(gap.row).map(|(top, _)| top - 1.0)
+                    } else {
+                        let last = gap.row.checked_sub(1).and_then(row_at);
+                        last.map(|(top, height)| top + height + 1.0)
+                    }
+                });
                 // The first line would lie half beyond the list.
                 let y = y.unwrap_or(area.y).max(seen.y + 2.0);
                 let (thick, knob) = look.line;

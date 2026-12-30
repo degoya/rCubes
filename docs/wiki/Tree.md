@@ -90,6 +90,7 @@ When a folder is deleted, take it and all that is in it out of what is chosen fi
 | `.on_event(message)` | The events of a list, and `Event::Turn` when a row is to be opened or closed |
 | `.sign(sign)` | Another sign than the arrow: that a folder is loading, or could not be read |
 | `.shape(look::Tree)` | How far the rows are moved in, see [Look of your program](Look-of-your-program.md) |
+| `.rename(rename)`, `.slow_clicks()` | See [Renaming](Renaming.md) |
 | `.on_sight(message)` | Tells which rows are built |
 | `.empty(content)`, `.single()`, `.id(id)`, `.width(length)`, `.height(length)`, `.density(Density)`, `.row_style(style)`, `.look(look::List)` | As for a [List](List.md) |
 

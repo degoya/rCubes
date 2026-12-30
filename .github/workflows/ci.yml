@@ -30,6 +30,7 @@ jobs:
       - run: rustup toolchain install
       - run: cargo fmt --all --check
       - run: python3 scripts/icons.py --check
+      - run: python3 scripts/designs.py --check
       # The oldest Rust that Cargo.toml promises to the programs. rustup loads it.
       - run: RUSTUP_TOOLCHAIN=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml).0 cargo check --locked -p rcubes -p rcubes-test --all-features
       - run: cargo doc --locked --workspace --no-deps

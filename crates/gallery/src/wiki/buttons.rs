@@ -11,6 +11,8 @@ enum Message {
     Help,
     Delete,
     Refresh,
+    Earlier,
+    Later,
 }
 
 fn view(changed: &bool) -> Element<'_, Message> {
@@ -26,6 +28,14 @@ fn view(changed: &bool) -> Element<'_, Message> {
     ]
     .spacing(space::SMALL)
     .into()
+}
+
+/// The month that shows, between the ways to the others.
+fn months((month, has_more): &(&'static str, bool)) -> Element<'static, Message> {
+    let ways = [Some(Message::Earlier), has_more.then_some(Message::Later)];
+    input::back_forward(["Previous month", "Next month"], ways)
+        .between(*month)
+        .into()
 }
 
 // Below: only for the picture and the test.
@@ -48,6 +58,18 @@ fn open(changed: bool) -> Rig<(bool, Vec<Message>), Message> {
     )
 }
 
+fn turns(has_more: bool) -> Rig<((&'static str, bool), Vec<Message>), Message> {
+    Rig::new(
+        (("March", has_more), Vec::new()),
+        |(shown, _)| framed(months(shown)),
+        |(_, sent), message| {
+            sent.push(message);
+            Task::none()
+        },
+        (170.0, 60.0),
+    )
+}
+
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("buttons", || {
         let mut rig = open(true);
@@ -55,6 +77,7 @@ pub fn pictures(shoot: &mut Shoot) {
         rig
     });
     shoot.take("buttons-disabled", || open(false));
+    shoot.take("back-forward", || turns(false));
 }
 
 #[test]
@@ -67,4 +90,14 @@ fn space_and_enter_press_it_and_a_disabled_one_is_passed_over() {
     rig.named(Named::Tab);
     rig.named(Named::Enter);
     assert_eq!(rig.app.1, [Message::Copy]);
+}
+
+#[test]
+fn the_arrows_go_from_back_to_forward() {
+    let mut rig = turns(true);
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    rig.named(Named::ArrowRight);
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.1, [Message::Earlier, Message::Later]);
 }

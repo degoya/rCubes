@@ -153,14 +153,14 @@ const WEEKDAYS: [[&str; 7]; 4] = [
 const PATTERNS: Texts = ["MM/dd/yyyy", "dd.MM.yyyy", "dd/MM/yyyy", "dd/MM/yyyy"];
 
 /// A real program asks the clock. Here it stands still, or the pictures were others each day.
-const TODAY_IS: Day = match Day::new(2027, 3, 9) {
+pub(super) const TODAY_IS: Day = match Day::new(2027, 3, 9) {
     Some(day) => day,
     None => Day::MIN,
 };
 
 /// The place of a language in the texts.
 #[derive(Clone, Copy)]
-struct Language(usize);
+pub(super) struct Language(pub usize);
 
 impl Language {
     fn say(self, texts: Texts) -> String {
@@ -171,7 +171,7 @@ impl Language {
         MONTHS[self.0][day.month() as usize - 1]
     }
 
-    fn dates(self) -> Dates {
+    pub(super) fn dates(self) -> Dates {
         Dates::new(PATTERNS[self.0])
     }
 }
@@ -216,14 +216,14 @@ impl Words for Language {
 }
 
 /// What was typed, in the order of each language.
-struct Typed([String; 4]);
+pub(super) struct Typed(pub [String; 4]);
 
 impl Typed {
-    fn new(day: Day) -> Self {
+    pub(super) fn new(day: Day) -> Self {
         Self([0, 1, 2, 3].map(|language| Language(language).dates().write(day)))
     }
 
-    fn set(&mut self, language: usize, text: String) {
+    pub(super) fn set(&mut self, language: usize, text: String) {
         if let Some(day) = Language(language).dates().read(&text, TODAY_IS) {
             *self = Self::new(day);
         }

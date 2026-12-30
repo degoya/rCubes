@@ -6,6 +6,7 @@ use iced_core::{Border, Color, Pixels, Point, Rectangle, Shadow, Size, Theme, Ve
 
 use iced_widget::container::Style;
 
+use crate::text::{Cut, shorten};
 use crate::theme::{Colors, Role};
 
 /// The ground of what lies above the window, with its edge and its shadow.
@@ -47,7 +48,7 @@ pub(crate) fn shadow() -> Shadow {
 }
 
 /// An area in one colour.
-pub(super) fn fill<R: iced_core::Renderer>(
+pub(crate) fn fill<R: iced_core::Renderer>(
     renderer: &mut R,
     bounds: Rectangle,
     radius: f32,
@@ -62,7 +63,7 @@ pub(super) fn fill<R: iced_core::Renderer>(
 }
 
 /// How words are set: their size, their font, and whether with kerning.
-pub(super) type Set<Font> = (Pixels, Font, Shaping);
+pub(crate) type Set<Font> = (Pixels, Font, Shaping);
 
 fn line<Content, Font>(
     content: Content,
@@ -95,8 +96,14 @@ pub(super) fn laid<R: Renderer>(words: &str, set: Set<R::Font>) -> R::Paragraph 
     R::Paragraph::with_text(line(words, Size::INFINITE, set))
 }
 
+/// The words, shortened where they have too little room.
+pub(crate) fn fitted<R: Renderer>(words: &str, set: Set<R::Font>, room: f32) -> String {
+    let fits = |part: &str| width::<R>(part, set) <= room + 0.5;
+    shorten(words, Cut::End, fits).unwrap_or_else(|| words.to_owned())
+}
+
 /// Writes one line that has room in `clip`. `at` is its left edge and its middle.
-pub(super) fn write<R: Renderer>(
+pub(crate) fn write<R: Renderer>(
     renderer: &mut R,
     words: String,
     set: Set<R::Font>,

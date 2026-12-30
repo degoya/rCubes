@@ -5,7 +5,7 @@ use iced::{Element, Fill, Length, Task, Theme, window};
 use rcubes::access::Role;
 use rcubes::focus::{Stop, Window, neighbours};
 use rcubes::layout::over;
-use rcubes::theme::{Colors, space};
+use rcubes::theme::{Colors, Design, space};
 
 use crate::pages::{self, Page};
 
@@ -15,6 +15,16 @@ pub const LOOKS: [(&str, Colors); 4] = [
     ("High contrast", Colors::HIGH_CONTRAST),
     ("High contrast, light", Colors::HIGH_CONTRAST_LIGHT),
 ];
+/// The looks of the library, then its designs.
+fn looks() -> impl Iterator<Item = (String, Colors)> {
+    let designs = Design::ALL.iter().map(|design| {
+        let kind = if design.dark { "dark" } else { "light" };
+        (format!("{}, {kind}", design.name), design.colors)
+    });
+    let looks = LOOKS.map(|(name, colors)| (name.to_owned(), colors));
+    looks.into_iter().chain(designs)
+}
+
 pub const LANGUAGES: [&str; 4] = ["English", "Deutsch", "Français", "Español"];
 
 const LOOK: Texts = ["Look", "Aussehen", "Apparence", "Apariencia"];
@@ -51,8 +61,14 @@ impl App {
     }
 
     pub fn theme(&self) -> Theme {
-        let (name, colors) = LOOKS[self.look];
+        let (name, colors) = self.colors();
         colors.theme(name)
+    }
+
+    /// The chosen look with its name.
+    pub fn colors(&self) -> (String, Colors) {
+        let chosen = looks().nth(self.look);
+        chosen.unwrap_or_else(|| ("Light".to_owned(), Colors::LIGHT))
     }
 
     /// The text in the chosen language.
@@ -77,20 +93,26 @@ impl App {
                 .checked(page == self.page)
                 .into()
         });
-        let looks = LOOKS.map(|(name, _)| name);
-        let of = |all: [&str; 4], name| all.iter().position(|other| *other == name).unwrap_or(0);
-        let look = pick_list(looks, Some(looks[self.look]), move |name| {
-            Message::Look(of(looks, name))
+        let names: Vec<_> = looks().map(|(name, _)| name).collect();
+        let count = names.len();
+        let look = pick_list(names, Some(self.colors().0), |name| {
+            Message::Look(looks().position(|(other, _)| other == name).unwrap_or(0))
         });
-        let language = pick_list(LANGUAGES, Some(LANGUAGES[self.language]), move |name| {
-            Message::Language(of(LANGUAGES, name))
+        let language = pick_list(LANGUAGES, Some(LANGUAGES[self.language]), |name| {
+            let at = LANGUAGES.iter().position(|other| *other == name);
+            Message::Language(at.unwrap_or(0))
         });
         let choices = column![
-            choice(look.width(Fill), self.say(LOOK), self.look, Message::Look),
+            choice(
+                look.width(Fill),
+                self.say(LOOK),
+                (self.look, count),
+                Message::Look
+            ),
             choice(
                 language.width(Fill),
                 self.say(LANGUAGE),
-                self.language,
+                (self.language, LANGUAGES.len()),
                 Message::Language
             ),
         ]
@@ -107,14 +129,15 @@ impl App {
     }
 }
 
-/// One of four, for the arrows.
+/// One of so many, for the arrows.
 fn choice<'a>(
     list: impl Into<Element<'a, Message>>,
     label: &str,
-    chosen: usize,
+    (chosen, count): (usize, usize),
     choose: fn(usize) -> Message,
 ) -> Stop<'a, Message> {
-    let (before, after) = neighbours(&[0, 1, 2, 3], Some(&chosen));
+    let all: Vec<_> = (0..count).collect();
+    let (before, after) = neighbours(&all, Some(&chosen));
     let [before, after] = [before, after].map(|at| at.copied().map(choose));
     Stop::choice(list, label, before, after)
 }

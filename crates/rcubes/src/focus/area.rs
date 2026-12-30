@@ -84,11 +84,22 @@ pub(crate) enum Edge {
     Undocked,
     /// Whether what follows is the main part, where the focus goes when it knows no other way back.
     Main(bool),
+    /// What follows is a wizard, which shows this step of it, until [`Edge::Left`]. When the step
+    /// changes, the focus goes into its page.
+    Wizard {
+        who: u64,
+        step: u64,
+    },
+    Left,
+    /// Whether what follows is the page of the step.
+    Page(bool),
     /// Whether what follows are the buttons of one row, for the arrows.
     Buttons(bool),
     /// The same for a bar of many commands, which is one stop for Tab.
     #[cfg(feature = "ribbon")]
     Bar(bool),
+    /// The same for a bar of tools, which Home and End know, too.
+    Tools(bool),
 }
 
 struct State(u64);

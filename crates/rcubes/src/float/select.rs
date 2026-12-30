@@ -537,6 +537,8 @@ where
             on_close: None,
             field: None,
             shape: Shape {
+                stands: None,
+                in_place: false,
                 label: &self.content.info.label,
                 look: &self.list,
                 wide: true,

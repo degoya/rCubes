@@ -47,6 +47,7 @@ Round a [shortened text](Text.md), `Tooltip::whole` shows all of it, and nothing
 | `Tooltip::new(control, words)` | Explains the control. When a text in it is shortened, the whole text stands before the words. |
 | `Tooltip::whole(content)` | Shows only what is shortened in the content |
 | `.look(look::Tooltip)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+| `.drawn_keys()` | A shortcut between two backticks in the words is [drawn as keys](Drawn-keys.md) |
 | `.above()` | Stands above the control, below it without a call. Where it has no room it takes the other side, if there is more. |
 
 ## Keyboard
