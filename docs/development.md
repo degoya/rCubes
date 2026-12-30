@@ -39,6 +39,8 @@ RCUBES_PICTURES=renew cargo test --locked -p gallery
 
 The pages are in `docs/wiki`. Each one has its example in `crates/gallery/src/wiki`: the page shows pieces of that file, and the pictures are drawn from it. The tests of the gallery are red when an example or a picture is not the same any more, and when a public name has no page. The command above also writes the pictures of the wiki.
 
+A new page stands in `Components.md` with its picture, and in `Home.md` and `_Sidebar.md` in the same group, at the same place, by the same name. The three lists are compared before each upload.
+
 The wiki on GitHub is made from these files. Change them here, not there.
 
 ## Designs

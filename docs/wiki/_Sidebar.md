@@ -5,6 +5,7 @@
 
 - [Home](Home.md)
 - [Getting started](Getting-started.md)
+- [Components](Components.md)
 
 **Input**
 
@@ -83,9 +84,6 @@
 - [Row of buttons](Row-of-buttons.md)
 - [Wizard and steps](Wizard-and-steps.md)
 - [Page of settings](Settings-page.md)
-
-**Pictures and files**
-
 - [Picture](Picture.md)
 - [Zoom](Zoom.md)
 - [Place for files](Place-for-files.md)
