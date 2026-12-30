@@ -1,8 +1,8 @@
 # rCubes
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/logo-dark.png">
-  <img src="https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/logo.png" alt="rCubes" width="480">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/degoya/rCubes/main/crates/gallery/resources/brand/logo-dark.png">
+  <img src="https://raw.githubusercontent.com/degoya/rCubes/main/crates/gallery/resources/brand/logo.png" alt="rCubes" width="480">
 </picture>
 
 Building blocks for desktop programs with [iced](https://iced.rs). Everything works with the keyboard, the program keeps the state, and all colours come from one theme. Each page here shows a block, with an example that is built and tested.

@@ -94,5 +94,5 @@ fn update(app: &mut App, message: Message) {
 - Light, dark and the two looks of high contrast are not in this list. They are in `Colors::ALL`. Offer them first.
 - Always offer a look of high contrast, too. The designs have a contrast of 4.5 for text and not more.
 - The accent of a design is for grounds. For words in this colour take `.accent_text()` of its colours: it is moved until it can be read.
-- The colours of ten families come from other projects under the MIT licence. Their texts are in [NOTICE](https://github.com/degoya/rcubes/blob/main/NOTICE). Show them where your program shows its licences.
-- The same colours for a page in the web are in [designs.json](https://github.com/degoya/rcubes/blob/main/crates/rcubes/resources/designs.json).
+- The colours of ten families come from other projects under the MIT licence. Their texts are in [NOTICE](https://github.com/degoya/rCubes/blob/main/NOTICE). Show them where your program shows its licences.
+- The same colours for a page in the web are in [designs.json](https://github.com/degoya/rCubes/blob/main/crates/rcubes/resources/designs.json).

@@ -109,4 +109,4 @@ An icon takes no focus. One that can be clicked is an `icon_button`, see [Button
 - An icon alone says little. Put words beside it, or a [tooltip](Tooltip.md) round its button.
 - Use each icon only for its meaning: `Icon::Delete` for what is lost, `Icon::Close` for what goes away.
 - The name of the font is "App Icons". Give a font of your own another name.
-- The pictures are a selection of Fluent UI System Icons by Microsoft, under the MIT licence. Its text is [icons.LICENSE.txt](https://github.com/degoya/rcubes/blob/main/crates/rcubes/resources/icons.LICENSE.txt), pass it on with your program.
+- The pictures are a selection of Fluent UI System Icons by Microsoft, under the MIT licence. Its text is [icons.LICENSE.txt](https://github.com/degoya/rCubes/blob/main/crates/rcubes/resources/icons.LICENSE.txt), pass it on with your program.

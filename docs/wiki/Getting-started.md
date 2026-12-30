@@ -13,12 +13,12 @@ rcubes = "0.4"
 rcubes-test = "0.4"
 ```
 
-This is an early version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number, the [changelog](https://github.com/degoya/rcubes/blob/main/CHANGELOG.md) names it.
+This is an early version, and its interface will still change. Before 1.0 a change that breaks your code raises the second number, the [changelog](https://github.com/degoya/rCubes/blob/main/CHANGELOG.md) names it.
 
 The newest state, before it is a version, comes from GitHub:
 
 ```toml
-rcubes = { git = "https://github.com/degoya/rcubes" }
+rcubes = { git = "https://github.com/degoya/rCubes" }
 ```
 
 `Cargo.lock` keeps the commit that you started with. `cargo update rcubes` takes the newest one.
@@ -65,5 +65,5 @@ Four things are the same in every program:
 - Your `Message` needs `#[derive(Clone)]`, the blocks ask for it.
 - Call the functions with the name of their module where iced has the same name: `input::button(…)` beside `iced::widget::button`.
 - The blocks mix with the widgets of iced. A control of iced needs a `Stop` round it to be reached with the keyboard.
-- On Windows a debug build of a larger window can need more than the usual 1 MiB of stack. [.cargo/config.toml](https://github.com/degoya/rcubes/blob/main/.cargo/config.toml) shows how to give it 8.
+- On Windows a debug build of a larger window can need more than the usual 1 MiB of stack. [.cargo/config.toml](https://github.com/degoya/rCubes/blob/main/.cargo/config.toml) shows how to give it 8.
 - The gallery shows every block in four looks and four languages: `cargo run --locked -p gallery` in a copy of the repository.
