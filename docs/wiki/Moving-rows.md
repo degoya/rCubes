@@ -7,9 +7,10 @@ The rows of a [List](List.md) or a [Table](Table.md) go to another place, or int
 | ![A song is dragged. Its row is pale, a line shows where it would go, and its name with its new number stands at the pointer, in light colours](pictures/moving-light.png) | ![The same in dark colours](pictures/moving-dark.png) |
 
 ```rust
-use iced::widget::{row, text};
+use iced::Length;
+use iced::widget::{container, row, text};
 use rcubes::Element;
-use rcubes::list::{Arrows, Chosen, Event, Hand, Keys, List};
+use rcubes::list::{Arrows, Chosen, Event, Hand, Keys, List, goal};
 
 struct Queue {
     songs: Vec<&'static str>,
@@ -91,6 +92,60 @@ impl Party {
 
 Your program keeps what is in the hand while it is on its way, and gives it to all lists that take it. For something that comes from no list, make one with `Hand::new(name)` when the drag begins. The places of a [navigation bar](Navigation-bar.md) can take rows, too. Lists with the same label need an `.id(…)` of their own, or they take each other for one.
 
+## Onto anything else
+
+| Light | Dark |
+| --- | --- |
+| ![A song is dragged onto a player, which has an edge, in light colours](pictures/moving-goal-light.png) | ![The same in dark colours](pictures/moving-goal-dark.png) |
+
+Any part of the window can be a goal for rows: a player, a bin, a card. It has an edge while a row is over it.
+
+```rust
+/// A player beside a queue. It plays the song that is put onto it.
+struct Desk {
+    queue: Queue,
+    plays: &'static str,
+    songs: Vec<&'static str>,
+    hand: Option<Hand>,
+}
+
+#[derive(Debug, Clone)]
+enum Told {
+    Queue(Event<&'static str>),
+    Play,
+}
+
+impl Desk {
+    fn view(&self) -> Element<'_, Told> {
+        let hand = self.hand.as_ref();
+        let queue = Element::from(self.queue.list().gives(hand)).map(Told::Queue);
+        let player = container(text(self.plays)).padding(24).width(Length::Fill);
+        row![queue, goal(player, hand, Told::Play)]
+            .spacing(16)
+            .into()
+    }
+
+    fn update(&mut self, message: Told) {
+        match message {
+            Told::Play => {
+                self.plays = self.songs[0];
+                self.hand = None;
+            }
+            Told::Queue(event) => {
+                self.queue.update(&event);
+                match event {
+                    Event::Take { keys, hand } => (self.songs, self.hand) = (keys, Some(hand)),
+                    Event::Move { .. } | Event::LetGo => self.hand = None,
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+```
+
+When a goal takes the rows, `Event::LetGo` does not come. So a `LetGo` always means that they go nowhere. Give the hand only to a goal that can take what is on its way.
+
 ## Settings
 
 | Call | What it does |
@@ -98,6 +153,7 @@ Your program keeps what is in the hand while it is on its way, and gives it to a
 | `.sortable()` | The rows can go to another place in their list |
 | `.gives(hand)` | The rows can go into other lists |
 | `.takes(hand)` | What is in the hand can be put between the rows |
+| `goal(content, hand, message)` | A `Goal`: any other content takes what is in the hand. `.tint(Rgb)` and `.radius(points)` set the colour and the corners of its edge. |
 | `.drag_words(words)` | Your own words at the pointer, from the rows and the place. Without it they are the new number and the name, for several rows the first name and how many more. |
 | `.tells_let_go()` | A list that only sorts tells `Event::LetGo`, too, when a dragged row goes nowhere |
 | `look::List::around(above, below)` | Room above and below the rows that scrolls along. A drop below them goes to the last place, above them there is none. Less than nothing below takes away the gap after the last row. |
@@ -108,7 +164,7 @@ Your program keeps what is in the hand while it is on its way, and gives it to a
 | `Event::Move` | Rows go to another place in their list |
 | `Event::Take` | Rows are in the hand now |
 | `Event::Put` | What is in the hand comes to this place of the list |
-| `Event::LetGo` | It goes nowhere, the hand is empty. It may come twice, from each list. |
+| `Event::LetGo` | It goes nowhere, the hand is empty. It may come twice, from each list. It does not come when a goal took it. |
 
 `Place::Before` names the row that comes after, `Place::After` the last one that is shown, or the last of its group. `Place::Alone` is a list without rows. `Place::index` gives the number for something new.
 
@@ -121,6 +177,7 @@ Your program keeps what is in the hand while it is on its way, and gives it to a
 | Ctrl+X | takes them, if the list gives |
 | Ctrl+V | puts them behind the row of the cursor, in this list or another one |
 | Ctrl+Shift+V | puts them before it |
+| Ctrl+V in a goal | puts them there, while something in it has the keyboard |
 | Escape | puts them back, also while the mouse drags |
 
 On a Mac it is the command key in place of Ctrl.

@@ -85,12 +85,23 @@ fn months((month, has_more): &(&'static str, bool)) -> Element<'static, Message>
 | `.density(Density)` | The height |
 | `.look(look::Button, look::Tooltip)` | Your own style for both and for their hints |
 
+## Hold
+
+`input::hold(button, on_hold)` sends `true` at once when the button goes down and `false` when it comes up. It also comes up when the pointer or the finger leaves it and when the window is no longer the active one. Two fingers hold two buttons.
+
+```rust
+/// Talks as long as somebody holds the button.
+fn talk<'a>() -> Element<'a, Talk> {
+    input::hold(input::button("Talk", Some(())), Talk)
+}
+```
+
 ## Keyboard
 
 | Key | What happens |
 | --- | --- |
 | Tab, Shift+Tab | go to the next and the previous button; disabled ones are passed over |
-| Space, Enter | press it |
+| Space, Enter | press it; one to hold is held until the key comes up |
 | Left, Right | go from back to forward and the other way |
 | Alt and a letter, on a Mac Ctrl+Option | press it, when the words mark a letter: `Marked::parse("&Save")`, see [Keyboard and focus](Keyboard-and-focus.md) |
 
@@ -100,3 +111,4 @@ fn months((month, has_more): &(&'static str, bool)) -> Element<'static, Message>
 - The words of a `Kind::Danger` name the deed: "Delete 3 files", not "OK". Red alone says nothing.
 - An `icon_button` needs a [tooltip](Tooltip.md) with its name.
 - When the words of a button change, it counts as another button and loses the focus. One that stays the same, such as "Play" and "Pause", needs an `id` on its `.stop()`.
+- When a button to hold leaves the view while it is held, no `false` comes. End it in the program then.

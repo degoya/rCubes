@@ -89,6 +89,12 @@ fn every_page_looks_as_before() {
             rig.resize((640.0, 100.0));
             assert!(rig.unroll(), "{page:?} is too high for a picture");
             nothing(&rig.misfits(&theme));
+            if page == Page::Calendar {
+                // The check scrolls all to the top. A calendar begins where the work begins.
+                rig = self::rig(page, (look, language), page_alone).0;
+                rig.resize((640.0, 100.0));
+                assert!(rig.unroll());
+            }
             // The first control with its ring. A page without controls stays as it is.
             let _: Option<()> = rig.result(focus_next());
             if matches!(page, Page::Float | Page::Dialog) {

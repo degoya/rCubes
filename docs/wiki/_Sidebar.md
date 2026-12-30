@@ -21,6 +21,7 @@
 - [Date](Date.md)
 - [Span of days](Span-of-days.md)
 - [Time](Time.md)
+- [Calendar](Calendar.md)
 - [Slider](Slider.md)
 - [Range](Range.md)
 - [Knob](Knob.md)
@@ -52,6 +53,11 @@
 - [Moving rows](Moving-rows.md)
 - [Tree](Tree.md)
 - [Renaming](Renaming.md)
+- [Cells](Cells.md)
+- [Tree with columns](Tree-with-columns.md)
+- [Data tree](Data-tree.md)
+- [Properties](Properties.md)
+- [Names and values](Names-and-values.md)
 - [Tiles](Tiles.md)
 
 **Parts of a window**
@@ -66,6 +72,7 @@
 - [Split](Split.md)
 - [Sections](Sections.md)
 - [Dock](Dock.md)
+- [Timeline](Timeline.md)
 - [Shortcut](Shortcut.md)
 - [Drawn keys](Drawn-keys.md)
 
@@ -74,6 +81,10 @@
 - [Message bar](Message-bar.md)
 - [Toasts](Toasts.md)
 - [Progress](Progress.md)
+- [Meter](Meter.md)
+- [Waveform](Waveform.md)
+- [Disc](Disc.md)
+- [Pads](Pads.md)
 - [Ring and spinner](Ring-and-spinner.md)
 - [Empty view, count, fold](Empty-view-count-and-fold.md)
 

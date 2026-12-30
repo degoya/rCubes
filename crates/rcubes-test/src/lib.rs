@@ -10,10 +10,10 @@
 //! Each tool returns what it found as lines of text, so a test asserts that there are none.
 
 #![doc(
-    html_logo_url = "https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/icon.png"
+    html_logo_url = "https://raw.githubusercontent.com/degoya/rCubes/main/crates/gallery/resources/brand/icon.png"
 )]
 #![doc(
-    html_favicon_url = "https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/icon-128.png"
+    html_favicon_url = "https://raw.githubusercontent.com/degoya/rCubes/main/crates/gallery/resources/brand/icon-128.png"
 )]
 
 mod fit;

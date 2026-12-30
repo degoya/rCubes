@@ -63,7 +63,7 @@ impl Rgb {
         self.on() == WHITE
     }
 
-    fn mix(self, other: Self, percent: u16) -> Self {
+    pub(crate) fn mix(self, other: Self, percent: u16) -> Self {
         let mut mixed = self.0;
         for (part, target) in mixed.iter_mut().zip(other.0) {
             let sum = u16::from(*part) * (100 - percent) + u16::from(target) * percent;

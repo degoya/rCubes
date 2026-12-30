@@ -7,10 +7,13 @@ use crate::app::{App, Texts};
 mod arrange;
 mod bars;
 mod buttons;
+mod calendar;
 mod cards;
+mod cells;
 mod chips;
 mod colours;
 mod compose;
+mod data;
 mod date;
 mod dialog;
 mod dock;
@@ -22,19 +25,23 @@ mod knob;
 mod list;
 mod looks;
 mod menu_bar;
+pub mod mixer;
 mod names;
+mod nested;
 mod note;
 mod notice;
 mod number;
 mod order;
 mod path;
 mod pick;
+mod properties;
 mod ribbon;
 mod sections;
 pub mod seen;
 mod settings;
 mod text;
 mod time;
+mod timeline;
 mod tree;
 mod values;
 mod wizard;
@@ -54,13 +61,19 @@ pub enum Page {
     Number,
     Date,
     Time,
+    Calendar,
     Knob,
+    Mixer,
     Pick,
     Values,
     List,
     Order,
     Tree,
     Names,
+    Cells,
+    Nested,
+    Data,
+    Properties,
     Sections,
     Path,
     Find,
@@ -70,6 +83,7 @@ pub enum Page {
     Bars,
     Compose,
     Dock,
+    Timeline,
     Dialog,
     Cards,
     Seen,
@@ -91,13 +105,19 @@ pub struct State {
     number: number::State,
     date: date::State,
     time: time::State,
+    calendar: calendar::State,
     knob: knob::State,
+    mixer: mixer::State,
     pick: pick::State,
     values: values::State,
     list: list::State,
     order: order::State,
     tree: tree::State,
     names: names::State,
+    cells: cells::State,
+    nested: nested::State,
+    data: data::State,
+    properties: properties::State,
     sections: sections::State,
     path: path::State,
     find: find::State,
@@ -107,6 +127,7 @@ pub struct State {
     bars: bars::State,
     compose: compose::State,
     dock: dock::State,
+    timeline: timeline::State,
     dialog: dialog::State,
     cards: cards::State,
     seen: seen::State,
@@ -127,13 +148,19 @@ pub enum Message {
     Number(number::Message),
     Date(date::Message),
     Time(time::Message),
+    Calendar(calendar::Message),
     Knob(knob::Message),
+    Mixer(mixer::Message),
     Pick(pick::Message),
     Values(values::Message),
     List(list::Message),
     Order(order::Message),
     Tree(tree::Message),
     Names(names::Message),
+    Cells(cells::Message),
+    Nested(nested::Message),
+    Data(data::Message),
+    Properties(properties::Message),
     Sections(sections::Message),
     Path(path::Message),
     Find(find::Message),
@@ -143,6 +170,7 @@ pub enum Message {
     Bars(bars::Message),
     Compose(compose::Message),
     Dock(dock::Message),
+    Timeline(timeline::Message),
     Dialog(dialog::Message),
     Cards(cards::Message),
     Seen(seen::Message),
@@ -164,13 +192,19 @@ impl State {
             Message::Number(message) => self.number.update(message),
             Message::Date(message) => self.date.update(message),
             Message::Time(message) => self.time.update(message),
+            Message::Calendar(message) => self.calendar.update(message),
             Message::Knob(message) => self.knob.update(message),
+            Message::Mixer(message) => self.mixer.update(message),
             Message::Pick(message) => self.pick.update(message),
             Message::Values(message) => self.values.update(message),
             Message::List(message) => self.list.update(message),
             Message::Order(message) => self.order.update(message),
             Message::Tree(message) => self.tree.update(message),
             Message::Names(message) => self.names.update(message),
+            Message::Cells(message) => self.cells.update(message),
+            Message::Nested(message) => self.nested.update(message),
+            Message::Data(message) => self.data.update(message),
+            Message::Properties(message) => self.properties.update(message),
             Message::Sections(message) => self.sections.update(message),
             Message::Path(message) => return self.path.update(message).map(Message::Path),
             Message::Find(message) => self.find.update(message),
@@ -182,6 +216,7 @@ impl State {
                 return self.compose.update(message).map(Message::Compose);
             }
             Message::Dock(message) => self.dock.update(message),
+            Message::Timeline(message) => self.timeline.update(message),
             Message::Cards(message) => self.cards.update(message),
             Message::Seen(message) => self.seen.update(message),
             Message::Dialog(message) => self.dialog.update(message),
@@ -196,7 +231,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 41] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -209,13 +244,19 @@ impl Page {
         Self::Number,
         Self::Date,
         Self::Time,
+        Self::Calendar,
         Self::Knob,
+        Self::Mixer,
         Self::Pick,
         Self::Values,
         Self::List,
         Self::Order,
         Self::Tree,
         Self::Names,
+        Self::Cells,
+        Self::Nested,
+        Self::Data,
+        Self::Properties,
         Self::Sections,
         Self::Path,
         Self::Find,
@@ -225,6 +266,7 @@ impl Page {
         Self::Bars,
         Self::Compose,
         Self::Dock,
+        Self::Timeline,
         Self::Dialog,
         Self::Wizard,
         Self::Cards,
@@ -272,6 +314,8 @@ impl Page {
             Self::Number => ["Number", "Zahl", "Nombre", "Número"],
             Self::Date => ["Date", "Datum", "Date", "Fecha"],
             Self::Time => ["Time", "Uhrzeit", "Heure", "Hora"],
+            Self::Calendar => ["Calendar", "Kalender", "Agenda", "Calendario"],
+            Self::Mixer => ["Mixer", "Mischpult", "Table de mixage", "Mezclador"],
             Self::Knob => [
                 "Knobs",
                 "Drehregler",
@@ -303,6 +347,20 @@ impl Page {
                 "Renommer et colonnes",
                 "Renombrar y columnas",
             ],
+            Self::Cells => ["Cells", "Zellen", "Cellules", "Celdas"],
+            Self::Nested => [
+                "Tree with columns",
+                "Baum mit Spalten",
+                "Arbre à colonnes",
+                "Árbol con columnas",
+            ],
+            Self::Data => [
+                "Data tree",
+                "Datenbaum",
+                "Arbre de données",
+                "Árbol de datos",
+            ],
+            Self::Properties => ["Properties", "Eigenschaften", "Propriétés", "Propiedades"],
             Self::Sections => ["Sections", "Abschnitte", "Sections", "Secciones"],
             Self::Path => ["Path bar", "Pfadleiste", "Barre de chemin", "Barra de ruta"],
             Self::Find => [
@@ -336,6 +394,12 @@ impl Page {
                 "Spalten und Zeilen",
                 "Colonnes et lignes",
                 "Columnas y filas",
+            ],
+            Self::Timeline => [
+                "Timeline",
+                "Zeitleiste",
+                "Frise chronologique",
+                "Línea de tiempo",
             ],
             Self::Order => [
                 "Moving rows",
@@ -387,13 +451,19 @@ impl Page {
             Self::Number => number::view(app).map(Message::Number),
             Self::Date => date::view(app).map(Message::Date),
             Self::Time => time::view(app).map(Message::Time),
+            Self::Calendar => calendar::view(app).map(Message::Calendar),
             Self::Knob => knob::view(app).map(Message::Knob),
+            Self::Mixer => mixer::view(app).map(Message::Mixer),
             Self::Pick => pick::view(app).map(Message::Pick),
             Self::Values => values::view(app).map(Message::Values),
             Self::List => list::view(app).map(Message::List),
             Self::Order => order::view(app).map(Message::Order),
             Self::Tree => tree::view(app).map(Message::Tree),
             Self::Names => names::view(app).map(Message::Names),
+            Self::Cells => cells::view(app).map(Message::Cells),
+            Self::Nested => nested::view(app).map(Message::Nested),
+            Self::Data => data::view(app).map(Message::Data),
+            Self::Properties => properties::view(app).map(Message::Properties),
             Self::Sections => sections::view(app).map(Message::Sections),
             Self::Path => path::view(app).map(Message::Path),
             Self::Find => find::view(app).map(Message::Find),
@@ -403,6 +473,7 @@ impl Page {
             Self::Bars => bars::view(app).map(Message::Bars),
             Self::Compose => compose::view(app).map(Message::Compose),
             Self::Dock => dock::view(app).map(Message::Dock),
+            Self::Timeline => timeline::view(app).map(Message::Timeline),
             Self::Dialog => dialog::view(app).map(Message::Dialog),
             Self::Cards => cards::view(app).map(Message::Cards),
             Self::Seen => seen::view(app).map(Message::Seen),

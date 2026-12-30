@@ -53,7 +53,7 @@ pub enum NumberError {
 pub struct Numbers<'a> {
     separators: Separators,
     steps: Steps,
-    pub(super) units: &'a [&'a str],
+    pub(crate) units: &'a [&'a str],
 }
 
 impl<'a> Numbers<'a> {

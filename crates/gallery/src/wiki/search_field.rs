@@ -2,6 +2,7 @@ use iced::Task;
 use iced::widget::{column, text};
 use rcubes::Element;
 use rcubes::input;
+use rcubes::search::Query;
 use rcubes::text::muted;
 use rcubes::theme::space;
 
@@ -18,9 +19,9 @@ enum Message {
 }
 
 fn view(shop: &Shop) -> Element<'_, Message> {
-    let wanted = shop.search.to_lowercase();
-    let found = FRUIT.iter().filter(|name| name.to_lowercase().contains(&wanted));
-    let found: Vec<_> = found.copied().collect();
+    let query = Query::new(&shop.search);
+    let is_found = |name: &&&str| query.as_ref().is_none_or(|query| query.finds([**name]));
+    let found: Vec<_> = FRUIT.iter().filter(is_found).copied().collect();
     column![
         input::search("Search", &shop.search, "Empty the search").on_input(Message::Search),
         text(match found.is_empty() {

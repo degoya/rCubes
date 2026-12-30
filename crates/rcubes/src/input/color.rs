@@ -178,6 +178,9 @@ where
                 steps,
                 fine: steps.map(|steps| steps.by(FINE)),
                 usual: None,
+                upright: false,
+                reversed: false,
+                page: None,
                 on_change: on_change.clone().map(|send| {
                     let send = move |at| {
                         let to = picks(picked, at);

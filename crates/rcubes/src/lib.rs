@@ -3,10 +3,10 @@
 //! The program keeps the state and gives in all texts, in its languages. The blocks draw and report.
 
 #![doc(
-    html_logo_url = "https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/icon.png"
+    html_logo_url = "https://raw.githubusercontent.com/degoya/rCubes/main/crates/gallery/resources/brand/icon.png"
 )]
 #![doc(
-    html_favicon_url = "https://raw.githubusercontent.com/degoya/rcubes/main/crates/gallery/resources/brand/icon-128.png"
+    html_favicon_url = "https://raw.githubusercontent.com/degoya/rCubes/main/crates/gallery/resources/brand/icon-128.png"
 )]
 
 #[macro_use]
@@ -14,9 +14,13 @@ mod pass_on;
 
 pub mod access;
 mod bar;
+pub mod calendar;
 pub mod chips;
 mod clock;
+pub mod data;
 pub mod date;
+#[cfg(feature = "disc")]
+pub mod disc;
 pub mod dock;
 pub mod drop;
 pub mod filter;
@@ -30,9 +34,13 @@ pub mod layout;
 pub mod list;
 pub mod look;
 pub mod menu_bar;
+pub mod meter;
 pub mod notice;
+pub mod pads;
+pub mod pairs;
 pub mod palette;
 pub mod path;
+pub mod properties;
 pub mod rail;
 // The ribbon has it as a part of its own.
 pub mod pick;
@@ -44,8 +52,9 @@ pub mod pick;
 mod relay;
 #[cfg(feature = "ribbon")]
 pub mod ribbon;
-mod search;
+pub mod search;
 pub mod sections;
+mod sheet;
 pub mod shortcut;
 pub mod split;
 pub mod status;
@@ -55,8 +64,12 @@ pub mod text;
 pub mod theme;
 pub mod tiles;
 pub mod time;
+#[cfg(feature = "timeline")]
+pub mod timeline;
 pub mod toolbar;
 pub mod tree;
+#[cfg(feature = "wave")]
+pub mod wave;
 
 /// Whether the keys and signs are those of a Mac.
 const MAC: bool = cfg!(target_os = "macos");

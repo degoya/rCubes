@@ -16,16 +16,24 @@ What the parts are and why. Change this file together with the structure.
 | `input` | buttons, alone, in groups and of two parts, segments, links, fields for text and numbers with their label, slider with one end or two, knob, checkbox, radio buttons, switch, colour picker |
 | `date` | a day: a month to choose it in, a field to type it, a span of days in both, and the little that both need to know about dates |
 | `time` | a time of day: a field to type it with a list to choose it from, reading and writing with 24 or 12 hours |
+| `calendar` | events in the hours of days and weeks, in a month and a list: to look at, choose, drag and write |
 | `pick` | a font out of the list that the program gives, and a path with a button to look for it. Neither reads the disk |
 | `focus` | Tab, the ring, arrows, letters, several windows |
 | `access` | label, role and state of every block |
+| `pads` | a grid of keys to hold, on top of `input::hold` |
+| `disc` | a large disc that a hand turns, with two zones |
+| `wave` | a sound as a picture, running or as a whole, with beats, flags and a part that repeats |
+| `meter` | how loud each channel is, for a program that gives new levels many times a second |
 | `notice` | bar of messages, toasts, progress, a ring that fills or turns, empty view, count, parts that fold |
 | `float` | what opens above the rest: tooltip, popover, menu, select, choice with a search |
 | `layout` | dialogs, rows of buttons, pages of settings, wizards and their steps |
 | `list` | rows of any content: which are in sight, what is chosen, the scroll bar, wheel, finger, keys and letters |
 | `table` | a list with columns below a head |
+| `properties` | what a thing is like: a table of names and values of several kinds, in groups |
+| `pairs` | names and values that somebody adds to, orders and switches off |
 | `palette` | finds one of many things over the window |
 | `tree` | a list whose rows stand in each other |
+| `data` | JSON and the like: the data, what is open and typed, and a tree with two columns |
 | `tiles` | a list with several rows beside each other |
 | `path` | where one is: the steps from the root to what is open, and what reads them from a path |
 | `tabs` | titles of pages in a row, with the list of all where they have no room |
@@ -37,6 +45,7 @@ What the parts are and why. Change this file together with the structure.
 | `split` | two parts with a border between them that moves |
 | `sections` | rows below headings that fold and move: the places of a side bar, and facts |
 | `dock` | columns beside the main part of a window, which come, go and give way |
+| `timeline` | tracks with blocks on an axis, the ruler, magnets, and what a drag would do |
 | `shortcut` | a shortcut as text, in words and in signs, and drawn as keys; recording one; which keys are possible next |
 | `look` | how a block looks and behaves where a program has a look of its own, one value for each block, with the style functions of iced. Without one nothing of it runs |
 
@@ -49,7 +58,7 @@ What the parts are and why. Change this file together with the structure.
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
 6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
 7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
-8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `knob` and `ring` bring the canvas. So is a large block that most programs do without, such as `ribbon`. `rcubes-test` is for tests and brings its own renderer and font.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `disc`, `knob`, `ring`, `timeline` and `wave` bring the canvas. So is a large block that most programs do without, such as `ribbon`. `rcubes-test` is for tests and brings its own renderer and font.
 9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
 10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
 
@@ -96,9 +105,13 @@ With 10,000 lines a key takes 1 ms and a new width 6 ms. A program that draws wi
 - **A page of settings is a list** of entries made of the blocks of `input` and `float`. The page reads names, explanations and values from the list for the search and the letters. The program keeps the values and what was typed. What somebody typed into a setting is never looked through.
 - **A list builds its rows when it is laid out**, and only those in sight, because only then it knows its room. It knows a row by a key of the program and never by its number, so what is chosen, what stands at the top and what a control in a row remembers stay with the row when others come or go. The program holds what is chosen (`Chosen`), the list holds where it is scrolled to. It looks through all keys only when something happened, never to draw.
 - **A table is a list below a head**, both from one description of the columns and one calculation of the widths. So a title cannot stand beside its cells.
+- **Properties and pairs are tables with cells.** What they add is one value of state (`sheet.rs`): the cursor and a text on its way. It makes a change for the program out of each event, and holds the text that the program has just got, so that `refuse` can put it back. A heading of properties is a row, so that the arrows reach it. The empty row of pairs becomes a row with the next key when somebody types in it, and the program gives that key in: so field and cursor stay while the row becomes a pair.
 - **A list says where rows go, and the program moves them.** What is dragged within a list is known only to the list, like a thumb that is held. What goes from one list to another is kept by the program (`Hand`), because no list knows of another one. A place is named by the row beside it and never by a number, which would be wrong as soon as a filter hides something.
 - **A tree and tiles are lists.** A tree gives each row an indent and a sign, tiles give each line several rows. So choice, scrolling, finger and letters are the same code. The program flattens its tree, because only it knows what is in a folder that is not loaded.
+- **Cells and columns with arrows are modes of the table.** `Table::cells` and `Table::tree` give the list below where the columns stand, and it does the rest: the pointer, the keys, the field over a cell and what a reader hears. So a table in groups, a tree with columns and an editable one are the same code.
+- **Data stand one after the other, not in each other.** `data::Data` is one row of nodes with their depth and size, so reading, copying, changing and letting go of it never goes into itself, however deep it is. It reads JSON itself, because numbers have to stay as they were written.
 - **Sections are a list, too.** Headings and rows are lines of one list, so arrows, letters, finger and scrolling are the same code. A heading is let go on another heading and not in a gap, because the rows between them are no place for it.
+- **A calendar is a picture**, not a tree of widgets: each view is a plain function that gives shapes and what each one stands for. So a test asks the picture without a window, the pointer, a finger and `access` ask the same places, and a drag is only another picture. The program keeps the events, the days and what is chosen; the widget keeps only what nobody would save: the drag, the title that is typed, the scrolling. It knows no time zones and no clock, because the library has no crate for them.
 - **Tabs are one widget**, not a row of buttons: only what measures all of them knows which have room, and a drag goes over all. A tab is known by its key. What does not fit is laid out and not drawn, so its state stays.
 - **A path bar is one widget**, too, because only what measures all steps knows which have to go. Where `…` leads is known only then, so the hint and `access` ask the row for it. It knows no paths: a step is a name and a key, and `path::local` and the others make them from text.
 - **A border is a share or a fixed size**, whatever the program gives in, and comes back in the same kind. A window that is too small moves it only on the screen. So nothing is lost, and the program hears only what a person did.
@@ -154,6 +167,20 @@ A time below a field is one of a list, so it is the list of a select (`float/ope
 An arc and a cap that is lit from above need the canvas of iced, and that brings a library for shapes. So the knob is the feature `knob`, and a program without it builds nothing of both. It is a widget of its own (`input/knob/turn.rs`) and not a `Canvas`, because a stop inside of it has its focus, label and state as every control does. Steps, wheel and the one end for each change are those of the slider; only the drag differs: it counts from where the hand went down, up and down alone, and stops at the ends, so it turns back at once.
 
 The value below it is a field of its own (`input/knob/entry.rs`). It keeps what is being typed until Enter or until the focus goes, because half a number must not turn the knob.
+
+## The waveform
+
+It is painted in tiles of 256 points (`wave/widget.rs`), counted from the beginning of the sound. A running one only moves them, so a picture costs nothing but a few lines, and a column always stands for the same moment and does not flicker. `wave/peaks.rs` keeps the loudest points of longer and longer moments, so a column looks at four of them at most.
+
+## The timeline
+
+It is painted in layers (`timeline/widget.rs`): the tracks, the ground, the blocks, their names, the names of the tracks, the ruler, and at the front what moves all the time. Each but the front stays until something in it changes, and only the canvas of iced can keep what was painted. So the timeline is a feature. A layer paints its texts over its shapes, and nothing of it is seen outside of its part; that is why they are several. With a mark that runs through 5000 blocks in sight none of them is painted again.
+
+Whether something has changed a number says that is made of all tracks and blocks when the view is built, so the program need not count changes itself. What a program paints on it has a stamp of the program.
+
+A drag is a wish: so far along, to that track. `timeline/change.rs` makes a change of it with the magnets, the rule of the program makes of that what is allowed, and the timeline shows the blocks as they would lie then. Letting go sends the same change. So what is seen is what comes, and the program holds nothing for a drag that is dropped. The keys go the same way, without magnets.
+
+The axis is a number without a meaning. What a program needs beyond blocks, such as lines of values or marks on the ruler, it paints and holds itself (`paint`, `owns`), with the places from the `Plan`.
 
 ## The ribbon
 

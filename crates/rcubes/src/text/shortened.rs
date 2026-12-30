@@ -133,7 +133,7 @@ impl<'a, R: Renderer> Shortened<'a, R> {
     }
 
     /// Marks what a search found, in what is left of the words.
-    pub(crate) fn found(mut self, query: Option<&Query>) -> Self {
+    pub fn found(mut self, query: Option<&Query>) -> Self {
         self.found = query.cloned();
         self
     }

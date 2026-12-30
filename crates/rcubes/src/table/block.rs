@@ -8,6 +8,7 @@ use iced_core::widget::Id;
 use iced_core::{Font, Length, Point, Theme, text};
 use iced_widget::{Column as Below, Row, container, responsive};
 
+use super::cells::{Cells, Stands};
 use super::fit::{Width, Wish, fit};
 use super::head::{Head, Title};
 use crate::Element;
@@ -15,6 +16,7 @@ use crate::icon::Glyph;
 use crate::list::{self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle};
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::Density;
+use crate::tree::{self, Level};
 
 /// A column: what it is called, how wide it is and what can be done with it.
 #[derive(Debug, Clone, PartialEq)]
@@ -113,10 +115,18 @@ type Around<'a, Message, R> = (
     Rc<dyn Fn(usize, Element<'a, Message, R>) -> Element<'a, Message, R> + 'a>,
 );
 type Widths<'a, Of> = Rc<dyn Fn(f32) -> Vec<(Of, f32)> + 'a>;
-/// Gives the rows the field for a name. It gets where the column begins in a row, and how wide it is, if the
-/// table shows it.
-type Renames<'a, Key, Message, R> =
-    Rc<dyn Fn(List<'a, Key, Message, R>, Option<(f32, f32)>) -> List<'a, Key, Message, R> + 'a>;
+/// Gives the rows the field for a name. It gets the number of the column, where that begins in a row, and how
+/// wide it is, if the table shows it.
+type Renames<'a, Key, Message, R> = Rc<
+    dyn Fn(
+            List<'a, Key, Message, R>,
+            Option<(usize, f32, f32)>,
+            &Named<Key>,
+        ) -> List<'a, Key, Message, R>
+        + 'a,
+>;
+/// How far behind the arrow of a tree the first cell of a row begins.
+pub(super) type Named<'a, Key> = dyn Fn(&Key) -> Option<f32> + 'a;
 type Groups<'a, Message, R> = (Cow<'a, [Group]>, Part<'a, usize, Message, R>);
 
 /// Rows with columns below a head. See the [module](super).
@@ -145,6 +155,10 @@ pub struct Table<'a, Key, Of, Message, Renderer = iced_widget::Renderer> {
     widths: Option<Widths<'a, Of>>,
     rename: Option<(Of, Renames<'a, Key, Message, Renderer>)>,
     slow_clicks: bool,
+    cells: Option<Cells<'a, Key, Of, Message, Renderer>>,
+    level: Option<Rc<dyn Fn(usize) -> Level + 'a>>,
+    sign: Option<Part<'a, usize, Message, Renderer>>,
+    shape: look::Tree,
 }
 
 impl<'a, Key, Of, Message, Renderer> Table<'a, Key, Of, Message, Renderer>
@@ -187,6 +201,10 @@ where
             widths: None,
             rename: None,
             slow_clicks: false,
+            cells: None,
+            level: None,
+            sign: None,
+            shape: look::Tree::default(),
         }
     }
 
@@ -340,12 +358,17 @@ where
         Message: Clone,
     {
         self.rename = rename.map(|rename| {
-            let renames = move |list: List<'a, Key, Message, Renderer>, place| {
-                list.rename(Some(match place {
-                    Some((left, width)) => rename.clone().inside(left, width),
-                    None => rename.clone(),
-                }))
-            };
+            let renames =
+                move |list: List<'a, Key, Message, Renderer>, place, named: &Named<Key>| {
+                    list.rename(Some(match place {
+                        Some((0, left, width)) => {
+                            let sign = named(rename.key()).unwrap_or(0.0);
+                            rename.clone().inside(left + sign, width - sign)
+                        }
+                        Some((_, left, width)) => rename.clone().inside(left, width),
+                        None => rename.clone(),
+                    }))
+                };
             let renames: Renames<'a, Key, Message, Renderer> = Rc::new(renames);
             (column, renames)
         });
@@ -356,6 +379,42 @@ where
     #[must_use]
     pub fn slow_clicks(mut self) -> Self {
         self.slow_clicks = true;
+        self
+    }
+
+    /// The cells are chosen one by one, and not whole rows, and can be edited. The table takes
+    /// [`CellChoice::rows`](super::CellChoice::rows) for what is chosen, and of the [`list::Event`]s it sends only
+    /// `Menu` and `Fold`. Rows are not dragged then, since the pointer chooses several cells.
+    #[must_use]
+    pub fn cells(mut self, cells: Cells<'a, Key, Of, Message, Renderer>) -> Self {
+        self.cells = Some(cells);
+        self
+    }
+
+    /// The rows stand in each other, as in a [`Tree`](tree::Tree), and the first column that is shown has
+    /// the arrows. The program gives the rows that are to be seen, which
+    /// [`open_rows`](tree::open_rows) finds, and opens and closes them when it hears of
+    /// [`list::Event::Turn`].
+    ///
+    /// When whole rows are chosen, Right and Left open and close them. When cells are, they do that in the
+    /// first column, and lead from cell to cell elsewhere.
+    #[must_use]
+    pub fn tree(mut self, level: impl Fn(usize) -> Level + 'a) -> Self {
+        self.level = Some(Rc::new(level));
+        self
+    }
+
+    /// Another sign than the arrow, as with [`Tree::sign`](tree::Tree::sign).
+    #[must_use]
+    pub fn sign(mut self, sign: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a) -> Self {
+        self.sign = Some(Rc::new(sign));
+        self
+    }
+
+    /// Where the signs stand in their column, as with [`Tree::shape`](tree::Tree::shape).
+    #[must_use]
+    pub fn shape(mut self, shape: look::Tree) -> Self {
+        self.shape = shape;
         self
     }
 
@@ -401,6 +460,13 @@ where
         let before = self.around.as_ref().map_or(0.0, |(before, ..)| *before);
         let left = self.look.padding.1 + self.look.sides + before;
         let titles = titles.collect();
+        let mut from = before;
+        let stands = shown.iter().map(|(column, width)| {
+            let left = from;
+            from += width + self.head.gap;
+            (column.id.clone(), column.title.clone(), left, *width)
+        });
+        let stands: Stands<Of> = stands.collect();
         let head = Head::new(titles, left, self.head.clone(), self.on_columns.clone());
 
         let (cell, gap) = (Rc::clone(&self.cell), self.head.gap);
@@ -409,17 +475,42 @@ where
             .into_iter()
             .map(|(column, width)| (column.id, column.align, width))
             .collect();
+        let tree = self
+            .level
+            .clone()
+            .zip(columns.first())
+            .map(|(level, first)| {
+                let mut shape = self.shape;
+                shape.column = Some((before, first.2));
+                (shape, level)
+            });
+        // Where a field in the first column begins, behind the arrow.
+        let named = {
+            let (tree, keys) = (tree.clone(), self.keys.clone());
+            move |key: &Key| {
+                let (shape, level) = tree.as_ref()?;
+                let (_, width) = shape.column?;
+                Some(shape.name(level(keys.find(key)?).depth, width))
+            }
+        };
         let rename = self.rename.as_ref().map(|(of, rename)| {
             let at = columns.iter().position(|(id, ..)| id == of);
             let place = at.map(|at| {
                 let left = columns[..at].iter().map(|(.., width)| width + gap);
-                (before + left.sum::<f32>(), columns[at].2)
+                (at, before + left.sum::<f32>(), columns[at].2)
             });
             (Rc::clone(rename), place)
         });
+        let (nested, sign) = (tree.clone(), self.sign.clone());
         let row = move |at: usize| -> Element<'a, Message, Renderer> {
+            let mut nested = nested.as_ref();
             let cells = columns.iter().map(|(id, align, width)| {
-                container(cell(at, id))
+                let mut content = cell(at, id);
+                if let Some((shape, level)) = nested.take() {
+                    let sign = sign.as_ref().map(|sign| sign(at));
+                    content = tree::behind(*shape, level(at), sign, content).into();
+                }
+                container(content)
                     .width(*width)
                     .height(Length::Fill)
                     .align_x(*align)
@@ -447,8 +538,15 @@ where
         list.moves = self.moves.clone();
         list.slow_clicks = self.slow_clicks;
         if let Some((rename, place)) = rename {
-            list = rename(list, place);
+            list = rename(list, place, &named);
         }
+        if let Some(cells) = self.cells.clone() {
+            let (mode, edit) = cells.mode(self.keys.clone(), stands, gap, &named);
+            list.cells = Some(mode);
+            list.renamed = edit;
+            list.moves = Moves::default();
+        }
+        list.tree = tree;
         if let Some(id) = &self.id {
             list = list.id(id.clone());
         }

@@ -19,7 +19,7 @@ use crate::look;
 use crate::theme::{Colors, Density, RADIUS, Rgb, Role, space};
 
 /// The height of a box, a circle and a switch.
-pub(super) const MARK: f32 = 16.0;
+pub(crate) const MARK: f32 = 16.0;
 
 /// In a box with a look of its own that is only partly on.
 const DASH: char = '\u{2013}';

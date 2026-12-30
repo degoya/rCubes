@@ -193,6 +193,28 @@ where
     .into()
 }
 
+/// The content of a row behind its sign.
+pub(crate) fn behind<'a, Message: 'a, R>(
+    shape: look::Tree,
+    level: Level,
+    sign: Option<Element<'a, Message, R>>,
+    content: Element<'a, Message, R>,
+) -> Row<'a, Message, Theme, R>
+where
+    R: text::Renderer<Font = Font> + 'a,
+{
+    let sign = sign.unwrap_or_else(|| arrow(level.open));
+    let parts: [Element<'a, Message, R>; 4] = [
+        space().width(shape.places(level.depth).0).into(),
+        container(sign).center_x(shape.sign).into(),
+        space().width(shape.gap).into(),
+        content,
+    ];
+    Row::with_children(parts)
+        .width(Length::Fill)
+        .align_y(Vertical::Center)
+}
+
 impl<'a, Key, Message, R> From<Tree<'a, Key, Message, R>> for Element<'a, Message, R>
 where
     Key: Ord + Clone + 'static,
@@ -209,21 +231,8 @@ where
         list.tree = Some((shape, Rc::clone(&level)));
         let row = std::mem::replace(&mut list.row, Box::new(|_| space().into()));
         list.row = Box::new(move |at| {
-            let level = level(at);
-            let sign = match &sign {
-                Some(sign) => sign(at),
-                None => arrow(level.open),
-            };
-            let parts: [Element<'a, Message, R>; 4] = [
-                space().width(shape.places(level.depth).0).into(),
-                container(sign).center_x(shape.sign).into(),
-                space().width(shape.gap).into(),
-                row(at),
-            ];
-            Row::with_children(parts)
-                .width(Length::Fill)
-                .align_y(Vertical::Center)
-                .into()
+            let sign = sign.as_ref().map(|sign| sign(at));
+            behind(shape, level(at), sign, row(at)).into()
         });
         list.into()
     }

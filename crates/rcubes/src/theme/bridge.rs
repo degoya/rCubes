@@ -1,5 +1,7 @@
 //! From the roles to the theme of iced and back.
 
+use std::cell::Cell;
+
 use iced_core::theme::Palette;
 use iced_core::theme::palette::{Extended, Pair};
 use iced_core::{Color, Theme};
@@ -35,10 +37,24 @@ impl Colors {
     }
 
     /// The roles of a theme. For one that [`Colors::theme`] made they are exactly its colours,
-    /// for another one the nearest that iced has. Secondary text that is too pale to be read on the
-    /// background and on surfaces gets the nearest shade that can be.
+    /// for another one the nearest that iced has. Secondary text that
+    /// is too pale to be read gets a shade near it that can be. Where iced guessed all shades from a palette, so do
+    /// the text and the colour of what is chosen.
     pub fn of(theme: &Theme) -> Self {
-        let (plain, all) = (theme.palette(), theme.extended_palette());
+        thread_local! {
+            // Everything that is drawn asks, nearly always for the same theme.
+            static LAST: Cell<Option<(Palette, Extended, Colors)>> = const { Cell::new(None) };
+        }
+        let (plain, all) = (theme.palette(), *theme.extended_palette());
+        if let Some((_, _, colors)) = LAST.get().filter(|last| (last.0, last.1) == (plain, all)) {
+            return colors;
+        }
+        let colors = Self::made_of(plain, &all);
+        LAST.set(Some((plain, all, colors)));
+        colors
+    }
+
+    fn made_of(plain: Palette, all: &Extended) -> Self {
         let mut colors = Self::LIGHT;
         for (role, color) in [
             (Role::Background, plain.background),
@@ -54,12 +70,44 @@ impl Colors {
         ] {
             colors.set(role, rgb(color));
         }
+        let mut grounds = vec![colors.get(Role::Background), colors.get(Role::Surface)];
+        // Nobody chose these shades. Those that a program gives its own theme are left alone.
+        if *all == Extended::generate(plain) {
+            let chosen = seen(&colors);
+            colors.set(Role::Selection, chosen);
+            let text = colors.get(Role::Text);
+            let text = text.readable(&[colors.get(Role::Background), chosen], TEXT);
+            colors.set(Role::Text, text);
+            grounds.push(chosen);
+        }
         // That of most themes of iced is too pale to be read.
-        let grounds = [Role::Background, Role::Surface].map(|role| colors.get(role));
         let muted = colors.get(Role::TextMuted).readable(&grounds, TEXT);
         colors.set(Role::TextMuted, muted);
         colors
     }
+}
+
+/// The colour of what is chosen. In most themes of iced it is as light as the text on it, so it comes nearer to
+/// the background, as far as it can still be told from there.
+fn seen(colors: &Colors) -> Rgb {
+    /// So much that secondary text can be read there and still be paler than the text.
+    const ROOM: f32 = 1.3 * TEXT;
+    /// The least that two grounds need to be two.
+    const APART: f32 = 1.1;
+    let [text, ground, surface, chosen] =
+        [Role::Text, Role::Background, Role::Surface, Role::Selection].map(|role| colors.get(role));
+    if text.contrast(chosen) >= TEXT {
+        return chosen;
+    }
+    let apart = |shade: &Rgb| shade.contrast(ground).min(shade.contrast(surface)) >= APART;
+    let shades = (0..=100).map(|percent| chosen.mix(ground, percent));
+    let shades: Vec<_> = shades.filter(apart).collect();
+    let clear = shades.iter().find(|shade| text.contrast(**shade) >= ROOM);
+    let best = || {
+        let by = |one: &&Rgb, two: &&Rgb| text.contrast(**one).total_cmp(&text.contrast(**two));
+        shades.iter().max_by(by)
+    };
+    clear.or_else(best).copied().unwrap_or(chosen)
 }
 
 /// The shades that iced would guess, from the roles instead.
@@ -157,5 +205,45 @@ mod tests {
             }
         }
         assert!(pale.is_empty(), "\n{}", pale.join("\n"));
+    }
+
+    /// Text stands on what is chosen, too, and the chosen has to be told from the rest.
+    #[test]
+    fn what_is_chosen_can_be_read_in_every_theme_of_iced() {
+        let mut wrong = Vec::new();
+        for theme in Theme::ALL {
+            let colors = Colors::of(theme);
+            let chosen = colors.get(Role::Selection);
+            for role in [Role::Text, Role::TextMuted] {
+                let contrast = colors.get(role).contrast(chosen);
+                if contrast < 4.5 {
+                    wrong.push(format!("{theme}, {role:?}: {contrast:.2}"));
+                }
+            }
+            for ground in [Role::Background, Role::Surface] {
+                let apart = chosen.contrast(colors.get(ground));
+                // Kanagawa Dragon has it so itself.
+                if apart < 1.07 {
+                    wrong.push(format!("{theme}, from {ground:?}: {apart:.2}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn what_a_program_gives_for_the_chosen_stays() {
+        let palette = Theme::TokyoNight.palette();
+        let guessed = Theme::custom("x", palette);
+        let given = Theme::custom_with_fn("x", palette, |palette| {
+            let mut all = Extended::generate(palette);
+            all.background.neutral = all.background.weak;
+            all
+        });
+        let [guessed, given] = [guessed, given].map(|theme| {
+            let chosen = Colors::of(&theme).get(Role::Selection);
+            chosen == rgb(theme.extended_palette().primary.weak.color)
+        });
+        assert_eq!((guessed, given), (false, true));
     }
 }

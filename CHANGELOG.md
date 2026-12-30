@@ -4,6 +4,31 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Added
+
+- `Table::cells`: somebody goes from cell to cell, chooses several, copies, cuts and pastes them as other programs for tables do, and edits them where they stand, with a field or another control.
+- `Table::tree`: the rows of a table stand in each other, with arrows in the first column, such as folders with their size and date.
+- `data::DataTree`: objects, lists and values such as those of JSON as a tree, to search, to copy in parts and to change. `data::Data` reads and writes JSON, keeps numbers as they were written and takes data of any depth.
+- `properties::Properties`: names and values in groups that fold. A value is a text, a number, a tick, one of several or a colour. What was changed is marked and can be reset, and the chosen property is explained below.
+- `pairs::Pairs`: names and values that somebody adds to, switches off, moves and removes. The empty last row becomes a new pair, and several come from the clipboard. The program can refuse or mark a name, and nothing typed is lost.
+- `search::Query`: the search of the blocks for a program's own texts. `text::Shortened::found` marks what was found.
+- `timeline::timeline`: tracks with blocks on an axis that counts in moments or days. Blocks are chosen, moved, copied, put onto another track and pulled at their ends, with mouse, finger and keyboard; magnets hold them, and the program says what is allowed. The view scrolls and zooms, and a mark for now runs without painting the rest again. It is behind the feature `timeline`, because it needs the canvas of iced. `look::Timeline` draws it as a program does.
+- `calendar::calendar`: events in one or more days, a week of work, a week, a month and a list, with bars over days, several calendars side by side, further time zones, hours of work and a line for now. Events are chosen, dragged, made longer and copied with the mouse, a finger or keys, and a title is typed where it belongs. `look::Calendar` draws it as a program does.
+- `Slider::upright`, `reversed`, `zero`, `marks`, `page`, `thick`, `tint` and `bare`: a slider that stands, has a middle, marks beside it and room for a finger. It needs no look of the program for that.
+- `input::hold`: a button that says at once when it goes down, and when it comes up.
+- `pads::pads`: a grid of large keys that act at once when they go down, with a second thing to do with each.
+- `Segments::equal`: options of the same width for a narrow place.
+- `disc::disc`: a large disc with a face and a rim to take hold of and turn. It is behind the feature `disc`, because it needs the canvas of iced.
+- `wave::running` and `wave::whole`: a sound as a picture that runs below a line or shows all of it, with beats, flags and a part that repeats. It is behind the feature `wave`, because it needs the canvas of iced.
+- `meter::meter`: how loud something is, with a bar for each channel, a line for the last peak, a lamp for too much and marks.
+- `list::goal`: any part of the window takes rows that are dragged out of a list, shows it with an edge and says so.
+
+### Changed
+
+- With most themes of iced, the colour of what is chosen comes nearer to the background, so that text on it can be read. Solarized and Tokyo Night Light also get slightly stronger text. The colours and designs of rCubes stay as they are.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

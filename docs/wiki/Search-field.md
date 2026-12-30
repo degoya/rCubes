@@ -11,6 +11,7 @@ use iced::Task;
 use iced::widget::{column, text};
 use rcubes::Element;
 use rcubes::input;
+use rcubes::search::Query;
 use rcubes::text::muted;
 use rcubes::theme::space;
 
@@ -27,9 +28,9 @@ enum Message {
 }
 
 fn view(shop: &Shop) -> Element<'_, Message> {
-    let wanted = shop.search.to_lowercase();
-    let found = FRUIT.iter().filter(|name| name.to_lowercase().contains(&wanted));
-    let found: Vec<_> = found.copied().collect();
+    let query = Query::new(&shop.search);
+    let is_found = |name: &&&str| query.as_ref().is_none_or(|query| query.finds([**name]));
+    let found: Vec<_> = FRUIT.iter().filter(is_found).copied().collect();
     column![
         input::search("Search", &shop.search, "Empty the search").on_input(Message::Search),
         text(match found.is_empty() {
@@ -50,7 +51,18 @@ fn update(shop: &mut Shop, message: Message) -> Task<Message> {
 }
 ```
 
-The program does the searching.
+The program does the searching, with a `Query` it finds what the blocks of rCubes would find.
+
+## Searching
+
+| Call | What it does |
+| --- | --- |
+| `Query::new(typed)` | What somebody typed. `None` when it is empty or has only blanks: then show everything. |
+| `Query::loose(typed)` | The same, but blanks and signs do not count: `candybasins` and `candy-b` find "Candy Basins" |
+| `.finds(texts)` | Whether each word stands in one of the texts, such as `[title, author]`. Capital letters and the order do not matter. For one text it is `.finds([text])`. |
+| `.marks(text)` | Where the words stand in a text, counted in characters |
+
+`rcubes::text::shortened(text).found(query.as_ref())` marks the words in a text.
 
 ## Settings
 

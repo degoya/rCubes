@@ -37,6 +37,26 @@ fn update(sound: &mut Sound, message: Message) {
     }
 }
 
+/// Upright, with a middle and marks.
+fn balance<'a>(gain: f64) -> Element<'a, Message> {
+    let marks = [
+        (12.0, "+12"),
+        (-12.0, "\u{2212}12"),
+        (0.0, "0"),
+        (6.0, ""),
+        (-6.0, ""),
+    ];
+    input::slider("Gain", gain, -12.0..=12.0, format!("{gain:+.1}\u{a0}dB"))
+        .step(0.1)
+        .usual(0.0)
+        .zero(0.0)
+        .marks(marks)
+        .upright(180)
+        .thick(44.0)
+        .on_change(Message::Volume)
+        .into()
+}
+
 // Below: only for the picture and the test.
 
 use std::time::Duration;
@@ -61,6 +81,23 @@ fn open(muted: bool) -> Rig<Sound, Message> {
     Rig::new(sound, |sound| framed(view(sound)), update, (320.0, 88.0))
 }
 
+fn upright() -> Rig<Sound, Message> {
+    let sound = Sound {
+        volume: 4.0,
+        saved: 4.0,
+        muted: false,
+    };
+    let update = |sound: &mut Sound, message| {
+        update(sound, message);
+        Task::none()
+    };
+    let view = |sound: &Sound| {
+        let both = iced::widget::row![balance(sound.volume), balance(-9.0)];
+        framed(both.spacing(24))
+    };
+    Rig::new(sound, view, update, (200.0, 270.0))
+}
+
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("slider", || {
         let mut rig = open(false);
@@ -68,6 +105,7 @@ pub fn pictures(shoot: &mut Shoot) {
         rig
     });
     shoot.take("slider-disabled", || open(true));
+    shoot.take("slider-upright", upright);
 }
 
 #[test]
@@ -96,4 +134,14 @@ fn a_click_on_the_line_leads_there_and_a_disabled_one_stays() {
         rig.named(Named::Home);
         assert_eq!(rig.app.volume, wanted);
     }
+}
+
+#[test]
+fn an_upright_one_goes_up() {
+    let mut rig = upright();
+    let line = rig.result(access::tree()).expect("the slider")[0].bounds;
+    rig.click(Point::new(line.center_x(), line.y + 2.0));
+    assert_eq!(rig.app.volume, 12.0);
+    rig.click(line.center());
+    assert_eq!(rig.app.volume, 0.0);
 }

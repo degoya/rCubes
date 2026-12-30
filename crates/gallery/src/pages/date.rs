@@ -167,7 +167,7 @@ impl Language {
         texts[self.0].to_owned()
     }
 
-    fn month_name(self, day: Day) -> &'static str {
+    pub(super) fn month_name(self, day: Day) -> &'static str {
         MONTHS[self.0][day.month() as usize - 1]
     }
 

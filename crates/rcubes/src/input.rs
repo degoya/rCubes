@@ -16,6 +16,9 @@ pub(crate) mod dots;
 mod drag;
 mod ends;
 mod field;
+#[cfg(any(feature = "disc", feature = "wave"))]
+mod held;
+mod hold;
 #[cfg(feature = "knob")]
 mod knob;
 mod leave;
@@ -25,6 +28,7 @@ mod opens;
 mod pair;
 mod radio;
 mod range;
+mod scale;
 mod search;
 mod segments;
 mod slider;
@@ -47,6 +51,10 @@ pub use field::{Field, field, number};
 pub(crate) use field::{Opening, opening_field};
 pub(crate) use field::{around, usual_field};
 pub(crate) use field::{problem, style as field_style};
+#[cfg(any(feature = "disc", feature = "wave"))]
+pub(crate) use held::{Held, Next};
+pub(crate) use hold::Hold;
+pub use hold::hold;
 #[cfg(feature = "knob")]
 pub use knob::{Knob, knob, knob_grid, knobs};
 pub use link::{Link, LinkedText, Part, link, linked_text};
@@ -55,11 +63,14 @@ pub(crate) use opens::{BUTTON, List, Opens, turns};
 pub use pair::{BackForward, back_forward};
 pub use radio::{Radio, radio};
 pub use range::{Range, range};
+pub(crate) use scale::{Scale, stands};
 pub use search::search;
 pub(crate) use segments::in_tools;
 pub use segments::{ButtonGroup, Segments, button_group, segments};
 pub use slider::{Slider, slider};
 pub use split::{SplitButton, split_button};
+pub(crate) use steps::Steps;
+pub(crate) use tick::MARK;
 #[cfg(feature = "ribbon")]
 pub(crate) use tick::tick_box;
 pub use tick::{Check, Tick, checkbox, switch};

@@ -73,6 +73,7 @@ What is on has the ground of the selection and a thicker edge, so it can be told
 | `button_group(label, buttons)` | A `ButtonGroup`: buttons in one frame. Each keeps its message, its icon and its `.on(bool)`; kind, height and look come from the group. |
 | `segments(label, options, chosen)` | `Segments`: each option is a value and its words. `None` as `chosen`: nothing is chosen yet. |
 | `.on_choose(message)` | For `Segments`: what is sent with the new value. Without it all are disabled. |
+| `.equal()` | For `Segments`: all are equally wide and share the width there is, for a narrow place and short words |
 | `.id(Id)` | For `Segments`: the name for `focus` of iced |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
 | `.look(look::Segments)` | Your own style and distances for a group and for segments, see [Look of your program](Look-of-your-program.md). A single button that stays pressed gets another `look::Button` while it is on. |

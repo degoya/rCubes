@@ -17,7 +17,7 @@ use super::{Chosen, List, Pressed};
 use crate::Element;
 use crate::access::{self, Info, Role};
 use crate::focus::{Held, Spot};
-use crate::look::{BarStatus, Focus, RowStatus, draw_bar};
+use crate::look::{self, BarStatus, Focus, RowStatus, draw_bar};
 use crate::theme::{self, Colors};
 
 impl<'a, Key, Message, R> List<'a, Key, Message, R>
@@ -223,16 +223,27 @@ where
     }
 }
 
+/// Where the content of a row stands in its place.
+fn content_of(look: &look::List, row: Rectangle) -> Rectangle {
+    Rectangle {
+        x: row.x + look.sides,
+        width: (row.width - 2.0 * look.sides).max(0.0),
+        height: (row.height - look.below()).max(0.0),
+        ..row
+    }
+}
+
 /// How a row is painted now.
 fn status<Key: Ord + Clone>(
     pressed: Option<&Pressed<'_>>,
-    chosen: &Chosen<Key>,
+    (chosen, has_cells): (&Chosen<Key>, bool),
     state: &State<Key>,
     row: usize,
     key: &Key,
 ) -> RowStatus {
     RowStatus {
-        chosen: pressed.map_or_else(|| chosen.contains(key), |pressed| (pressed.current)(row)),
+        chosen: !has_cells
+            && pressed.map_or_else(|| chosen.contains(key), |pressed| (pressed.current)(row)),
         cursor: chosen.cursor() == Some(key),
         focused: state.focused,
         hovered: state.over.as_ref() == Some(key),
@@ -494,7 +505,12 @@ where
     ) {
         let state = tree.state.downcast_mut::<State<Key>>();
         let (id, bounds) = (self.id.as_ref(), layout.bounds());
-        let info = Info::new(Role::List, self.label.clone());
+        let role = if self.cells.is_some() {
+            Role::Grid
+        } else {
+            Role::List
+        };
+        let info = Info::new(role, self.label.clone());
         if self.takes_keys() {
             operation.focusable(id, bounds, state);
         }
@@ -525,6 +541,7 @@ where
         );
         operation.scrollable(id, places.rows, content + moved, moved, state);
         let renamed = self.renamed.as_ref().map(|one| &one.key);
+        let choice = (self.chosen, self.cells.is_some());
         operation.traverse(&mut |operation| {
             let mut all = Moved(operation, moved);
             let operation: &mut dyn Operation = &mut all;
@@ -539,7 +556,7 @@ where
                     part.operate(child, inner, renderer, operation);
                     continue;
                 };
-                let status = status(self.pressed.as_ref(), self.chosen, state, *row, key);
+                let status = status(self.pressed.as_ref(), choice, state, *row, key);
                 let level = self.tree.as_ref().map(|(_, level)| level(*row));
                 let info = Info {
                     role: Role::Row,
@@ -554,7 +571,14 @@ where
                     },
                 };
                 let focused = status.focused && status.cursor;
-                access::report(operation, None, place.bounds(), &info, focused);
+                let is_row = focused && self.cells.is_none();
+                access::report(operation, None, place.bounds(), &info, is_row);
+                if status.cursor {
+                    let at = content_of(&self.look, place.bounds());
+                    if let Some(cells) = &self.cells {
+                        cells.report(operation, *row, focused, level, at);
+                    }
+                }
                 if status.cursor || renamed == Some(key) {
                     part.operate(child, inner, renderer, operation);
                 } else {
@@ -637,6 +661,7 @@ where
         };
         let (held, goal) = self.in_hand(state, &places, pointer);
         let mut has_cursor = false;
+        let choice = (self.chosen, self.cells.is_some());
         renderer.with_layer(seen, |renderer| {
             let parts = self.built.iter().zip(&tree.children);
             let slots = state.slots.iter().zip(layout.children());
@@ -645,15 +670,20 @@ where
                 let Some(inside) = at.intersection(&seen) else {
                     continue;
                 };
-                let mut style = *style;
+                let (mut style, mut cell) = (*style, None);
                 if let Slot::Row(row, key) = slot {
                     let status = RowStatus {
                         held: held == Some(*row),
                         goal: goal == Some(*row),
                         naming: self.renamed.as_ref().is_some_and(|one| one.key == *key),
-                        ..status(self.pressed.as_ref(), self.chosen, state, *row, key)
+                        ..status(self.pressed.as_ref(), choice, state, *row, key)
                     };
                     has_cursor |= status.cursor;
+                    let status = RowStatus {
+                        // The cell has it.
+                        cursor: status.cursor && self.cells.is_none(),
+                        ..status
+                    };
                     let ground = self.ground(*row);
                     let at = Rectangle {
                         x: at.x + ground,
@@ -670,10 +700,21 @@ where
                     }
                     style.text_color = look.text.unwrap_or(style.text_color);
                     look.draw(renderer, at);
+                    let is_edited = self.renamed.as_ref().is_some_and(|one| one.key == *key);
+                    // The field has an edge of its own.
+                    let is_cursor = self.chosen.cursor() == Some(key) && !is_edited;
+                    cell = Some((*row, is_cursor, state.focused));
+                }
+                let inner = content_of(&self.look, at);
+                if let Some(cell) = cell {
+                    self.draw_cells(renderer, theme, cell, inner, false);
                 }
                 if let Some(place) = place.children().next() {
                     let part = part.as_widget();
                     part.draw(child, renderer, theme, &style, place, cursor, &inside);
+                }
+                if let Some(cell) = cell {
+                    self.draw_cells(renderer, theme, cell, inner, true);
                 }
                 // Above the edge of the ground, which may lie between two dots.
                 if let (Slot::Row(..), Some((line, color))) = (slot, &self.look.line)

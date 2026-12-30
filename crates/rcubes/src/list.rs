@@ -38,8 +38,10 @@
 
 mod bar;
 mod block;
+mod cells;
 mod chosen;
 mod event;
+mod goal;
 mod hand;
 mod keys;
 mod place;
@@ -54,10 +56,13 @@ mod widget;
 pub(crate) use bar::{Extent, Hit};
 pub use block::List;
 pub(crate) use block::{Pressed, Restyle, Tiled};
+pub(crate) use cells::{CellMode, Did};
 pub use chosen::{Arrows, Chosen, Keys};
 pub use event::{Event, Scrolled, Sight};
+pub use goal::{Goal, goal};
 pub use place::Place;
 pub use plan::{Group, Heights, count_tall};
+pub(crate) use rename::{Celled, Next, Renamed};
 pub use rename::{Naming, Rename, stem};
 pub use sort::Hand;
 pub(crate) use sort::{Moves, REST, SLIP};

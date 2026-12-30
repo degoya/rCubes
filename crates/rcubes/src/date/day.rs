@@ -103,7 +103,7 @@ impl Day {
     }
 
     /// How many days it is after [`Day::MIN`].
-    pub(super) fn number(self) -> i32 {
+    pub(crate) fn number(self) -> i32 {
         // The year is taken from March on, so that the day of a leap year comes last. Every five
         // months from there have 153 days.
         let (month, day) = (self.month as i32, self.day as i32);
@@ -118,7 +118,7 @@ impl Day {
     }
 
     /// The day so many days after [`Day::MIN`].
-    pub(super) fn of_number(number: i32) -> Option<Self> {
+    pub(crate) fn of_number(number: i32) -> Option<Self> {
         if !(0..=Self::MAX.number()).contains(&number) {
             return None;
         }
@@ -182,7 +182,7 @@ impl Day {
     }
 
     /// How many days its week has before it.
-    pub(super) fn days_into(self, first: Weekday) -> i32 {
+    pub(crate) fn days_into(self, first: Weekday) -> i32 {
         (self.weekday() as i32 - first as i32).rem_euclid(7)
     }
 

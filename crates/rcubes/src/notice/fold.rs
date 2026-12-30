@@ -103,7 +103,27 @@ where
     Message: Clone + 'a,
     R: text::Renderer<Font = Font> + 'a,
 {
-    let (words, open) = (words.into(), content.is_some());
+    let head = folding(words.into(), content.is_some(), density, Some(on_toggle));
+    // Below the words of the header.
+    let room = Padding::ZERO.left(space::SMALL + ICON + space::TINY);
+    Column::new()
+        .push(head)
+        .push(content.map(|content| container(content).padding(room)))
+        .spacing(space::SMALL)
+        .into()
+}
+
+/// The header of something that folds, without what belongs to it.
+pub(crate) fn folding<'a, Message, R>(
+    words: String,
+    open: bool,
+    density: Density,
+    on_toggle: Option<Message>,
+) -> Stop<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: text::Renderer<Font = Font> + 'a,
+{
     let sign = if open { Icon::Collapse } else { Icon::Expand };
     let head = shortened(words.clone()).width(Length::Fill);
     let head = labelled(sign, ICON, head).width(Length::Fill);
@@ -113,15 +133,8 @@ where
         .padding([0.0, space::SMALL])
         .height(density.control())
         .style(header)
-        .on_press(on_toggle.clone());
-    let head = Stop::button(head, words, Some(on_toggle)).expanded(open);
-    // Below the words of the header.
-    let room = Padding::ZERO.left(space::SMALL + ICON + space::TINY);
-    Column::new()
-        .push(head)
-        .push(content.map(|content| container(content).padding(room)))
-        .spacing(space::SMALL)
-        .into()
+        .on_press_maybe(on_toggle.clone());
+    Stop::button(head, words, on_toggle).expanded(open)
 }
 
 fn header(theme: &Theme, status: Status) -> Style {

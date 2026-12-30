@@ -110,6 +110,10 @@ impl<'a, Key, Message> Rename<'a, Key, Message> {
         self
     }
 
+    pub(crate) fn key(&self) -> &Key {
+        &self.key
+    }
+
     /// Inside of a column that begins there and is so wide.
     pub(crate) fn inside(mut self, left: f32, width: f32) -> Self {
         let rest = (width - self.from).max(0.0);
@@ -145,12 +149,23 @@ pub fn stem(name: &str) -> usize {
 type Wrap<'a, Message, R> =
     Rc<dyn Fn(Element<'a, Message, R>, f32) -> Element<'a, Message, R> + 'a>;
 
+/// Where Enter or Tab leads to from a cell of a table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Next {
+    Down,
+    Up,
+    On,
+    Back,
+}
+
 /// What a list has of it.
-pub(super) struct Renamed<'a, Key, Message, R> {
+pub(crate) struct Renamed<'a, Key, Message, R> {
     pub key: Key,
     gone: Rc<dyn Fn(Naming) -> Message + 'a>,
     /// Puts the field over a row whose content begins there.
     pub wrap: Wrap<'a, Message, R>,
+    /// What stands in it cannot be taken.
+    pub is_wrong: bool,
 }
 
 impl<'a, Key, Message, R> Renamed<'a, Key, Message, R>
@@ -184,13 +199,59 @@ where
                 say: Rc::clone(&say),
                 from: before + from,
                 width,
-                marks,
+                marks: marks.map_or(Marks::All, Marks::First),
+                steps: None,
+                column: 0,
+                is_own: false,
             })
         };
         Self {
             key,
             gone,
             wrap: Rc::new(wrap),
+            is_wrong: false,
+        }
+    }
+}
+
+/// An edit of one cell, see [`table::Edit`](crate::table::Edit).
+pub(crate) struct Celled<'a, Message, R> {
+    pub column: usize,
+    /// Where it begins in the row, and how wide it is.
+    pub place: (f32, f32),
+    pub content: Rc<dyn Fn() -> Element<'a, Message, R> + 'a>,
+    pub say: Rc<dyn Fn(Naming) -> Message + 'a>,
+    pub steps: Rc<dyn Fn(Next) -> Message + 'a>,
+    /// The content is a control of the program, which has its own Enter.
+    pub is_own: bool,
+    pub at_end: bool,
+    pub is_wrong: bool,
+}
+
+impl<'a, Key, Message, R> Renamed<'a, Key, Message, R>
+where
+    Message: 'a,
+    R: text::Renderer<Font = Font> + 'a,
+{
+    pub fn cell(key: Key, cell: Celled<'a, Message, R>) -> Self {
+        let (gone, is_wrong) = (Rc::clone(&cell.say), cell.is_wrong);
+        let wrap = move |row, before| {
+            Element::new(Names {
+                parts: [row, (cell.content)()],
+                say: Rc::clone(&cell.say),
+                from: before + cell.place.0,
+                width: Some(cell.place.1),
+                marks: if cell.at_end { Marks::End } else { Marks::All },
+                steps: Some(Rc::clone(&cell.steps)),
+                column: cell.column,
+                is_own: cell.is_own,
+            })
+        };
+        Self {
+            key,
+            gone,
+            wrap: Rc::new(wrap),
+            is_wrong,
         }
     }
 }
@@ -255,10 +316,10 @@ where
         let Some(renamed) = self.renamed.as_ref().filter(|one| one.key == *key) else {
             return content;
         };
-        // Behind the arrow of a tree.
-        let before = self
-            .tree
-            .as_ref()
+        // Behind the arrow of a tree. A table says itself where its columns are.
+        let tree = self.tree.as_ref();
+        let before = tree
+            .filter(|(shape, _)| shape.column.is_none())
             .map_or(0.0, |(shape, level)| shape.places(level(row).depth).1);
         (renamed.wrap)(content, before)
     }
@@ -369,11 +430,16 @@ struct Names<'a, Message, R> {
     say: Rc<dyn Fn(Naming) -> Message + 'a>,
     from: f32,
     width: Option<f32>,
-    marks: Option<usize>,
+    marks: Marks,
+    /// In a cell Enter and Tab lead on.
+    steps: Option<Rc<dyn Fn(Next) -> Message + 'a>>,
+    column: usize,
+    is_own: bool,
 }
 
 /// What it remembers.
 struct Typing {
+    column: usize,
     /// Its text is not marked yet.
     fresh: bool,
     /// The program knows that somebody left it, and whether it has built a view since.
@@ -393,8 +459,16 @@ impl Operation for Give {
     }
 }
 
-/// Marks the first letters in the field, or all.
-struct Mark(Option<usize>);
+/// What is marked in the field at first.
+#[derive(Clone, Copy)]
+enum Marks {
+    All,
+    First(usize),
+    /// Nothing, and typing goes on at the end.
+    End,
+}
+
+struct Mark(Marks);
 
 impl Operation for Mark {
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
@@ -403,8 +477,9 @@ impl Operation for Mark {
 
     fn text_input(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn TextInput) {
         match self.0 {
-            Some(letters) => state.select_range(0, letters),
-            None => state.select_all(),
+            Marks::First(letters) => state.select_range(0, letters),
+            Marks::All => state.select_all(),
+            Marks::End => state.move_cursor_to_end(),
         }
     }
 }
@@ -441,6 +516,7 @@ where
 
     fn state(&self) -> tree::State {
         tree::State::new(Typing {
+            column: self.column,
             fresh: true,
             left: None,
         })
@@ -451,6 +527,16 @@ where
     }
 
     fn diff(&self, tree: &mut Tree) {
+        let typing = tree.state.downcast_mut::<Typing>();
+        if typing.column != self.column {
+            // Another cell of the row, which gets the keyboard as after a press elsewhere.
+            *typing = Typing {
+                column: self.column,
+                fresh: true,
+                left: Some(true),
+            };
+            tree.children.truncate(1);
+        }
         tree.diff_children(&self.parts);
         let typing = tree.state.downcast_mut::<Typing>();
         typing.left = typing.left.map(|_| true);
@@ -553,6 +639,36 @@ where
             Pressed::Named(Named::Tab) => Some((Naming::Left, repeat)),
             _ => None,
         });
+        let mut is_told = false;
+        if let Some(steps) = &self.steps
+            && let Some((key, modifiers, repeat)) = pressed
+        {
+            let next = match (key, modifiers.shift()) {
+                (Pressed::Named(Named::Enter), false) => Some(Next::Down),
+                (Pressed::Named(Named::Enter), true) => Some(Next::Up),
+                (Pressed::Named(Named::Tab), false) => Some(Next::On),
+                (Pressed::Named(Named::Tab), true) => Some(Next::Back),
+                _ => None,
+            };
+            // A field of iced would keep Escape for itself. What is open has had it before.
+            let leaves = matches!(key, Pressed::Named(Named::Tab | Named::Escape));
+            if self.is_own && !leaves {
+                field.as_widget_mut().update(
+                    above, event, over, cursor, renderer, clipboard, shell, viewport,
+                );
+                if shell.is_event_captured() {
+                    return;
+                }
+                is_told = true;
+            }
+            if let Some(next) = next {
+                if !repeat {
+                    shell.publish(steps(next));
+                }
+                shell.capture_event();
+                return;
+            }
+        }
         if let Some((naming, repeat)) = ends {
             if !repeat {
                 shell.publish((self.say)(naming));
@@ -560,9 +676,11 @@ where
             shell.capture_event();
             return;
         }
-        field.as_widget_mut().update(
-            above, event, over, cursor, renderer, clipboard, shell, viewport,
-        );
+        if !is_told {
+            field.as_widget_mut().update(
+                above, event, over, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
         let is_press = matches!(
             event,
             Input::Mouse(mouse::Event::ButtonPressed(_))
@@ -636,15 +754,14 @@ where
         viewport: &Rectangle,
         translation: iced_core::Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, R>> {
-        let place = layout.children().next()?;
-        let row = self.parts[0].as_widget_mut();
-        row.overlay(
-            &mut tree.children[0],
-            place,
-            renderer,
-            viewport,
-            translation,
-        )
+        let parts = self.parts.iter_mut().zip(&mut tree.children);
+        let parts = parts.zip(layout.children());
+        let open = parts.filter_map(|((part, tree), place)| {
+            let part = part.as_widget_mut();
+            part.overlay(tree, place, renderer, viewport, translation)
+        });
+        let open: Vec<_> = open.collect();
+        (!open.is_empty()).then(|| overlay::Group::with_children(open).overlay())
     }
 }
 

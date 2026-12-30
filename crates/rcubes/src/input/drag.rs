@@ -22,6 +22,9 @@ pub(super) use face::Face;
 /// To the right and upwards. A line has no way upwards.
 pub(super) type Pair<T> = [T; 2];
 
+/// So near to the middle, in points, the hand is at the middle.
+const CATCH: f64 = 4.0;
+
 /// What a new value sends, and whether it is a change that needs an end.
 type OnChange<'a, Message> = Box<dyn Fn(Pair<f64>) -> (Message, bool) + 'a>;
 
@@ -37,6 +40,12 @@ pub(super) struct Drag<'a, Message, R> {
     pub usual: Option<f64>,
     pub on_change: Option<OnChange<'a, Message>>,
     pub on_end: Option<Message>,
+    /// The way to the right goes upwards. Only for a line.
+    pub upright: bool,
+    /// The low end is where the high one would be. Only for a line.
+    pub reversed: bool,
+    /// How far Page up and Page down go, else about a tenth of the way.
+    pub page: Option<f64>,
 }
 
 /// What the hand does with it.
@@ -93,8 +102,39 @@ impl<Message: Clone, R> Drag<'_, Message, R> {
     /// The value at a part of the way under the hand.
     fn at(&self, parts: Pair<f64>, shift: bool) -> Pair<f64> {
         // Nobody wants to see steps between colours.
-        let steps = self.steps(shift || self.face != Face::Line);
+        let steps = self.steps(shift || !matches!(self.face, Face::Line { .. }));
         [0, 1].map(|axis| steps[axis].at(parts[axis]))
+    }
+
+    /// The same, but near the middle of a line that has one it is the middle.
+    fn caught(&self, parts: Pair<f64>, shift: bool, way: f32) -> Pair<f64> {
+        match self.face {
+            Face::Line {
+                zero: Some(zero), ..
+            } if !shift
+                && zero > 0.0
+                && zero < 1.0
+                && (parts[0] - zero).abs() * f64::from(way) <= CATCH =>
+            {
+                let Steps { low, high, .. } = self.steps[0];
+                [self.steps[0].tidied(low + zero * (high - low)), 0.0]
+            }
+            _ => self.at(parts, shift),
+        }
+    }
+
+    /// The pointer and the place as if the line lay: from here on nobody knows that it stands.
+    fn laid(&self, at: Point, bounds: Rectangle) -> (Point, Rectangle) {
+        let (mut at, bounds) = if self.upright {
+            let at = Point::new(bounds.y + bounds.height - at.y, at.x - bounds.x);
+            (at, laid(bounds))
+        } else {
+            (at, bounds)
+        };
+        if self.reversed {
+            at.x = 2.0 * bounds.center_x() - at.x;
+        }
+        (at, bounds)
     }
 
     fn parts(&self, value: Pair<f64>) -> Pair<f64> {
@@ -124,6 +164,7 @@ impl<Message: Clone, R> Drag<'_, Message, R> {
 
     fn press(&self, hand: &mut Hand, at: Point, bounds: Rectangle, shell: &mut Shell<'_, Message>) {
         let click = Click::new(at, Button::Left, hand.click);
+        let (at, bounds) = self.laid(at, bounds);
         let usual = self.usual.filter(|_| click.is_double);
         hand.click = Some(click);
         let at = self.point(at, bounds);
@@ -139,7 +180,7 @@ impl<Message: Clone, R> Drag<'_, Message, R> {
             let x = f64::from((at.x - from.x) / way.width.max(1.0));
             let y = f64::from((at.y - from.y) / way.height.max(1.0));
             let parts = [x, 1.0 - y].map(|part| part.clamp(0.0, 1.0));
-            self.set(hand, self.at(parts, hand.shift), shell);
+            self.set(hand, self.caught(parts, hand.shift, way.width), shell);
             parts
         };
         hand.held = Some((at, parts));
@@ -182,6 +223,22 @@ pub(super) fn leads(
     Some(to)
 }
 
+/// The key that goes the other way, for a line with its low end at the other side.
+fn turned(key: &Key) -> Key {
+    let Key::Named(named) = key else {
+        return key.clone();
+    };
+    Key::Named(match named {
+        Named::ArrowUp => Named::ArrowDown,
+        Named::ArrowDown => Named::ArrowUp,
+        Named::ArrowLeft => Named::ArrowRight,
+        Named::ArrowRight => Named::ArrowLeft,
+        Named::PageUp => Named::PageDown,
+        Named::PageDown => Named::PageUp,
+        other => *other,
+    })
+}
+
 /// The axis for the keys that go up and down.
 fn up(steps: &Pair<Steps>) -> usize {
     usize::from(steps[1].has_way())
@@ -194,6 +251,11 @@ pub(super) fn of_finger(event: &touch::Event) -> (Finger, Point) {
         | touch::Event::FingerLifted { id, position }
         | touch::Event::FingerLost { id, position } => (id, position),
     }
+}
+
+/// A place that stands, as one that lies and begins at nothing.
+fn laid(bounds: Rectangle) -> Rectangle {
+    Rectangle::with_size(Size::new(bounds.height, bounds.width))
 }
 
 /// How far the knob can go.
@@ -338,6 +400,7 @@ where
                 if let Some((last, [x, y])) = hand.held
                     && let Some(at) = cursor.land().position()
                 {
+                    let (at, bounds) = self.laid(at, bounds);
                     let at = self.point(at, bounds);
                     if at != last {
                         let way = way(bounds);
@@ -348,7 +411,7 @@ where
                         hand.held = Some((at, parts));
                         // To take it again at once is no double click.
                         hand.click = None;
-                        self.set(hand, self.at(parts, hand.shift), shell);
+                        self.set(hand, self.caught(parts, hand.shift, way.width), shell);
                     }
                     shell.capture_event();
                 }
@@ -357,6 +420,7 @@ where
                 // Over an area the wheel scrolls the page: nobody knows which way it would go.
                 if self.up() == 0 && hand.held.is_none() && over && !shell.is_event_captured() {
                     let steps = hand.wheel.turn(*delta, hand.shift);
+                    let steps = if self.reversed { -steps } else { steps };
                     if steps != 0.0 {
                         let [now, still] = hand.now;
                         let value = self.steps(hand.shift)[0].moved(now, steps);
@@ -370,7 +434,24 @@ where
             {
                 let used = shell.is_event_captured();
                 let now = hand.now;
-                let leads = leads(&self.steps, &self.fine, self.usual, now, key, *modifiers);
+                let key = if self.reversed { &turned(key) } else { key };
+                let page = |to: f64| {
+                    let page = self.page.filter(|page| *page > 0.0 && page.is_finite())?;
+                    let steps = self.steps[0];
+                    Some([steps.within(steps.tidied(now[0] + to * page)), now[1]])
+                };
+                let leads = match key {
+                    Key::Named(Named::PageUp) if (*modifiers - Modifiers::SHIFT).is_empty() => {
+                        page(1.0)
+                    }
+                    Key::Named(Named::PageDown) if (*modifiers - Modifiers::SHIFT).is_empty() => {
+                        page(-1.0)
+                    }
+                    _ => None,
+                };
+                let leads = leads.or_else(|| {
+                    self::leads(&self.steps, &self.fine, self.usual, now, key, *modifiers)
+                });
                 if let Some(value) = leads
                     && !used
                     && has_focus(&mut self.content, child, layout, renderer)
@@ -420,9 +501,13 @@ where
         viewport: &Rectangle,
     ) {
         let hand = tree.state.downcast_ref::<Hand>();
+        let real = layout.bounds();
+        let bounds = if self.upright { laid(real) } else { real };
         let place = face::Place {
-            bounds: layout.bounds(),
-            knob: self.knob(hand.now, layout.bounds()),
+            bounds,
+            knob: self.knob(hand.now, bounds),
+            stands: self.upright.then_some(real),
+            reversed: self.reversed,
             near: hand.over || hand.held.is_some(),
             disabled: self.on_change.is_none(),
         };

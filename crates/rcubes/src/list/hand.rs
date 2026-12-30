@@ -9,6 +9,7 @@ use iced_core::widget::operation::{Focusable, Scrollable};
 use iced_core::{Clipboard, Event as Input, Layout, Point, Rectangle, Shell, Vector, window};
 
 use super::bar::{Extent, Hit};
+use super::cells::Remembered as Celled;
 use super::keys::{Written, leads, leads_over};
 use super::rename::Remembered;
 use super::sort::Sort;
@@ -96,6 +97,7 @@ pub(super) struct State<Key> {
     pub touch: Option<Touch<Key>>,
     pub sort: Sort<Key>,
     pub renames: Remembered<Key>,
+    pub cells: Celled<Key>,
     /// The last that was heard of was a finger: no pointer is where it was.
     by_finger: bool,
     pub wheel: Wheel,
@@ -124,6 +126,7 @@ impl<Key> State<Key> {
             touch: None,
             sort: Sort::default(),
             renames: Remembered::default(),
+            cells: Celled::default(),
             by_finger: false,
             wheel: Wheel::default(),
             written: Written::default(),
@@ -307,14 +310,13 @@ where
             return None;
         }
         let level = level(row);
-        let (sign, content) = shape.places(level.depth);
         let x = at.x - places.rows.x - self.look.sides;
-        let is_there = (sign..content).contains(&x);
+        let is_there = shape.sign_in(level.depth).contains(&x);
         level.open.filter(|_| is_there).map(|open| (row, open))
     }
 
     /// Asks to open or to close a row. The cursor does not vanish with what is in it.
-    fn turn(&self, row: usize, open: bool, shell: &mut Shell<'_, Message>) {
+    pub(super) fn turn(&self, row: usize, open: bool, shell: &mut Shell<'_, Message>) {
         let Some((key, (_, level))) = self.keys.get(row).zip(self.tree.as_ref()) else {
             return;
         };
@@ -324,7 +326,14 @@ where
             if inside.any(|row| self.keys.get(row).as_ref() == Some(cursor)) {
                 let (ctrl, shift) = (false, false);
                 let key = key.clone();
-                self.tell(Event::Go { key, ctrl, shift }, shell);
+                match &self.cells {
+                    // What cannot be taken would be out of sight.
+                    Some(_) if self.renamed.as_ref().is_some_and(|one| one.is_wrong) => return,
+                    Some(cells) => {
+                        self.go_to_cell(key, cells.cursor.unwrap_or(0), false, shell);
+                    }
+                    None => self.tell(Event::Go { key, ctrl, shift }, shell),
+                }
             }
         }
         self.tell(Event::Turn { key, open }, shell);
@@ -441,8 +450,13 @@ where
         }
     }
 
+    /// Whether there is anybody to tell what is done with the rows or their cells.
+    fn hears(&self) -> bool {
+        self.on_event.is_some() || self.cells.is_some()
+    }
+
     pub(super) fn takes_keys(&self) -> bool {
-        matches!(self.look.focus, Focus::Ring(_)) && self.on_event.is_some()
+        matches!(self.look.focus, Focus::Ring(_)) && self.hears()
     }
 
     /// Hands an event to the parts in sight.
@@ -510,8 +524,12 @@ where
         }
         if let Input::Window(window::Event::RedrawRequested(_)) = event {
             self.tell_sight(state, with.shell);
+            state.cells.seen();
         }
         let pointer = cursor;
+        if let Input::Mouse(mouse::Event::ButtonReleased(Button::Left)) = event {
+            state.cells.let_go();
+        }
         // What is scrolled out of sight takes no click, and where a finger was is no pointer.
         let cursor = match cursor.position_over(places.rows) {
             Some(_) if !state.by_finger => cursor,
@@ -536,6 +554,11 @@ where
             return;
         }
         match event {
+            Input::Mouse(mouse::Event::CursorMoved { .. }) => {
+                if let Some(at) = pointer.land().position() {
+                    self.cell_dragged(state, at, &places, with.shell);
+                }
+            }
             Input::Mouse(mouse::Event::ButtonPressed(button)) => {
                 state.press = None;
                 let within = cursor.position();
@@ -568,7 +591,11 @@ where
                 text,
                 ..
             }) if state.focused && self.takes_keys() => {
-                if self.key(state, key, *modifiers, text.as_deref(), &places, with.shell) {
+                let text = text.as_deref();
+                let used = self.cell_key(state, (key, *modifiers, text), &places, with);
+                if used
+                    .unwrap_or_else(|| self.key(state, key, *modifiers, text, &places, with.shell))
+                {
                     with.shell.capture_event();
                 }
             }
@@ -752,7 +779,7 @@ where
         places: &Places,
         shell: &mut Shell<'_, Message>,
     ) {
-        if self.on_event.is_none() {
+        if !self.hears() {
             return;
         }
         if button == Button::Left
@@ -777,6 +804,10 @@ where
         let Some(key) = self.keys.get(row) else {
             return;
         };
+        if self.cells.is_some() {
+            self.cell_pressed(state, button, at, (row, key), places, shell);
+            return;
+        }
         match button {
             Button::Left => {
                 let (ctrl, shift) = self.held(state);
@@ -849,7 +880,7 @@ where
 
     /// The menu is about all chosen rows when the row is one of them, else about the row alone.
     fn menu(&self, key: Key, at: Point, shell: &mut Shell<'_, Message>) {
-        if self.pressed.is_none() && !self.chosen.contains(&key) {
+        if self.pressed.is_none() && self.cells.is_none() && !self.chosen.contains(&key) {
             let click = Event::Click {
                 key: key.clone(),
                 ctrl: false,
@@ -1092,6 +1123,7 @@ where
         }
         state.focused = self.takes_keys();
         self.pressed(state, Button::Left, position, places, with.shell);
+        state.cells.let_go();
         // Nothing was dragged.
         if let Some(press) = state.press.take()
             && press.waits

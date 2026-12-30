@@ -19,7 +19,9 @@
 #[cfg(feature = "ribbon")]
 mod arranger;
 mod button;
+mod calendar;
 mod card;
+mod cells;
 mod chips;
 mod chooser;
 mod combo;
@@ -59,6 +61,8 @@ mod tabs;
 mod tests;
 mod tick;
 mod tiles;
+#[cfg(feature = "timeline")]
+mod timeline;
 mod toolbar;
 mod tooltip;
 mod tree;
@@ -70,7 +74,9 @@ mod zoom;
 #[cfg(feature = "ribbon")]
 pub use arranger::Arranger;
 pub use button::Button;
+pub use calendar::{Calendar, CalendarStyle, EventStyle};
 pub use card::{Card, Divider};
+pub use cells::{CellStatus, CellStyle, Cells};
 pub use chips::{ChipStatus, ChipStyle, Chips};
 pub use chooser::Chooser;
 pub(crate) use combo::Arrow;
@@ -113,6 +119,8 @@ pub use status::{Sign, SignStyle, StatusBar};
 pub use tabs::{TabStatus, TabStyle, Tabs, TabsStyle};
 pub use tick::Tick;
 pub use tiles::Tiles;
+#[cfg(feature = "timeline")]
+pub use timeline::{Timeline, TimelineStyle};
 pub use toolbar::Toolbar;
 pub use tooltip::Tooltip;
 pub use tree::Tree;

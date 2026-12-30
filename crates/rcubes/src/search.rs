@@ -1,4 +1,17 @@
-//! What somebody typed to find something.
+//! What somebody typed to find something, and whether a text has it.
+//!
+//! The blocks of `rcubes` search like this themselves, so a program that takes it too finds the same everywhere:
+//! each word that was typed has to be there, in any order, and capital letters do not matter.
+//!
+//! ```
+//! use rcubes::search::Query;
+//!
+//! let names = ["Apple pie", "Pear", "Pie with pears"];
+//! let query = Query::new("pie PEAR");
+//! // Without anything typed all are there.
+//! let found = names.iter().filter(|name| query.as_ref().is_none_or(|query| query.finds([**name])));
+//! assert_eq!(found.count(), 1);
+//! ```
 
 use std::ops::Range;
 
@@ -6,7 +19,7 @@ use crate::focus::small;
 
 /// The words that were typed, in small letters, and whether only letters and digits count.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Query(Vec<String>, bool);
+pub struct Query(Vec<String>, bool);
 
 /// A text in small letters, one for one, so that the places stay those of the text.
 pub(crate) fn folded(text: &str) -> String {
@@ -33,24 +46,23 @@ impl Query {
         (!words.is_empty()).then_some(Self(words, true))
     }
 
-    /// Whether each word stands in this one text.
-    pub fn finds_one(&self, text: &str) -> bool {
-        let mut text = folded(text);
-        if self.1 {
-            text.retain(char::is_alphanumeric);
-        }
-        self.finds_in(&text)
-    }
-
-    /// Whether each word stands in one of the texts.
+    /// Whether each word stands in one of the texts, such as the title and the author of a book. For one text
+    /// alone it is `finds([text])`.
     pub fn finds<'a>(&self, texts: impl IntoIterator<Item = &'a str>) -> bool {
-        let texts: Vec<_> = texts.into_iter().map(folded).collect();
+        let part = |text| {
+            let mut text = folded(text);
+            if self.1 {
+                text.retain(char::is_alphanumeric);
+            }
+            text
+        };
+        let texts: Vec<_> = texts.into_iter().map(part).collect();
         self.finds_in(&texts.join("\n"))
     }
 
     /// The same for a text that is [`folded`] already. Texts that are put together need a space
     /// between them, because no word has one.
-    pub fn finds_in(&self, folded: &str) -> bool {
+    pub(crate) fn finds_in(&self, folded: &str) -> bool {
         self.0.iter().all(|word| folded.contains(word.as_str()))
     }
 
@@ -96,14 +108,17 @@ mod tests {
 
     #[test]
     fn a_loose_one_passes_over_blanks_and_signs() {
-        let finds = |typed: &str, text| Query::loose(typed).unwrap().finds_one(text);
+        let finds = |typed: &str, text| Query::loose(typed).unwrap().finds([text]);
         for typed in ["candybasins", "candy-b", "CANDY basins", "sins, can"] {
             assert!(finds(typed, "Candy Basins"), "{typed}");
         }
         assert!(finds("ac dc", "AC/DC") && finds("größe", "GRÖßE (M)"));
         assert!(!finds("candybasin", "Candy"));
+        let song = Query::loose("ac-dc backinblack").unwrap();
+        assert!(song.finds(["AC/DC", "Back in Black"]) && !song.finds(["AC/DC"]));
+        assert!(!Query::loose("acdcback").unwrap().finds(["AC/DC", "Back"]));
         assert!(Query::loose(" - ").is_none());
-        assert!(!Query::new("candybasins").unwrap().finds_one("Candy Basins"));
+        assert!(!Query::new("candybasins").unwrap().finds(["Candy Basins"]));
         let marks = |typed: &str| -> Vec<_> {
             let marks = Query::loose(typed).unwrap().marks("Candy Basins");
             marks.iter().map(|at| (at.start, at.end)).collect()

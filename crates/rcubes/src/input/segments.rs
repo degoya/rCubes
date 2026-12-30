@@ -2,7 +2,7 @@
 
 use iced_core::text::Renderer;
 use iced_core::widget::{Id, Operation, Tree, tree};
-use iced_core::{Color, Font, Layout, Theme, Widget, border};
+use iced_core::{Color, Font, Layout, Length, Theme, Widget, border};
 use iced_widget::{Row, container};
 
 use super::button::Part;
@@ -23,6 +23,7 @@ pub struct Segments<'a, T, Message> {
     id: Option<Id>,
     density: Density,
     look: Option<look::Segments>,
+    equal: bool,
 }
 
 /// One of two to four options, all in one frame. It is one stop: the arrows choose, as with
@@ -46,6 +47,7 @@ pub fn segments<'a, T, Message>(
         id: None,
         density: Density::default(),
         look: None,
+        equal: false,
     }
 }
 
@@ -54,6 +56,14 @@ impl<'a, T, Message> Segments<'a, T, Message> {
     #[must_use]
     pub fn on_choose(mut self, on_choose: impl Fn(T) -> Message + 'a) -> Self {
         self.on_choose = Some(Box::new(on_choose));
+        self
+    }
+
+    /// All options are equally wide, share the width there is and stay in one line. For a narrow
+    /// place and short words.
+    #[must_use]
+    pub fn equal(mut self) -> Self {
+        self.equal = true;
         self
     }
 
@@ -94,6 +104,7 @@ where
             id,
             density,
             look,
+            equal,
         } = segments;
         let send = |value: &T| on_choose.as_ref().map(|choose| choose(value.clone()));
         let disabled = on_choose.is_none();
@@ -114,11 +125,13 @@ where
             let one = button(name, send(&value))
                 .density(density)
                 .on(at == Some(nth));
+            let mut one = if equal { one.width(Length::Fill) } else { one };
+            one.bar.tight = equal;
             stands(one, part, look.as_ref()).face()
         });
         let faces: Vec<_> = faces.collect();
         let focus = look.as_ref().map(|look| look.one.focus).unwrap_or_default();
-        let faces = framed(faces, look, disabled);
+        let faces = framed(faces, look, disabled, equal);
         let mut stop = Stop::choice(faces, label, before, after)
             .role(Role::Radio)
             .enabled(!disabled)
@@ -199,7 +212,7 @@ where
             one.stop().into()
         });
         let buttons = buttons.collect::<Vec<_>>();
-        let content = framed(buttons, look, disabled);
+        let content = framed(buttons, look, disabled, false);
         in_row(content, Some(label))
     }
 }
@@ -222,13 +235,20 @@ fn framed<'a, Message, R>(
     parts: impl IntoIterator<Item = Element<'a, Message, R>>,
     look: Option<look::Segments>,
     disabled: bool,
+    equal: bool,
 ) -> Element<'a, Message, R>
 where
     Message: 'a,
     R: Renderer<Font = Font> + 'a,
 {
     let usual = look.is_none();
-    let row = container(Row::with_children(parts).wrap()).style(move |theme: &Theme| {
+    let row = Row::with_children(parts);
+    let row = if equal {
+        container(row)
+    } else {
+        container(row.wrap())
+    };
+    let row = row.style(move |theme: &Theme| {
         if let Some(look) = &look {
             return look.frame.style(theme, ());
         }

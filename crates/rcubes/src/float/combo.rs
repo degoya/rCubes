@@ -299,7 +299,7 @@ where
         let found = options.filter_map(|(at, option)| {
             let words = option.to_string();
             if let Some(query) = query
-                && !query.finds_one(&words)
+                && !query.finds([words.as_str()])
             {
                 return None;
             }

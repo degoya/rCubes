@@ -1,6 +1,7 @@
-use iced::widget::{row, text};
+use iced::Length;
+use iced::widget::{container, row, text};
 use rcubes::Element;
-use rcubes::list::{Arrows, Chosen, Event, Hand, Keys, List};
+use rcubes::list::{Arrows, Chosen, Event, Hand, Keys, List, goal};
 
 struct Queue {
     songs: Vec<&'static str>,
@@ -69,6 +70,48 @@ impl Party {
     }
 }
 
+/// A player beside a queue. It plays the song that is put onto it.
+struct Desk {
+    queue: Queue,
+    plays: &'static str,
+    songs: Vec<&'static str>,
+    hand: Option<Hand>,
+}
+
+#[derive(Debug, Clone)]
+enum Told {
+    Queue(Event<&'static str>),
+    Play,
+}
+
+impl Desk {
+    fn view(&self) -> Element<'_, Told> {
+        let hand = self.hand.as_ref();
+        let queue = Element::from(self.queue.list().gives(hand)).map(Told::Queue);
+        let player = container(text(self.plays)).padding(24).width(Length::Fill);
+        row![queue, goal(player, hand, Told::Play)]
+            .spacing(16)
+            .into()
+    }
+
+    fn update(&mut self, message: Told) {
+        match message {
+            Told::Play => {
+                self.plays = self.songs[0];
+                self.hand = None;
+            }
+            Told::Queue(event) => {
+                self.queue.update(&event);
+                match event {
+                    Event::Take { keys, hand } => (self.songs, self.hand) = (keys, Some(hand)),
+                    Event::Move { .. } | Event::LetGo => self.hand = None,
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
 // Below: only for the picture and the test.
 
 use iced::keyboard::key::Named;
@@ -125,6 +168,20 @@ fn two() -> Rig<Party, (usize, Event<&'static str>)> {
     )
 }
 
+fn desk() -> Rig<Desk, Told> {
+    let desk = Desk {
+        queue: first(),
+        plays: "Drop a song here",
+        songs: Vec::new(),
+        hand: None,
+    };
+    let update = |desk: &mut Desk, message| {
+        desk.update(message);
+        Task::none()
+    };
+    Rig::new(desk, |desk| framed(desk.view()), update, (440.0, 200.0))
+}
+
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("moving", || {
         let mut rig = one();
@@ -140,6 +197,25 @@ pub fn pictures(shoot: &mut Shoot) {
         rig.point(Point::new(to.x, to.y - 6.0));
         rig
     });
+    shoot.take("moving-goal", || {
+        let mut rig = desk();
+        let (from, to) = (rig.find("Slow train"), rig.find("Drop a song here"));
+        rig.hold(from, Button::Left);
+        rig.point(to);
+        rig
+    });
+}
+
+#[test]
+fn a_song_is_put_onto_the_player() {
+    let mut rig = desk();
+    let (from, to) = (rig.find("Slow train"), rig.find("Drop a song here"));
+    rig.hold(from, Button::Left);
+    rig.point(to);
+    rig.let_go(Button::Left);
+    rig.frame();
+    assert_eq!(rig.app.plays, "Slow train");
+    assert_eq!((rig.app.queue.songs.len(), rig.app.hand), (6, None));
 }
 
 #[test]

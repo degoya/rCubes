@@ -56,7 +56,7 @@ const fn at(hour: u32) -> Time {
 const NIGHT: (Time, Time) = (at(22), at(6));
 
 /// How each language writes a time.
-fn times(language: usize) -> Times {
+pub(super) fn times(language: usize) -> Times {
     let pattern = ["h:mm tt", "HH:mm", "HH:mm", "H:mm"][language];
     Times::new(pattern, ["AM", "PM"])
 }

@@ -38,6 +38,14 @@ fn months((month, has_more): &(&'static str, bool)) -> Element<'static, Message>
         .into()
 }
 
+#[derive(Debug, Clone, PartialEq)]
+struct Talk(bool);
+
+/// Talks as long as somebody holds the button.
+fn talk<'a>() -> Element<'a, Talk> {
+    input::hold(input::button("Talk", Some(())), Talk)
+}
+
 // Below: only for the picture and the test.
 
 use iced::Task;
@@ -100,4 +108,18 @@ fn the_arrows_go_from_back_to_forward() {
     rig.named(Named::ArrowRight);
     rig.named(Named::Enter);
     assert_eq!(rig.app.1, [Message::Earlier, Message::Later]);
+}
+
+#[test]
+fn it_talks_while_the_button_is_down() {
+    let update = |said: &mut Vec<Talk>, talk| {
+        said.push(talk);
+        Task::none()
+    };
+    let mut rig = Rig::new(Vec::new(), |_| framed(talk()), update, (100.0, 60.0));
+    let at = rig.find("Talk");
+    rig.hold(at, iced::mouse::Button::Left);
+    assert_eq!(rig.app, [Talk(true)]);
+    rig.let_go(iced::mouse::Button::Left);
+    assert_eq!(rig.app, [Talk(true), Talk(false)]);
 }

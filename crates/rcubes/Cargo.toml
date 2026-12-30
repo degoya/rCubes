@@ -14,6 +14,8 @@ categories = ["gui", "accessibility"]
 publish = ["crates-io"]
 
 [features]
+# The disc. What turns on it is drawn with the canvas of iced.
+disc = ["iced_widget/canvas"]
 image = ["iced_widget/image"]
 # The knob. It is drawn with the canvas of iced, which a program without one need not build.
 knob = ["iced_widget/canvas"]
@@ -21,6 +23,10 @@ knob = ["iced_widget/canvas"]
 ring = ["iced_widget/canvas"]
 # The ribbon. It needs nothing more, but it is much code for a program without one.
 ribbon = []
+# The timeline. It keeps what it has painted, and only the canvas can do that.
+timeline = ["iced_widget/canvas"]
+# The waveform. A running one only moves what is painted, and only the canvas can do that.
+wave = ["iced_widget/canvas"]
 
 [package.metadata.docs.rs]
 all-features = true

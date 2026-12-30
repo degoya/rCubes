@@ -11,7 +11,7 @@ use iced_widget::{Row, Text};
 use crate::theme::space;
 
 /// A picture out of a font: an [`Icon`], or one of the program's own font.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Glyph {
     /// The letter that the font has for it.
     pub code: char,

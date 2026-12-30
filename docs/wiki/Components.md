@@ -18,6 +18,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Date](Date.md)**<br>a day, typed or chosen in a month | [![A field for a day and a month](pictures/date-light.png)](Date.md) |
 | **[Span of days](Span-of-days.md)**<br>a first and a last day, typed or chosen in a month | [![Two fields for days with a month](pictures/span-light.png)](Span-of-days.md) |
 | **[Time](Time.md)**<br>a time of day, typed or chosen from a list | [![Two fields for a time](pictures/time-light.png)](Time.md) |
+| **[Calendar](Calendar.md)**<br>events in days, weeks, a month and a list | [![A week with its events](pictures/calendar-light.png)](Calendar.md) |
 | **[Slider](Slider.md)**<br>a value on a line | [![A slider at 40 %](pictures/slider-light.png)](Slider.md) |
 | **[Range](Range.md)**<br>two values on a line | [![A slider with two knobs](pictures/range-light.png)](Range.md) |
 | **[Knob](Knob.md)**<br>a value on a round scale, many beside each other | [![Two knobs, the second one begins in the middle](pictures/knob-light.png)](Knob.md) |
@@ -53,6 +54,11 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Moving rows](Moving-rows.md)**<br>with the mouse, a finger or the keyboard, also into another list | [![A song is dragged to another place](pictures/moving-light.png)](Moving-rows.md) |
 | **[Tree](Tree.md)**<br>folders to open and to close | [![Folders in a tree](pictures/tree-light.png)](Tree.md) |
 | **[Renaming](Renaming.md)**<br>another name, typed where the name stands | [![A field in the row of a file](pictures/renaming-light.png)](Renaming.md) |
+| **[Cells](Cells.md)**<br>choose, copy and edit single cells of a table | [![Two chosen cells in a table](pictures/cells-light.png)](Cells.md) |
+| **[Tree with columns](Tree-with-columns.md)**<br>a table whose rows stand in each other | [![Work on a house, in each other, with its days](pictures/nested-light.png)](Tree-with-columns.md) |
+| **[Data tree](Data-tree.md)**<br>JSON and the like, to look at, to search and to change | [![Names and values in a tree](pictures/data-light.png)](Data-tree.md) |
+| **[Properties](Properties.md)**<br>what a thing is like, to change where it stands | [![The properties of a circle](pictures/properties-light.png)](Properties.md) |
+| **[Names and values](Names-and-values.md)**<br>pairs that somebody adds, switches off and moves | [![The heads of a request](pictures/pairs-light.png)](Names-and-values.md) |
 | **[Tiles](Tiles.md)**<br>pictures beside and below each other | [![Pictures in three columns](pictures/tiles-light.png)](Tiles.md) |
 
 ## Parts of a window
@@ -69,6 +75,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Split](Split.md)**<br>two parts with a border that can be moved | [![Two parts with a line between them](pictures/split-light.png)](Split.md) |
 | **[Sections](Sections.md)**<br>the places of a side bar, or facts, below headings that fold | [![A side bar with three sections](pictures/sections-light.png)](Sections.md) |
 | **[Dock](Dock.md)**<br>columns beside the main part, which give way in a narrow window | [![A column at each side of the main part](pictures/dock-light.png)](Dock.md) |
+| **[Timeline](Timeline.md)**<br>tracks with blocks along an axis of moments or days | [![Three tracks with blocks over twelve weeks](pictures/timeline-light.png)](Timeline.md) |
 | **[Shortcut](Shortcut.md)**<br>shows a shortcut and records another one | [![Two fields with shortcuts](pictures/shortcut-light.png)](Shortcut.md) |
 | **[Drawn keys](Drawn-keys.md)**<br>shortcuts that look like keys, and which keys are possible next | [![A sentence with drawn keys](pictures/drawn-keys-light.png)](Drawn-keys.md) |
 
@@ -79,6 +86,10 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Message bar](Message-bar.md)**<br>stays until somebody has seen to it | [![A message bar](pictures/message-bar-light.png)](Message-bar.md) |
 | **[Toasts](Toasts.md)**<br>says that it worked, and goes by itself | [![A toast](pictures/toasts-light.png)](Toasts.md) |
 | **[Progress](Progress.md)**<br>how far something is | [![A bar of progress](pictures/progress-light.png)](Progress.md) |
+| **[Meter](Meter.md)**<br>how loud something is, for each channel | [![A slider and two bars with marks](pictures/meter-light.png)](Meter.md) |
+| **[Waveform](Waveform.md)**<br>a sound as a picture, running or as a whole | [![A running waveform, below it the whole sound](pictures/wave-light.png)](Waveform.md) |
+| **[Disc](Disc.md)**<br>a record to take hold of and turn | [![A disc with a pointer and a mark](pictures/disc-light.png)](Disc.md) |
+| **[Pads](Pads.md)**<br>a grid of large keys that act at once | [![Eight keys, four of them with a name and a colour](pictures/pads-light.png)](Pads.md) |
 | **[Ring and spinner](Ring-and-spinner.md)**<br>the same in a small ring beside words | [![A ring that fills and one that turns](pictures/spinner-light.png)](Ring-and-spinner.md) |
 | **[Empty view, count, fold](Empty-view-count-and-fold.md)**<br>small parts for lists and pages | [![An empty view, a count and a part that folds](pictures/empty-view-count-and-fold-light.png)](Empty-view-count-and-fold.md) |
 

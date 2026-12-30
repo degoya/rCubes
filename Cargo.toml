@@ -3,13 +3,13 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 # The oldest Rust that a program may build with.
 rust-version = "1.98"
 authors = ["Alexander Herling"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/degoya/rcubes"
+repository = "https://github.com/degoya/rCubes"
 
 # Each dependency stands here once, the crates take it with `workspace = true`.
 [workspace.dependencies]

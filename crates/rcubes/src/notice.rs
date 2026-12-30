@@ -14,6 +14,7 @@ mod tests;
 mod toast;
 
 pub use bar::{Bar, Notice};
+pub(crate) use fold::folding;
 pub use fold::{badge, collapsible, empty};
 pub use progress::{Amount, Progress};
 #[cfg(feature = "ring")]

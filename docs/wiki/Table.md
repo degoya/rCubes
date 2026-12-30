@@ -172,7 +172,7 @@ The head is one stop, the rows are the next one.
 | The menu key, Shift+F10 | ask for the menu of the columns |
 | Escape | takes back a border that is being dragged |
 
-In the rows the keys are those of a [List](List.md).
+In the rows the keys are those of a [List](List.md). To go from cell to cell and to edit them, see [Cells](Cells.md).
 
 ## Take care
 

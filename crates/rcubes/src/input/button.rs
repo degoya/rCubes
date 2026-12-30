@@ -82,6 +82,8 @@ pub struct Button<Message> {
 pub(crate) struct InBar {
     /// It is one of many. A quiet one has the colour of the text then, and its ring lies inside.
     pub is: bool,
+    /// It shares a narrow width with others, so its words go nearly up to its edges.
+    pub tight: bool,
     /// The size of its icon.
     pub icon: Option<f32>,
     /// An arrow says that something opens.
@@ -354,7 +356,11 @@ impl<Message> Button<Message> {
                 .center_x(width)
                 .padding([
                     (height - line) / 2.0,
-                    if bar.is { space::SMALL } else { space::MEDIUM },
+                    match (bar.tight, bar.is) {
+                        (true, _) => space::TINY,
+                        (_, true) => space::SMALL,
+                        _ => space::MEDIUM,
+                    },
                 ])
         };
         // no-keyboard: the stop above goes round it, with the dots between them

@@ -1,0 +1,224 @@
+use iced_core::keyboard::key::Named;
+use iced_core::mouse::Button;
+use iced_core::{Event as Input, Point, Theme, touch, window};
+use iced_runtime::Task;
+use iced_widget::{container, row};
+use rcubes_test::{Element, Rig};
+
+use super::{Turn, Zone, disc};
+use crate::access;
+use crate::focus::Window;
+use crate::input::button;
+use crate::theme::{Colors, Role};
+
+#[derive(Default)]
+struct App {
+    angle: f64,
+    turns: Vec<Turn>,
+    pushed: u32,
+    locked: bool,
+    mark: Option<f64>,
+    button: bool,
+}
+
+#[derive(Debug, Clone)]
+enum Message {
+    Turn(Turn),
+    Push,
+}
+
+type Tested = Rig<App, Message>;
+
+/// 200 wide, so its middle is at 100, 100.
+fn view(app: &App) -> Element<'_, Message> {
+    let mut disc = disc("Record", app.angle).words("Here").mark(app.mark);
+    if app.button {
+        disc = disc.middle(button("P", Some(Message::Push)));
+    }
+    if !app.locked {
+        disc = disc.on_turn(Message::Turn);
+    }
+    Window::new(container(row![disc])).into()
+}
+
+fn rig(app: App) -> Tested {
+    let update = |app: &mut App, message| {
+        match message {
+            Message::Turn(turn) => {
+                if let Turn::By { degrees, .. } | Turn::Step(degrees) = turn {
+                    app.angle += degrees;
+                }
+                app.turns.push(turn);
+            }
+            Message::Push => app.pushed += 1,
+        }
+        Task::none()
+    };
+    Rig::new(app, view, update, (240.0, 220.0))
+}
+
+/// So far from the middle, at so many degrees from the top.
+fn at(degrees: f32, far: f32) -> Point {
+    let round = degrees.to_radians();
+    Point::new(100.0 + round.sin() * far, 100.0 - round.cos() * far)
+}
+
+fn ways(rig: &Tested) -> Vec<f64> {
+    let by = |turn: &Turn| match turn {
+        Turn::By { degrees, .. } | Turn::Step(degrees) => Some(degrees.round()),
+        _ => None,
+    };
+    rig.app.turns.iter().filter_map(by).collect()
+}
+
+#[test]
+fn a_drag_goes_on_over_the_top_and_the_bottom() {
+    let mut rig = rig(App::default());
+    rig.hold(at(350.0, 60.0), Button::Left);
+    for to in [5.0, 15.0, 170.0, 190.0, 175.0, 20.0, 340.0] {
+        rig.point(at(to, 60.0));
+    }
+    rig.let_go(Button::Left);
+    rig.point(at(90.0, 60.0));
+    let wanted = [15.0, 10.0, 155.0, 20.0, -15.0, -155.0, -40.0];
+    assert_eq!(ways(&rig), wanted);
+    let turns = &rig.app.turns;
+    let start = matches!(
+        turns[0],
+        Turn::Start {
+            zone: Zone::Face,
+            ..
+        }
+    );
+    assert!(start && matches!(turns[turns.len() - 1], Turn::End { .. }));
+}
+
+#[test]
+fn the_rim_is_a_zone_of_its_own_and_the_corners_are_none() {
+    let mut rig = rig(App::default());
+    rig.hold(at(90.0, 92.0), Button::Left);
+    // It stays the rim, also far away.
+    rig.point(at(100.0, 400.0));
+    rig.let_go(Button::Left);
+    let rim = |turn: &Turn| {
+        matches!(
+            turn,
+            Turn::Start {
+                zone: Zone::Rim,
+                ..
+            }
+        )
+    };
+    assert!(rim(&rig.app.turns[0]));
+    assert_eq!(ways(&rig), [10.0]);
+    rig.app.turns.clear();
+    rig.click(Point::new(4.0, 4.0));
+    assert!(rig.app.turns.is_empty());
+}
+
+#[test]
+fn through_the_middle_it_does_not_leap() {
+    let mut rig = rig(App::default());
+    rig.hold(at(90.0, 50.0), Button::Left);
+    rig.point(at(90.0, 2.0));
+    rig.point(at(270.0, 3.0));
+    rig.point(at(270.0, 50.0));
+    rig.point(at(280.0, 50.0));
+    assert_eq!(ways(&rig), [10.0]);
+}
+
+#[test]
+fn a_finger_turns_it_and_a_lost_window_lets_go() {
+    let mut rig = rig(App::default());
+    let id = touch::Finger(3);
+    rig.point(at(0.0, 60.0));
+    let (from, to) = (at(0.0, 60.0), at(30.0, 60.0));
+    rig.send(Input::Touch(touch::Event::FingerPressed {
+        id,
+        position: from,
+    }));
+    rig.send(Input::Touch(touch::Event::FingerMoved { id, position: to }));
+    assert_eq!(ways(&rig), [30.0]);
+    rig.send(Input::Window(window::Event::Unfocused));
+    rig.send(Input::Touch(touch::Event::FingerLifted {
+        id,
+        position: to,
+    }));
+    let ends = |turn: &&Turn| matches!(turn, Turn::End { .. });
+    assert_eq!(rig.app.turns.iter().filter(ends).count(), 1);
+}
+
+#[test]
+fn the_wheel_over_the_rim_and_the_arrows_go_in_steps() {
+    let mut rig = rig(App::default());
+    rig.wheel(at(45.0, 92.0), 2.0);
+    rig.wheel(at(45.0, 60.0), 2.0);
+    assert_eq!(rig.app.turns, [Turn::Step(10.0)]);
+    rig.app.turns.clear();
+    rig.named(Named::Tab);
+    for key in [
+        Named::ArrowRight,
+        Named::ArrowUp,
+        Named::ArrowLeft,
+        Named::ArrowDown,
+    ] {
+        rig.named(key);
+    }
+    let wanted = [5.0, 5.0, -5.0, -5.0].map(Turn::Step);
+    assert_eq!(rig.app.turns, wanted);
+}
+
+#[test]
+fn a_button_in_the_middle_gets_its_press() {
+    let mut rig = rig(App {
+        button: true,
+        ..App::default()
+    });
+    rig.click(Point::new(100.0, 100.0));
+    assert_eq!(rig.app.pushed, 1);
+    assert!(rig.app.turns.is_empty());
+}
+
+#[test]
+fn a_disabled_one_does_nothing_and_says_so() {
+    let mut rig = rig(App {
+        locked: true,
+        ..App::default()
+    });
+    rig.click(at(90.0, 60.0));
+    rig.wheel(at(90.0, 92.0), 1.0);
+    rig.named(Named::Tab);
+    rig.named(Named::ArrowUp);
+    assert!(rig.app.turns.is_empty());
+    let all = rig.result(access::tree()).expect("one");
+    assert!(all[0].info.state.disabled);
+    assert_eq!(all[0].info.label, "Record");
+}
+
+#[test]
+fn the_pointer_and_the_mark_stand_where_they_should() {
+    let colors = Colors::of(&Theme::Dark);
+    let dot = |rig: &mut Tested, at: Point| {
+        let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+        let place = (at.y as usize * size.width as usize + at.x as usize) * 4;
+        [dots[place], dots[place + 1], dots[place + 2]]
+    };
+    for angle in [0.0, 90.0, 180.0, 270.0, 720.0 * 1e6 + 90.0] {
+        let mut rig = rig(App {
+            angle,
+            mark: Some(angle + 180.0),
+            ..App::default()
+        });
+        let here = (angle % 360.0) as f32;
+        let ground = colors.get(Role::Background).0;
+        assert_ne!(dot(&mut rig, at(here, 63.0)), ground, "{angle}");
+        assert_eq!(dot(&mut rig, at(here + 45.0, 63.0)), ground, "{angle}");
+        let text = colors.get(Role::Text).0;
+        assert_eq!(dot(&mut rig, at(here + 180.0, 91.0)), text, "{angle}");
+    }
+}
+
+#[test]
+fn at_rest_nothing_is_painted() {
+    assert_eq!(rig(App::default()).restless(), None);
+}

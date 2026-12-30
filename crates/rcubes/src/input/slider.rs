@@ -10,12 +10,13 @@ use iced_core::{Clipboard, Event, Font, Layout, Length, Rectangle, Shell, Theme,
 use iced_widget::{Column, Row, Space, Text, container};
 
 use super::drag::{Drag, Face, leads};
+use super::scale::Scale;
 use super::steps::Steps;
 use crate::Element;
 use crate::access;
 use crate::focus::{Label, Marked, Stop, has_focus, key};
 use crate::look;
-use crate::theme::{Density, space};
+use crate::theme::{Density, Rgb, space};
 
 /// A value on a line under its label, made by [`slider`].
 pub struct Slider<'a, Message> {
@@ -29,7 +30,15 @@ pub struct Slider<'a, Message> {
     on_end: Option<Message>,
     id: Option<Id>,
     density: Density,
-    width: Length,
+    width: Option<Length>,
+    upright: Option<Length>,
+    zero: Option<f64>,
+    marks: Vec<(f64, String)>,
+    thick: Option<f32>,
+    tint: Option<Rgb>,
+    bare: bool,
+    reversed: bool,
+    page: Option<f64>,
     look: Option<look::Slider>,
 }
 
@@ -61,7 +70,15 @@ pub fn slider<'a, Message>(
         on_end: None,
         id: None,
         density: Density::default(),
-        width: Length::Fill,
+        width: None,
+        upright: None,
+        zero: None,
+        marks: Vec::new(),
+        thick: None,
+        tint: None,
+        bare: false,
+        reversed: false,
+        page: None,
         look: None,
     }
 }
@@ -78,6 +95,14 @@ impl<'a, Message> Slider<'a, Message> {
     #[must_use]
     pub fn fine(mut self, step: f64) -> Self {
         self.fine = Some(step);
+        self
+    }
+
+    /// How far Page up and Page down go, else about a tenth of the way. It is ignored when it is not
+    /// above 0.
+    #[must_use]
+    pub fn page(mut self, page: f64) -> Self {
+        self.page = Some(page);
         self
     }
 
@@ -118,15 +143,76 @@ impl<'a, Message> Slider<'a, Message> {
         self
     }
 
-    /// How wide it is, else as wide as its room.
+    /// How far the part across the line goes that can be clicked, instead of what the
+    /// [`density`](Self::density) says. A finger needs 44 points.
+    #[must_use]
+    pub fn thick(mut self, thick: f32) -> Self {
+        self.thick = Some(thick);
+        self
+    }
+
+    /// How wide it is, else as wide as its room, or upright as wide as it needs.
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
-        self.width = width.into();
+        self.width = Some(width.into());
+        self
+    }
+
+    /// The line stands and is so high, the low end below. The label is above it and the words are
+    /// below.
+    #[must_use]
+    pub fn upright(mut self, height: impl Into<Length>) -> Self {
+        self.upright = Some(height.into());
+        self
+    }
+
+    /// The low end is at the right, or upright above. Arrows, wheel and Page up move the knob to
+    /// where they point, so the value goes the other way.
+    #[must_use]
+    pub fn reversed(mut self) -> Self {
+        self.reversed = true;
+        self
+    }
+
+    /// The value from which the line is filled, such as the middle for a balance. Else it is filled
+    /// from the low end. A drag stops here for a moment; with Shift it does not.
+    #[must_use]
+    pub fn zero(mut self, value: f64) -> Self {
+        self.zero = Some(value);
+        self
+    }
+
+    /// The colour of the knob and of the filled line, such as that of what the slider belongs to. It
+    /// is moved towards black or white until it can be seen.
+    #[must_use]
+    pub fn tint(mut self, tint: Rgb) -> Self {
+        self.tint = Some(tint);
+        self
+    }
+
+    /// Marks beside the line, each at a value and with words, or without when they are empty.
+    /// A mark with words is longer. Where words have no room the ones that come first are shown, so begin with those that count.
+    /// What is not between the ends is left out.
+    #[must_use]
+    pub fn marks<W: Into<String>>(mut self, marks: impl IntoIterator<Item = (f64, W)>) -> Self {
+        let marks = marks
+            .into_iter()
+            .map(|(value, words)| (value, words.into()));
+        self.marks = marks.collect();
+        self
+    }
+
+    /// Leaves the label and the words out, because the program shows them elsewhere. A screen
+    /// reader still says them.
+    #[must_use]
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
         self
     }
 
     /// Draws it as the program does, instead of its [`density`](Self::density), and without the
-    /// label and the words.
+    /// label, the words and what [`upright`](Self::upright), [`reversed`](Self::reversed),
+    /// [`zero`](Self::zero), [`marks`](Self::marks) and [`page`](Self::page) say.
     #[must_use]
     pub fn look(mut self, look: look::Slider) -> Self {
         self.look = Some(look);
@@ -155,10 +241,22 @@ where
             id,
             density,
             width,
+            upright,
+            zero,
+            marks,
+            thick,
+            tint,
+            bare,
+            reversed,
+            page,
             look: _,
         } = slider;
         let on_change = on_change.filter(|_| steps.has_way());
-        let room = Space::new().width(Length::Fill).height(density.control());
+        let thick = thick.unwrap_or(density.control());
+        let room = match upright {
+            Some(height) => Space::new().width(thick).height(height),
+            None => Space::new().width(Length::Fill).height(thick),
+        };
         let mut stop = Stop::choice(room, &label.text, None, None)
             .role(access::Role::Slider)
             .value(&words)
@@ -171,7 +269,10 @@ where
         }
         let line = Element::new(Drag {
             content: stop.into(),
-            face: Face::Line,
+            face: Face::Line {
+                zero: zero.map(|zero| steps.part(zero)),
+                tint,
+            },
             who,
             value: [value, 0.0],
             steps: [steps, Steps::NONE],
@@ -182,7 +283,30 @@ where
                 Box::new(send) as Box<dyn Fn(_) -> _ + 'a>
             }),
             on_end,
+            upright: upright.is_some(),
+            reversed,
+            page,
         });
+        let scale = Scale::of(marks, steps, reversed, upright);
+        if upright.is_some() {
+            let line = Row::new().push(line).push(scale);
+            let mut all = Column::new().align_x(iced_core::Alignment::Center);
+            if bare {
+                all = all.push(line);
+            } else {
+                all = all.push(Label::new(label).wrap(Alignment::Center));
+                all = all.push(line).push(Text::new(words));
+            }
+            return all
+                .spacing(space::TINY)
+                .width(width.unwrap_or(Length::Shrink))
+                .into();
+        }
+        let line = Column::new().push(line).push(scale);
+        let width = width.unwrap_or(Length::Fill);
+        if bare {
+            return line.width(width).into();
+        }
         let label = container(Label::new(label).wrap(Alignment::Default)).width(Length::Fill);
         let above = Row::new().push(label).push(Text::new(words));
         Column::new()
@@ -217,6 +341,7 @@ where
         width,
         ..
     } = slider;
+    let width = width.unwrap_or(Length::Fill);
     let on_change: Option<Rc<dyn Fn(f64) -> Message + 'a>> =
         on_change.filter(|_| steps.has_way()).map(Rc::from);
     let fine = steps.by(fine.unwrap_or(steps.step));

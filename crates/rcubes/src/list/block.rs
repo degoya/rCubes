@@ -9,7 +9,7 @@ use iced_core::{Element as Any, Length, Padding, Theme};
 
 use super::plan::Plan;
 use super::rename::Renamed;
-use super::{Chosen, Event, Group, Hand, Heights, Keys, Moves, Place, Scrolled, Sight};
+use super::{CellMode, Chosen, Event, Group, Hand, Heights, Keys, Moves, Place, Scrolled, Sight};
 use crate::Element;
 use crate::focus::key;
 use crate::look::{self, RowStatus, RowStyle};
@@ -98,7 +98,8 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(crate) row_style: Option<Restyle<'a>>,
     pub(crate) moves: Moves<'a, Key>,
     pub(crate) on_step: Option<OnStep<'a, Message>>,
-    pub(super) renamed: Option<Renamed<'a, Key, Message, Renderer>>,
+    pub(crate) cells: Option<CellMode<'a, Key, Message>>,
+    pub(crate) renamed: Option<Renamed<'a, Key, Message, Renderer>>,
     pub(crate) slow_clicks: bool,
     /// Space is no click but [`Event::Toggle`], for rows that have a box.
     pub(crate) space_toggles: bool,
@@ -154,6 +155,7 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             row_style: None,
             moves: Moves::default(),
             on_step: None,
+            cells: None,
             renamed: None,
             slow_clicks: false,
             space_toggles: false,
@@ -382,7 +384,8 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     pub(super) fn ground(&self, row: usize) -> f32 {
         match &self.tree {
             Some((shape, level)) if shape.inset => {
-                self.look.sides + shape.places(level(row).depth).1
+                let column = shape.column.map_or(0.0, |(left, _)| left);
+                self.look.sides + column + shape.places(level(row).depth).1
             }
             _ => self.look.begins,
         }

@@ -9,7 +9,7 @@ pub(super) const FINE: f64 = 0.1;
 
 /// Values from one end to the other in steps.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Steps {
+pub(crate) struct Steps {
     pub low: f64,
     pub high: f64,
     pub step: f64,
@@ -79,6 +79,11 @@ impl Steps {
     /// How many steps are about a tenth of the way.
     pub fn page(self) -> f64 {
         ((self.high - self.low) / 10.0 / self.step).round().max(1.0)
+    }
+
+    /// A value between the steps, without what counting in halves adds.
+    pub fn tidied(self, value: f64) -> f64 {
+        self.within(tidy(value, self.largest(value)))
     }
 
     fn largest(self, value: f64) -> f64 {

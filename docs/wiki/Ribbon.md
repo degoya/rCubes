@@ -9,7 +9,7 @@ Tabs with groups of large and small commands, for a program with more commands t
 A small program does without it, so it is a feature. It brings no other package along:
 
 ```toml
-rcubes = { version = "0.4", features = ["ribbon"] }
+rcubes = { version = "0.5", features = ["ribbon"] }
 ```
 
 ```rust

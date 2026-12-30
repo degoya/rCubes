@@ -43,6 +43,7 @@ pub struct Select<'a, T, Message> {
     id: Option<Id>,
     on_open: Option<Message>,
     on_close: Option<Message>,
+    begins_open: bool,
     look: Option<look::Select>,
 }
 
@@ -69,6 +70,7 @@ impl<'a, T, Message> Select<'a, T, Message> {
             id: None,
             on_open: None,
             on_close: None,
+            begins_open: false,
             look: None,
         }
     }
@@ -92,6 +94,12 @@ impl<'a, T, Message> Select<'a, T, Message> {
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
         self.density = density;
+        self
+    }
+
+    /// Its list is open from the first moment on: somebody asked for it in a cell.
+    pub(crate) fn begins_open(mut self) -> Self {
+        self.begins_open = true;
         self
     }
 
@@ -199,6 +207,7 @@ where
             list: look::Menu::usual(select.density),
             on_open: select.on_open,
             on_close: select.on_close,
+            begins_open: select.begins_open,
         })
     }
 }
@@ -282,6 +291,7 @@ struct Closed<'a, Message, Renderer> {
     list: look::Menu,
     on_open: Option<Message>,
     on_close: Option<Message>,
+    begins_open: bool,
 }
 
 #[derive(Default)]
@@ -347,7 +357,11 @@ where
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(Kept::default())
+        let mut kept = Kept::default();
+        if self.begins_open && self.is_enabled() {
+            kept.list.begin(&self.items, self.start());
+        }
+        tree::State::new(kept)
     }
 
     fn children(&self) -> Vec<Tree> {

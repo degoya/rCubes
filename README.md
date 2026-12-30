@@ -7,7 +7,7 @@
 
 [Wiki](https://github.com/degoya/rCubes/wiki) · [crates.io](https://crates.io/crates/rcubes) · [API docs](https://docs.rs/rcubes) · [Changelog](https://github.com/degoya/rCubes/blob/main/CHANGELOG.md)
 
-Building blocks for desktop programs with [iced](https://iced.rs): lists and tables with a hundred thousand rows, trees, tabs, a ribbon, buttons, fields, a month to choose a day or a span of days in, sliders with one end or two, a choice of fonts, a knob, a colour picker, menus, a command palette, dialogs, wizards, messages and pages of settings. Everything works with the keyboard, and every text keeps enough contrast, only disabled ones are paler. A second package has tools that test your windows without a screen.
+Building blocks for desktop programs with [iced](https://iced.rs): lists and tables with a hundred thousand rows, cells to edit, trees, also of JSON, properties, a calendar, a timeline, a waveform, level meters, pads, tabs, a ribbon, buttons, fields, a month to choose a day or a span of days in, sliders with one end or two, a choice of fonts, a knob, a colour picker, menus, a command palette, dialogs, wizards, messages and pages of settings. Everything works with the keyboard, and every text keeps enough contrast, only disabled ones are paler. A second package has tools that test your windows without a screen.
 
 **[The wiki](https://github.com/degoya/rCubes/wiki) shows and explains every block.**
 
@@ -26,7 +26,7 @@ cargo run --locked -p gallery
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = "0.4"
+rcubes = "0.5"
 ```
 
 With `rcubes = { git = "https://github.com/degoya/rCubes" }` you get the newest state from GitHub instead.
@@ -68,7 +68,7 @@ On Windows a debug build of a larger window can need more than the usual 1 MiB o
 - **Your program keeps the state.** A block draws and reports, nothing more.
 - **There are no texts in the library.** Your program gives them in, in its languages.
 - **Colours go by role**, ten of them. Light, dark and two looks of high contrast are ready, 25 known colour schemes such as Nord and Solarized come with them, and your own are checked for contrast.
-- **No `unsafe` and no C code** in these packages. `rcubes` switches on only `advanced` of iced, so your program alone chooses how it draws. The features `knob` and `ring` add the canvas of iced for the round knob, and for the ring and the spinner. The feature `image` adds the pictures of iced. The feature `ribbon` adds only code.
+- **No `unsafe` and no C code** in these packages. `rcubes` switches on only `advanced` of iced, so your program alone chooses how it draws. The features `disc`, `knob`, `ring`, `timeline` and `wave` add the canvas of iced for the disc, for the round knob, for the ring and the spinner, for the timeline and for the waveform. The feature `image` adds the pictures of iced. The feature `ribbon` adds only code.
 - **[`rcubes-test`](https://crates.io/crates/rcubes-test)** finds text that nobody can read, controls that the keyboard does not reach, windows that draw at rest, and changed pictures.
 
 [docs/architecture.md](https://github.com/degoya/rCubes/blob/main/docs/architecture.md) has the rules behind this, [docs/design.md](https://github.com/degoya/rCubes/blob/main/docs/design.md) how the blocks look.
@@ -77,6 +77,7 @@ On Windows a debug build of a larger window can need more than the usual 1 MiB o
 
 | rCubes | iced | Rust |
 | --- | --- | --- |
+| 0.5 | 0.14 | 1.98 |
 | 0.4 | 0.14 | 1.98 |
 | 0.3 | 0.14 | 1.98 |
 | 0.2 | 0.14 | 1.98 |
