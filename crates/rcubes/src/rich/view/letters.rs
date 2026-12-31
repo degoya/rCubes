@@ -1,7 +1,5 @@
 //! How the letters of a run look on the screen: its font, and its colour as far as it reads there.
 
-use std::cell::Cell;
-
 use iced_core::Color;
 use iced_core::Font;
 use iced_core::Pixels;
@@ -12,6 +10,7 @@ use iced_core::text;
 
 use super::{LINE_HEIGHT, Look, raised::SMALLER, shade};
 use crate::rich::doc::{self, DEFAULT_SIZE, Format};
+use crate::text::there;
 
 /// How far apart the parts of a colour are at least, for it to be more than a grey.
 const HUE: u8 = 24;
@@ -52,13 +51,13 @@ pub(super) fn font(format: &Format, own: Font) -> Font {
     let family = format
         .face
         .map_or(own.family, |face| Family::Name(face.name()));
-    Font {
+    there(Font {
         weight: if format.bold {
             Weight::Bold
         } else {
             Weight::Normal
         },
-        style: if format.italic && has_italics() {
+        style: if format.italic {
             Style::Italic
         } else {
             Style::Normal
@@ -70,32 +69,7 @@ pub(super) fn font(format: &Format, own: Font) -> Font {
             family
         },
         ..own
-    }
-}
-
-/// Whether there is an italic font at all. Where none is, iced ends the program as soon as it is
-/// asked for one, so the letters stay upright then.
-fn has_italics() -> bool {
-    use iced_widget::graphics::text::{Version, cosmic_text::fontdb, font_system};
-
-    thread_local! {
-        static KNOWN: Cell<Option<(Version, bool)>> = const { Cell::new(None) };
-    }
-    let Ok(mut fonts) = font_system().write() else {
-        return false;
-    };
-    let version = fonts.version();
-    if let Some((known, has)) = KNOWN.get()
-        && known == version
-    {
-        return has;
-    }
-    let is_italic = |face: &fontdb::FaceInfo| {
-        face.style == fontdb::Style::Italic && face.stretch == fontdb::Stretch::Normal
-    };
-    let has = fonts.raw().db().faces().any(is_italic);
-    KNOWN.set(Some((version, has)));
-    has
+    })
 }
 
 /// Fonts without an italic of their own, and the one that has it for them: a renderer finds no

@@ -273,6 +273,11 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
         self
     }
 
+    /// What it goes round, and what it says.
+    pub(crate) fn parts(&mut self) -> (&mut Element<'a, Message, Renderer>, &Info) {
+        (&mut self.content, &self.info)
+    }
+
     /// What it says of itself changes with what lies round it.
     #[must_use]
     pub(crate) fn live(mut self, live: Option<Rc<Live>>) -> Self {

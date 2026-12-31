@@ -100,6 +100,27 @@ fn open() -> Rig<State, Message> {
 
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("rich", open);
+    shoot.take("rich-hint", hinted);
+}
+
+/// A link that shows another address than its own.
+fn with_hint(state: &State) -> Element<'_, Message> {
+    let text = editor("Letter", &state.text).on_event(Message::Text);
+    framed(text.hint(|link| {
+        let goes = (link.target.clone(), false);
+        vec![goes, ("The text says another address".to_owned(), true)]
+    }))
+}
+
+/// The caret is in the link.
+fn hinted() -> Rig<State, Message> {
+    let text = "<p>See <a href='https://example.net/x'>example.org/plan</a></p><p></p><p></p>";
+    let mut rig = Rig::new(new(text), with_hint, update, (400.0, 130.0));
+    rig.named(Named::Tab);
+    for _ in 0..8 {
+        rig.named(Named::ArrowRight);
+    }
+    rig
 }
 
 #[test]

@@ -15,6 +15,7 @@ type Own<'a, Message, R> = Box<dyn FnOnce() -> Renamed<'a, (), Message, R> + 'a>
 
 /// A row that does not exist yet, for [`Tree::draft`](super::Tree::draft): a new folder that gets its name
 /// where it will stand. The program adds it when it hears of [`Naming::Take`](crate::list::Naming).
+/// Tab and a press elsewhere come as `Naming::Left`: the program decides whether they add it, too.
 ///
 /// The tree brings the field into sight, and it gets the keyboard at once. The row is not chosen, not
 /// dragged and not counted in the numbers that the tree tells.

@@ -102,6 +102,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Pads](Pads.md)**<br>a grid of large keys that act at once | [![Eight keys, four of them with a name and a colour](pictures/pads-light.png)](Pads.md) |
 | **[Ring and spinner](Ring-and-spinner.md)**<br>the same in a small ring beside words | [![A ring that fills and one that turns](pictures/spinner-light.png)](Ring-and-spinner.md) |
 | **[Empty view, count, fold](Empty-view-count-and-fold.md)**<br>small parts for lists and pages | [![An empty view, a count and a part that folds](pictures/empty-view-count-and-fold-light.png)](Empty-view-count-and-fold.md) |
+| **[Loading, empty, error](Loading-empty-error.md)**<br>what a pane shows while its content is not there | [![A sign, what went wrong and a button](pictures/pane-failed-light.png)](Loading-empty-error.md) |
 
 ## Dialogs and pages
 
@@ -110,11 +111,13 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Card, frame, line](Card.md)**<br>what belongs together, and what does not | [![A card with two frames round fields](pictures/card-light.png)](Card.md) |
 | **[Dialog and question](Dialog.md)**<br>asks before something is lost | [![A question over a page](pictures/dialog-light.png)](Dialog.md) |
 | **[Row of buttons](Row-of-buttons.md)**<br>the answers in their usual order | [![A row of buttons](pictures/row-of-buttons-light.png)](Row-of-buttons.md) |
+| **[Form](Form.md)**<br>says what is wrong at the right moment and leads there | [![A form with words below three of its fields](pictures/form-light.png)](Form.md) |
 | **[Wizard and steps](Wizard-and-steps.md)**<br>a task in steps, one page after the other | [![The second of three steps](pictures/wizard-light.png)](Wizard-and-steps.md) |
 | **[Page of settings](Settings-page.md)**<br>a list of settings with a search | [![A page of settings with a search](pictures/settings-page-search-light.png)](Settings-page.md) |
 | **[Picture](Picture.md)**<br>fits, or is enlarged and moved about | [![A picture of hills with a zoom below it](pictures/picture-light.png)](Picture.md) |
 | **[Picture with notes](Picture-with-notes.md)**<br>marks, words, covered places, and a part to cut out | [![Hills with a circle round the sun, an arrow, words and a number](pictures/annotate-light.png)](Picture-with-notes.md) |
 | **[Print preview](Print-preview.md)**<br>how a document looks on paper, and what to print of it | [![A letter on a page with the settings beside it](pictures/print-light.png)](Print-preview.md) |
+| **[Printing](Printing.md)**<br>a document as a PDF, opened in the viewer of the system | [![A bill on a page with a button to print it](pictures/printing-light.png)](Printing.md) |
 | **[Zoom](Zoom.md)**<br>minus, how large, plus | [![A status bar with a zoom at the right](pictures/zoom-light.png)](Zoom.md) |
 | **[Place for files](Place-for-files.md)**<br>takes what is dragged out of another program | [![A frame for files with a button](pictures/files-light.png)](Place-for-files.md) |
 
@@ -132,5 +135,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 - [Distances and density](Distances-and-density.md): measures that keep a window calm
 - [Look of your program](Look-of-your-program.md): your own style and distances for every block
 - [Keyboard and focus](Keyboard-and-focus.md): Tab, arrows, letters, and how to reach a control of your own
+- [Settings of the system](System-settings.md): less motion, high contrast, the accent colour
+- [Remembering a window](Remembering-a-window.md): its size and place for the next start
 - [Accessibility](Accessibility.md): what is there, and what is not
 - [Testing](Testing.md): your windows without a screen

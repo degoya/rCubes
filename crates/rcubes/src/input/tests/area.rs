@@ -93,7 +93,7 @@ const SHIFT: Modifiers = Modifiers::SHIFT;
 /// What sends and copies: Ctrl, on a Mac Cmd.
 const COMMAND: Modifiers = Modifiers::COMMAND;
 /// What goes by words and to the ends of the text: Ctrl, on a Mac Option.
-const JUMP: Modifiers = if crate::MAC {
+pub(super) const JUMP: Modifiers = if crate::MAC {
     Modifiers::ALT
 } else {
     Modifiers::CTRL

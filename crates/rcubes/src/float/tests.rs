@@ -20,6 +20,7 @@ mod entries;
 mod led;
 mod menus;
 mod popovers;
+mod seeks;
 mod selects;
 mod severals;
 mod suggests;

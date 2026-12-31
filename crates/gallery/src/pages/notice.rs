@@ -1,13 +1,13 @@
 //! What a program has to say: messages, toasts, progress, a pane with nothing in it, counts and parts
 //! that fold.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use iced::widget::{button, column, container, row, stack, text};
 use iced::{Center, Element, Fill, Theme};
 use rcubes::focus::{Marked, Stop};
 use rcubes::notice::{
-    Amount, Bar, Event, Kind, Notice, Progress, Toast, Toasts, badge, collapsible, empty,
+    Amount, Bar, Event, Kind, Notice, Pane, Progress, Toast, Toasts, badge, collapsible, empty,
 };
 use rcubes::text::heading;
 use rcubes::theme::{Colors, Density, RADIUS, Role, space};
@@ -149,6 +149,37 @@ const ADD: Texts = [
     "Añadir canciones",
 ];
 
+const PANES: Texts = [
+    "Loading and error",
+    "Laden und Fehler",
+    "Chargement et erreur",
+    "Carga y error",
+];
+const LOADING: Texts = [
+    "Loading the songs",
+    "Lieder werden geladen",
+    "Chargement des chansons",
+    "Cargando las canciones",
+];
+const FAILED: Texts = [
+    "The songs could not be loaded.",
+    "Die Lieder konnten nicht geladen werden.",
+    "Impossible de charger les chansons.",
+    "No se pudieron cargar las canciones.",
+];
+const REASON: Texts = [
+    "The network drive does not answer.",
+    "Das Netzlaufwerk antwortet nicht.",
+    "Le lecteur réseau ne répond pas.",
+    "La unidad de red no responde.",
+];
+const AGAIN: Texts = [
+    "&Try again",
+    "&Noch einmal",
+    "&Réessayer",
+    "&Intentar de nuevo",
+];
+
 const COUNTS: Texts = ["Counts", "Zähler", "Compteurs", "Contadores"];
 const UNREAD: Texts = ["Unread", "Ungelesen", "Non lus", "Sin leer"];
 
@@ -246,6 +277,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         part(TOASTS, toasts(app)),
         part(PROGRESS, progress(app)),
         part(EMPTY, nothing(app)),
+        part(PANES, panes(app)),
         part(COUNTS, counts(app)),
         part(FOLDING, folding(app)),
     ]
@@ -312,6 +344,19 @@ fn nothing(app: &App) -> Element<'_, Message> {
     let add = (Marked::parse(app.say(ADD)), Message::Nothing);
     let pane = empty(app.say(NOTHING), Some(add), Density::Normal);
     container(pane).height(140).style(frame).into()
+}
+
+fn panes(app: &App) -> Element<'_, Message> {
+    // At once, because nobody waits for anything here.
+    let loading = Pane::loading(app.say(LOADING)).after(Duration::ZERO);
+    let failed = Pane::failed(app.say(FAILED))
+        .reason(app.say(REASON))
+        .button(Marked::parse(app.say(AGAIN)), Message::Nothing);
+    let framed = |pane: Element<'static, Message>| container(pane).height(210).style(frame);
+    // Below each other, because a narrow window has no room for words in half of it.
+    column![framed(loading.into()), framed(failed.into())]
+        .spacing(space::LARGE)
+        .into()
 }
 
 fn counts(app: &App) -> Element<'_, Message> {

@@ -9,7 +9,7 @@ A small ring beside words: it fills with what is done, or turns while something 
 It is drawn with the canvas of iced. A program without it need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.7", features = ["ring"] }
+rcubes = { version = "0.8", features = ["ring"] }
 ```
 
 ```rust
@@ -60,7 +60,7 @@ Done, it is full and has a tick:
 | `spinner(words)` | The same with `Amount::Unknown` |
 | `.words(words)` | What more there is to say, such as "40 %", behind the name |
 | `.alone()` | Only the ring. The name and the words are still [told](Accessibility.md). |
-| `.still(on)` | No motion. The program knows who wants that; the library does not read the settings of the system. |
+| `.still(on)` | No motion. The program knows who wants that, or asks the [system](System-settings.md). |
 | `.size(points)` | How wide the ring is, 14 without a call |
 | `.look(look::Spinner)` | Only the ring, in your own colours, see [Look of your program](Look-of-your-program.md) |
 

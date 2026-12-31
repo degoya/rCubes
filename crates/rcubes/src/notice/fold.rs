@@ -1,21 +1,18 @@
 //! Small ones: a count, a pane with nothing in it, and a part that folds.
 
-use iced_core::text::{self, Wrapping};
-use iced_core::{Alignment, Color, Font, Length, Padding, Theme};
+use iced_core::text;
+use iced_core::{Color, Font, Length, Padding, Theme};
 use iced_widget::button::{Status, Style};
-use iced_widget::{Column, button, container, scrollable, space as gap};
+use iced_widget::{Column, button, container, space as gap};
 
 use super::ICON;
+use super::pane::middle;
 use super::said::said;
 use crate::focus::{Marked, Stop};
 use crate::icon::{Icon, labelled};
-use crate::input;
-use crate::text::{Size, muted, shortened};
+use crate::text::{Size, shortened};
 use crate::theme::{Colors, Density, RADIUS, Role, space};
 use crate::{Element, access};
-
-/// How wide the words of an empty pane get.
-const WIDEST: f32 = 360.0;
 
 /// A number on the accent colour, for example of unread messages. Above `limit` it shows the limit
 /// and a plus, `99+`; 0 shows nothing. The label says what is counted, and with it goes the exact
@@ -60,35 +57,7 @@ where
     Message: Clone + 'a,
     R: text::Renderer<Font = Font> + 'a,
 {
-    let words = words.into();
-    let sentence = iced_widget::text(words.clone())
-        .style(muted)
-        .align_x(text::Alignment::Center)
-        .wrapping(Wrapping::WordOrGlyph);
-    let button = button.map(|(words, message)| {
-        input::button(words, Some(message))
-            .kind(input::Kind::Main)
-            .density(density)
-    });
-    let inside = Column::new()
-        .push(said::<Message, R>(
-            sentence,
-            access::Role::Status,
-            words,
-            None,
-            None,
-        ))
-        .push(button)
-        .spacing(space::MEDIUM)
-        .align_x(Alignment::Center)
-        .max_width(WIDEST);
-    let inside = container(inside)
-        .padding(space::LARGE)
-        .center_x(Length::Fill);
-    container(scrollable(inside).width(Length::Fill))
-        .center_y(Length::Fill)
-        .width(Length::Fill)
-        .into()
+    middle(None, words.into(), None, button, density)
 }
 
 /// A header that opens and closes what belongs to it. The program keeps whether it is open and

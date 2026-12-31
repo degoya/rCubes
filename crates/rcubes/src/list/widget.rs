@@ -381,6 +381,10 @@ impl Operation for Moved<'_> {
     }
 
     fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(node) = state.downcast_mut::<access::Node>() {
+            // It says its place itself, too.
+            node.bounds = node.bounds + self.1;
+        }
         self.0.custom(id, bounds + self.1, state);
     }
 }

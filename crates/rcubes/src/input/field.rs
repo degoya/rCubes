@@ -14,6 +14,8 @@ use iced_widget::{Column, Row, Space, Stack, Text, TextInput, container};
 
 use super::beside::{Beside, Deed};
 use super::dots::dotted_if;
+use super::edit_menu::{EditMenu, Told};
+use super::edits::Edits;
 use super::leave::Leave;
 use super::veil::Veil;
 use super::{BUTTON, Button, ICON, Numbers, icon_button};
@@ -66,6 +68,8 @@ pub struct Field<'a, Message> {
     pub(crate) live: Option<Rc<Live>>,
     /// So much room is left for the arrow of that list.
     pub(crate) arrow: f32,
+    /// Undo and the menu, where it differs from the other fields of the window.
+    edits: Told,
 }
 
 /// A field for one line of text. The label stands above it and stays while somebody types. It is
@@ -102,6 +106,7 @@ pub fn field<'a, Message>(
         look: None,
         live: None,
         arrow: 0.0,
+        edits: Told::default(),
     }
 }
 
@@ -150,8 +155,8 @@ impl<'a, Message> Field<'a, Message> {
         self
     }
 
-    /// What is sent when somebody is done with the field: with Enter, with Tab, and with a click
-    /// elsewhere. For a field that stands there only while somebody types. Neither the field nor
+    /// What is sent when somebody is done with the field: with Enter, with Tab, with a click
+    /// elsewhere, and with a letter and Alt that lead elsewhere. For a field that stands there only while somebody types. Neither the field nor
     /// anything else hears of the two keys, so [`on_submit`](Self::on_submit) does not come and the
     /// focus stays until the program takes the field away. It does not come when the window loses
     /// the focus.
@@ -243,6 +248,25 @@ impl<'a, Message> Field<'a, Message> {
         self
     }
 
+    /// The menu for the right mouse button. All fields of a window get theirs from
+    /// [`focus::Window::field_menu`](crate::focus::Window::field_menu); this one is for a single field.
+    #[must_use]
+    pub fn menu(mut self, menu: &EditMenu) -> Self {
+        self.edits.menu = Some(menu.clone());
+        self
+    }
+
+    /// Whether Ctrl+Z takes back what was written, on a Mac Cmd+Z, and Ctrl+Y or Ctrl+Shift+Z does it
+    /// again. Without a call it does. The program hears of it as of any other change, with
+    /// [`on_input`](Self::on_input).
+    ///
+    /// A text that the program puts there by itself is another one, and nothing before it comes back.
+    #[must_use]
+    pub fn undo(mut self, undo: bool) -> Self {
+        self.edits.undo = Some(undo);
+        self
+    }
+
     /// How high it is.
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
@@ -320,6 +344,7 @@ where
             look,
             live,
             arrow,
+            edits,
         } = field;
         let (disabled, wrong) = (on_input.is_none(), wrong || error.is_some());
         let steps = numbers.map(|numbers| {
@@ -426,6 +451,16 @@ where
         let input = match &reveal {
             Some(_) => Veil::new(input, Rc::clone(&shown)).into(),
             None => Element::new(input),
+        };
+        let input = Edits {
+            field: input,
+            text: value.clone(),
+            who,
+            enabled: !disabled,
+            secret,
+            shown: Rc::clone(&shown),
+            frame: None,
+            own: edits,
         };
         // What the cross of a search sends, and Escape as long as there is something to empty.
         let emptied = on_input.as_ref().filter(|_| empties.is_some());

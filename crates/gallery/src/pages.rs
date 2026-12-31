@@ -25,6 +25,7 @@ mod dock;
 mod find;
 mod float;
 mod focus;
+mod form;
 mod grid;
 mod input;
 mod knob;
@@ -48,6 +49,7 @@ mod rich;
 mod sections;
 pub mod seen;
 mod settings;
+pub mod system;
 mod text;
 mod time;
 mod timeline;
@@ -105,10 +107,12 @@ pub enum Page {
     Print,
     Title,
     Dialog,
+    Form,
     Cards,
     Seen,
     Wizard,
     Settings,
+    System,
     Looks,
 }
 
@@ -159,10 +163,12 @@ pub struct State {
     print: print::State,
     title: title::State,
     dialog: dialog::State,
+    form: form::State,
     cards: cards::State,
     seen: seen::State,
     wizard: wizard::State,
     settings: settings::State,
+    system: system::State,
     looks: looks::State,
 }
 
@@ -212,10 +218,12 @@ pub enum Message {
     Print(print::Message),
     Title(title::Message),
     Dialog(dialog::Message),
+    Form(form::Message),
     Cards(cards::Message),
     Seen(seen::Message),
     Wizard(wizard::Message),
     Settings(settings::Message),
+    System(system::Message),
     Looks(looks::Message),
 }
 
@@ -265,13 +273,15 @@ impl State {
             Message::Chart(message) => self.chart.update(message),
             Message::Board(message) => self.board.update(message),
             Message::Annotate(message) => self.annotate.update(message),
-            Message::Print(message) => self.print.update(message),
+            Message::Print(message) => return self.print.update(message).map(Message::Print),
             Message::Title(message) => return self.title.update(message).map(Message::Title),
             Message::Cards(message) => self.cards.update(message),
             Message::Seen(message) => self.seen.update(message),
             Message::Dialog(message) => self.dialog.update(message),
+            Message::Form(message) => return self.form.update(message).map(Message::Form),
             Message::Wizard(message) => self.wizard.update(message),
             Message::Looks(message) => self.looks.update(message),
+            Message::System(message) => return self.system.update(message).map(Message::System),
             Message::Settings(message) => {
                 return self.settings.update(message).map(Message::Settings);
             }
@@ -281,7 +291,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 53] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -328,10 +338,12 @@ impl Page {
         Self::Print,
         Self::Title,
         Self::Dialog,
+        Self::Form,
         Self::Wizard,
         Self::Cards,
         Self::Seen,
         Self::Settings,
+        Self::System,
         Self::Looks,
     ];
 
@@ -508,6 +520,7 @@ impl Page {
                 "Mover filas",
             ],
             Self::Dialog => ["Dialogs", "Dialoge", "Dialogues", "Diálogos"],
+            Self::Form => ["Form", "Formular", "Formulaire", "Formulario"],
             Self::Seen => [
                 "Pictures and files",
                 "Bilder und Dateien",
@@ -528,6 +541,7 @@ impl Page {
                 "Asistente y espera",
             ],
             Self::Settings => ["Settings", "Einstellungen", "Réglages", "Ajustes"],
+            Self::System => ["System", "System", "Système", "Sistema"],
             Self::Looks => [
                 "As in rCommander",
                 "Wie in rCommander",
@@ -587,8 +601,10 @@ impl Page {
             Self::Dialog => dialog::view(app).map(Message::Dialog),
             Self::Cards => cards::view(app).map(Message::Cards),
             Self::Seen => seen::view(app).map(Message::Seen),
+            Self::Form => form::view(app).map(Message::Form),
             Self::Wizard => wizard::view(app).map(Message::Wizard),
             Self::Settings => settings::view(app).map(Message::Settings),
+            Self::System => system::view(app).map(Message::System),
             Self::Looks => looks::view(app).map(Message::Looks),
         }
     }
@@ -597,6 +613,7 @@ impl Page {
     pub fn over(self, app: &App) -> Option<Element<'_, Message>> {
         match self {
             Self::Dialog => dialog::over(app).map(|open| open.map(Message::Dialog)),
+            Self::Form => form::over(app).map(|open| open.map(Message::Form)),
             Self::Wizard => wizard::over(app).map(|open| open.map(Message::Wizard)),
             Self::Cards => cards::over(app).map(|open| open.map(Message::Cards)),
             Self::Names => names::over(app).map(|open| open.map(Message::Names)),

@@ -12,6 +12,7 @@ use iced_core::Point;
 use iced_core::Rectangle;
 use iced_core::text;
 use iced_widget::graphics::text::Paragraph;
+use iced_widget::graphics::text::cosmic_text::LayoutGlyph;
 
 use super::{
     Look,
@@ -52,6 +53,9 @@ impl Sheet<'_> {
         set(&self.block.slice(range), self.behind, self.look, way)
     }
 }
+
+/// A sign of a line: its bytes in the block, and where it starts and ends.
+pub(super) type Stand = (Range<usize>, Range<f32>);
 
 /// A piece of a line: words, or a picture. Its place is the text's own, not scrolled.
 #[derive(Debug, Clone)]
@@ -378,6 +382,31 @@ impl Flow {
         };
         Some((offset, line.wrapped && offset == line.to))
     }
+
+    /// The first byte, the top and the height of every line, and where its letters and pictures
+    /// stand.
+    pub(super) fn stands(&self) -> impl Iterator<Item = (usize, f32, f32, Vec<Stand>)> {
+        self.lines.iter().map(|line| {
+            let parts = self.parts[line.parts.clone()].iter();
+            let stands = parts.flat_map(stands).collect();
+            (line.from, line.top, line.height, stands)
+        })
+    }
+}
+
+/// Where the letters of `part` stand, or the picture it is.
+fn stands(part: &Part) -> Vec<Stand> {
+    let Some(words) = &part.words else {
+        return vec![(part.from..part.to, part.x..part.x + part.width)];
+    };
+    let runs = words.buffer().layout_runs();
+    let glyphs = runs.flat_map(|run| run.glyphs.iter());
+    let stand = |glyph: &LayoutGlyph| {
+        let left = part.x + glyph.x;
+        let bytes = part.from + glyph.start..part.from + glyph.end;
+        (bytes, left..left + glyph.w)
+    };
+    glyphs.map(stand).collect()
 }
 
 #[cfg(test)]

@@ -146,6 +146,24 @@ pub fn tools<Message>(
     ]
 }
 
+/// Chooses the column of the table here from top to bottom, or all that the selection touches, for a
+/// [`toolbar`](crate::toolbar::toolbar) beside the [`table_tools`]. It is on while columns are chosen. `name`
+/// is such as "Select column", `key` and `on_event` as with the [`tools`].
+#[must_use]
+pub fn select_column<Message>(
+    rich: &Rich,
+    name: impl Into<String>,
+    key: impl Fn(&str) -> Option<String>,
+    on_event: impl Fn(Event) -> Message,
+) -> Tool<Message> {
+    let editor = rich.editor();
+    let act = Event::Act(Action::Table(TableChange::SelectColumn));
+    let event = editor.table_here().map(|_| on_event(act));
+    let button = icon_button(Icon::Table, name, event).on(editor.columns_here().is_some());
+    let keys = "Alt+Shift+PageDown".parse::<Chord>();
+    Tool::new(button).keys(keys.map(|chord| chord.shown(key)).unwrap_or_default())
+}
+
 /// What the [`table_tools`] are called, in the language of the program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableWords {

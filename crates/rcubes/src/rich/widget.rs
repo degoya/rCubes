@@ -3,6 +3,7 @@
 mod draw;
 mod frames;
 mod hint;
+mod told;
 
 use std::time::Duration;
 
@@ -23,11 +24,12 @@ use iced_widget::text_input::Status;
 
 use super::block::{Editor, Event};
 use super::doc::picture::{Picture, fitted};
-use super::edit::{Move, Pos};
+use super::edit::{Move, Pos, TableChange};
 use super::keys::{self, Input};
 use super::view::{Grip, LinkAt, Look};
 use super::{Action, Image, Link};
 use crate::MAC;
+use crate::access;
 use crate::focus::Spot;
 use crate::side::{Room, Side};
 use crate::theme::{Colors, Rgb, Role, TEXT};
@@ -130,6 +132,8 @@ struct State {
     column: Option<usize>,
     /// The link under the pointer that a hint stands beside.
     link: Option<Pos>,
+    /// A hint stands beside the link that the caret is in, too: nobody writes there just now.
+    hints: bool,
     /// After Escape, Tab leads out of it.
     leaves: bool,
 }
@@ -142,6 +146,7 @@ impl Focusable for State {
     fn focus(&mut self) {
         let now = Instant::now();
         self.leaves = false;
+        self.hints = true;
         self.focus = Some(Focus {
             since: now,
             now,
@@ -243,6 +248,19 @@ impl<Message, R> Pane<'_, Message, R> {
     fn link_under(&self, bounds: Rectangle, at: Point) -> Option<LinkAt> {
         let inside = self.page(bounds).contains(at);
         inside.then(|| self.editor.rich.link_at(self.in_text(bounds, at)))?
+    }
+
+    /// The link that the caret is in, and the piece of it that is there, if that is in sight.
+    fn link_of_caret(&self, bounds: Rectangle) -> Option<LinkAt> {
+        let rich = self.editor.rich;
+        let (_, _, target) = rich.editor().link_here()?;
+        let caret = rich.view().caret(rich.editor().selection().caret);
+        // At its ends the caret is beside its letters.
+        [1.0, -1.0].into_iter().find_map(|beside| {
+            let link = rich.link_at(Point::new(caret.x + beside, caret.center_y()));
+            let is_seen = |link: &LinkAt| self.on_screen(link.piece, bounds).intersects(&bounds);
+            link.filter(|link| link.target == target && is_seen(link))
+        })
     }
 
     /// The first cell of the column over whose upper edge `at` of the window is.
@@ -458,6 +476,9 @@ impl<Message, R> Pane<'_, Message, R> {
         };
         let left = std::mem::replace(&mut state.leaves, false);
         let writes = self.writes();
+        if *key == Key::Named(Named::Escape) && std::mem::replace(&mut state.hints, false) {
+            shell.request_redraw();
+        }
         match key {
             // It goes back to how it was.
             Key::Named(Named::Escape) if matches!(state.held, Some(Held::Size { .. })) => {
@@ -492,12 +513,20 @@ impl<Message, R> Pane<'_, Message, R> {
                 Action::Go { .. } | Action::Vertical { .. } | Action::SelectAll
             ),
             Input::Copy | Input::CopyText | Input::Find | Input::Menu | Input::Follow => true,
-            Input::Cut | Input::Paste { .. } | Input::Link | Input::Font | Input::Size { .. } => {
-                false
-            }
+            Input::Cut
+            | Input::Paste { .. }
+            | Input::Link
+            | Input::Font
+            | Input::Size { .. }
+            | Input::Column => false,
         };
         if !reads && !writes {
             return false;
+        }
+        match &input {
+            Input::Act(Action::Go { .. } | Action::Vertical { .. }) => state.hints = true,
+            Input::Act(_) | Input::Cut | Input::Paste { .. } => state.hints = false,
+            _ => {}
         }
         match input {
             Input::Act(action) => self.act(action, shell),
@@ -540,6 +569,12 @@ impl<Message, R> Pane<'_, Message, R> {
                     return false;
                 };
                 self.act(action, shell);
+            }
+            Input::Column => {
+                if self.editor.rich.editor().table_here().is_none() {
+                    return false;
+                }
+                self.act(Action::Table(TableChange::SelectColumn), shell);
             }
             Input::Menu => {
                 let caret = self.caret(bounds);
@@ -771,6 +806,7 @@ where
             spot: None,
             column: None,
             link: None,
+            hints: false,
             leaves: false,
         })
     }
@@ -830,7 +866,11 @@ where
         // The text stands where it is seen, so there is nothing to move.
         let mut way = Scroll(self.editor.rich);
         operation.scrollable(None, page, content, Vector::ZERO, &mut way);
-        operation.traverse(&mut |_| {});
+        operation.traverse(&mut |operation| {
+            if access::hears_text(operation, bounds) {
+                self.tell(operation, bounds, state.focus.is_some());
+            }
+        });
     }
 
     fn update(
@@ -899,9 +939,11 @@ where
                         selection: selection.clone(),
                         text_size: None,
                     });
+                    state.hints &= content.is_empty();
                     shell.request_redraw();
                 }
                 input_method::Event::Commit(text) => {
+                    state.hints = false;
                     self.act(Action::Insert(text.clone()), shell);
                     shell.capture_event();
                 }
@@ -985,15 +1027,23 @@ where
             _ if self.writes() => self.paint_corner(renderer, &style, bounds),
             _ => {}
         }
-        if state.held.is_none()
-            && let Some(at) = cursor.position_over(bounds)
-        {
+        let over = cursor.position_over(bounds);
+        let over = over.filter(|_| state.held.is_none());
+        if let Some(at) = over {
             self.paint_column(renderer, &style, bounds, at);
+        }
+        let has_keys = state.focus.is_some_and(|focus| focus.window) && state.held.is_none();
+        let at_caret = has_keys && state.hints && self.editor.hint.is_some();
+        // What the pointer is on comes first.
+        let link = over
+            .and_then(|at| self.link_under(bounds, at))
+            .or_else(|| at_caret.then(|| self.link_of_caret(bounds)).flatten());
+        if let Some(link) = link {
             let [red, green, blue, _] = style.ground.into_rgba8();
             let danger = Colors::of(theme).get(Role::Danger);
             // fixed-colour: the ground of the look, as a colour of the theme
             let danger = danger.readable(&[Rgb([red, green, blue])], TEXT).into();
-            self.paint_hint(renderer, &style, danger, bounds, at);
+            self.paint_hint(renderer, &style, danger, bounds, link);
         }
         let room = self.room(bounds);
         if room.scrolls() {

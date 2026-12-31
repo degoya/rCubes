@@ -8,6 +8,11 @@ use iced_core::{Point, Rectangle, Size};
 /// So many points are a millimetre. 72 of them are an inch, as in every file for a printer.
 const POINTS: f32 = 72.0 / 25.4;
 
+/// So many millimetres in points, for a place on a page.
+pub const fn mm(long: f32) -> f32 {
+    long * POINTS
+}
+
 /// A sheet of paper, upright.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Paper {

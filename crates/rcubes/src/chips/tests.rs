@@ -9,6 +9,7 @@ use rcubes_test::{Element, Rig};
 use super::{Chip, Chips, Event};
 use crate::access::{self, Node, Role};
 use crate::focus::{Stop, Window};
+use crate::input::edit_menu::{english, kept_down};
 use crate::look;
 
 #[derive(Default)]
@@ -20,6 +21,8 @@ struct App {
     locked: bool,
     /// The program does nothing of what it hears.
     deaf: bool,
+    /// Its fields have a menu.
+    menu: bool,
 }
 
 fn chip(label: &String) -> Chip<'_> {
@@ -51,7 +54,12 @@ fn view(app: &App) -> Element<'_, Event> {
         field = field.look(look.clone());
     }
     let page = column![plain("First"), field, plain("Last")];
-    Window::new(page.spacing(10).padding(10)).into()
+    let window = Window::new(page.spacing(10).padding(10));
+    if app.menu {
+        window.field_menu(&english()).into()
+    } else {
+        window.into()
+    }
 }
 
 fn with(labels: &[&str], typed: &str) -> Rig<App, Event> {
@@ -709,4 +717,48 @@ fn ten_thousand_chips_are_fluent() {
     let time = std::time::Instant::now();
     let _ = rig.picture(&iced_core::Theme::Light, 1.0);
     println!("a picture: {:?}", time.elapsed());
+}
+
+#[test]
+fn the_field_behind_the_chips_has_the_menu() {
+    let mut rig = rig(&["One"], "");
+    rig.app.menu = true;
+    rig.frame();
+    let choose = |rig: &mut Rig<App, Event>, name: &str| {
+        let at = node(rig, name).bounds.center();
+        rig.click(at);
+    };
+    let is_open = |rig: &mut Rig<App, Event>| {
+        let nodes = nodes(rig);
+        nodes.iter().any(|node| node.info.role == Role::MenuItem)
+    };
+    rig.write("ab cd");
+    rig.named(Named::ContextMenu);
+    choose(&mut rig, "Undo");
+    assert_eq!(rig.app.typed, "ab ");
+    let field = node(&mut rig, "Labels").bounds;
+    let place = Point::new(field.x + field.width - 20.0, field.center_y());
+    rig.hold(place, Button::Right);
+    rig.let_go(Button::Right);
+    assert!(is_open(&mut rig));
+    // The first entry is Undo, and Enter is for the menu alone.
+    rig.named(Named::ArrowDown);
+    kept_down(Named::Enter)
+        .into_iter()
+        .for_each(|event| rig.send(event));
+    assert_eq!((rig.app.typed.as_str(), rig.app.labels.len()), ("", 1));
+    // Several at once become chips, as with the key.
+    rig.copy("two\nthree");
+    rig.named(Named::ContextMenu);
+    choose(&mut rig, "Paste");
+    assert_eq!(rig.app.labels, ["One", "two", "three"]);
+    rig.copy("four");
+    rig.named(Named::ContextMenu);
+    choose(&mut rig, "Paste");
+    assert_eq!(rig.app.typed, "four");
+    // A chip has none.
+    let chip = node(&mut rig, "One").bounds.center();
+    rig.hold(chip, Button::Right);
+    rig.let_go(Button::Right);
+    assert!(!is_open(&mut rig));
 }

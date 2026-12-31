@@ -58,6 +58,8 @@ pub(super) struct More {
     pub(super) inward: usize,
     /// Paler, behind the words.
     pub(super) detail: String,
+    /// It stands where the keys do.
+    detail_right: bool,
 }
 
 static NOTHING_MORE: More = More {
@@ -71,6 +73,7 @@ static NOTHING_MORE: More = More {
     depth: 0,
     inward: 0,
     detail: String::new(),
+    detail_right: false,
 };
 
 #[derive(Debug, Clone)]
@@ -208,6 +211,15 @@ impl<Message> Entry<Message> {
         self
     }
 
+    /// The [detail](Self::detail) stands at the right edge, where the keys do, and stays whole: without room
+    /// for both the label is shortened. So keep it short, such as the free space of a drive. The edge has
+    /// room for one thing: with keys to show, or a submenu, the detail stays behind the label.
+    #[must_use]
+    pub fn detail_right(mut self) -> Self {
+        self.add().detail_right = true;
+        self
+    }
+
     /// Moves the words in by so many steps, for entries below others as in a tree.
     #[must_use]
     pub fn inward(mut self, steps: usize) -> Self {
@@ -286,6 +298,13 @@ impl<Message> Entry<Message> {
     /// Whether there is a sign at its right edge for the menu that it leads to.
     pub(super) fn leads(&self) -> bool {
         matches!(self.does, Does::Open(_) | Does::Fold(_))
+    }
+
+    /// The detail, when it stands at the right edge.
+    pub(super) fn at_edge(&self) -> Option<&str> {
+        let more = self.more();
+        let is_there = more.detail_right && !more.detail.is_empty();
+        (is_there && self.shortcut.is_empty() && !self.leads()).then_some(more.detail.as_str())
     }
 
     fn add(&mut self) -> &mut More {
@@ -468,6 +487,7 @@ pub(super) fn signature<Message>(items: &[Item<Message>]) -> u64 {
                         .map(|(font, size)| (font, size.map(|size| size.0.to_bits())));
                     (font, more.sign.is_some(), more.acts, entry.hindrance()).hash(hasher);
                     (more.depth, more.inward, &more.detail, entry.fold()).hash(hasher);
+                    entry.at_edge().is_some().hash(hasher);
                     if let Some(items) = entry.opens() {
                         add(items, hasher);
                     }

@@ -5,6 +5,7 @@
 
 use std::{
     cell::{Ref, RefCell},
+    collections::HashSet,
     rc::Rc,
     sync::Arc,
 };
@@ -240,7 +241,7 @@ pub struct Rich {
     /// Its pictures. One that was taken out stays: undo brings it back.
     images: Vec<Image>,
     /// The addresses whose link was taken back: they stay text.
-    declined: Vec<String>,
+    declined: HashSet<String>,
     /// Addresses stay text.
     linkless: bool,
     /// The format painter is on: the format it took, and where.
@@ -517,7 +518,9 @@ impl Rich {
             self.declined.extend(editor.unlinked());
         }
         match links {
-            Some(span) if room && !self.linkless => _ = editor.link_addresses(span, &self.declined),
+            Some(span) if room && !self.linkless => {
+                _ = editor.link_unless(span, |address| self.declined.contains(address));
+            }
             _ => {}
         }
         if !on_screen {

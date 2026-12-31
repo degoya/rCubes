@@ -97,17 +97,20 @@
 - [Pads](Pads.md)
 - [Ring and spinner](Ring-and-spinner.md)
 - [Empty view, count, fold](Empty-view-count-and-fold.md)
+- [Loading, empty, error](Loading-empty-error.md)
 
 **Dialogs and pages**
 
 - [Card, frame, line](Card.md)
 - [Dialog and question](Dialog.md)
 - [Row of buttons](Row-of-buttons.md)
+- [Form](Form.md)
 - [Wizard and steps](Wizard-and-steps.md)
 - [Page of settings](Settings-page.md)
 - [Picture](Picture.md)
 - [Picture with notes](Picture-with-notes.md)
 - [Print preview](Print-preview.md)
+- [Printing](Printing.md)
 - [Zoom](Zoom.md)
 - [Place for files](Place-for-files.md)
 
@@ -123,5 +126,7 @@
 - [Distances and density](Distances-and-density.md)
 - [Look of your program](Look-of-your-program.md)
 - [Keyboard and focus](Keyboard-and-focus.md)
+- [Settings of the system](System-settings.md)
+- [Remembering a window](Remembering-a-window.md)
 - [Accessibility](Accessibility.md)
 - [Testing](Testing.md)

@@ -183,7 +183,13 @@ fn letter<M>(items: &[Item<M>], cursor: Option<usize>, event: &Event, initials: 
         let begins = |at: &usize| {
             let entry = items[*at].entry();
             entry.is_some_and(|entry| {
-                let first = entry.label.text.chars().next();
+                let mut signs = entry.label.text.chars();
+                let first = if initials {
+                    // A sign before the words, such as the one of a locked tab, is none of them.
+                    signs.find(|sign| sign.is_alphanumeric())
+                } else {
+                    signs.next()
+                };
                 let first = first.and_then(|first| first.to_lowercase().next());
                 first == Some(letter) || entry.also == Some(letter)
             })
@@ -327,5 +333,24 @@ mod tests {
         assert_eq!(press(Some(4), "e"), Some(Step::Stay(Some(6))));
         assert_eq!(press(Some(6), "e"), Some(Step::Stay(Some(4))));
         assert_eq!(press(Some(4), "x"), Some(Step::Stay(Some(4))));
+    }
+
+    #[test]
+    fn a_sign_before_the_words_is_passed_over_when_their_first_letter_counts() {
+        let items = [
+            entry("*docs", true),
+            entry("(2) Plans", true),
+            entry("Music", true),
+            entry("...", true),
+        ];
+        let press = |letter: &str, initials| {
+            let event = event(Key::Character(letter.into()), Modifiers::empty());
+            step(&items, None, &event, initials)
+        };
+        assert_eq!(press("d", true), Some(Step::Run(0)));
+        assert_eq!(press("2", true), Some(Step::Run(1)));
+        assert_eq!(press("p", true), Some(Step::Stay(None)), "only the first");
+        assert_eq!(press("m", true), Some(Step::Run(2)));
+        assert_eq!(press("d", false), Some(Step::Stay(None)), "as before");
     }
 }

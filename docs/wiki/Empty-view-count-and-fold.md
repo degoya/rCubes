@@ -69,6 +69,7 @@ The `density` is the height of the button and of the header, see [Distances and 
 
 - The header of a `collapsible` cannot have a letter, only Tab leads there.
 - Its words stay on one line. What does not fit ends in "…".
+- While the content is on its way, or when it could not be loaded, a pane shows something else: [Loading, empty, error](Loading-empty-error.md).
 - An `empty` pane fills its room. Inside of a `scrollable` put it into a `container` with a height.
 - In a pane that is too low for the words and the button, it scrolls.
 - The label of a `badge` says what is counted, but nobody sees it. So a word or an icon beside the number has to say it too.

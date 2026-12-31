@@ -480,6 +480,9 @@ struct Typing {
     fresh: bool,
     /// The program knows that somebody left it, and whether it has built a view since.
     left: Option<bool>,
+    /// The right button went down elsewhere while it had the keyboard, and the window may have given that
+    /// away since.
+    had: bool,
 }
 
 /// Gives the keyboard to the field.
@@ -555,6 +558,7 @@ where
             column: self.column,
             fresh: true,
             left: None,
+            had: false,
         })
     }
 
@@ -570,6 +574,7 @@ where
                 column: self.column,
                 fresh: true,
                 left: Some(true),
+                had: false,
             };
             tree.children.truncate(1);
         }
@@ -646,6 +651,10 @@ where
         };
         let typing = tree.state.downcast_mut::<Typing>();
         let mut has = has_focus(field, above, over, renderer);
+        if std::mem::take(&mut typing.had) && !has {
+            typing.left = Some(false);
+            shell.publish((self.say)(Naming::Left));
+        }
         if !has && typing.left == Some(true) {
             // Somebody left it, and the program keeps it: the name cannot be taken.
             let widget = field.as_widget_mut();
@@ -722,9 +731,14 @@ where
             Input::Mouse(mouse::Event::ButtonPressed(_))
                 | Input::Touch(touch::Event::FingerPressed { .. })
         );
-        if has && is_press && !has_focus(field, above, over, renderer) {
-            typing.left = Some(false);
-            shell.publish((self.say)(Naming::Left));
+        if has && is_press {
+            if has_focus(field, above, over, renderer) {
+                typing.had =
+                    *event == Input::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+            } else {
+                typing.left = Some(false);
+                shell.publish((self.say)(Naming::Left));
+            }
         }
         if let Some((key, modifiers, _)) = pressed
             && is_own(key, modifiers)

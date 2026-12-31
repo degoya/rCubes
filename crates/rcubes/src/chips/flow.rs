@@ -30,6 +30,7 @@ use crate::float::paint::{self, Set};
 use crate::float::typing::{Text, Written, text_in};
 use crate::float::{Face, REACH, is_press};
 use crate::focus::{Spot, Stop, holds_focus, key};
+use crate::input::edit_menu::Deed;
 use crate::list::{Extent, Hand, NOTCH, Wheel};
 use crate::look;
 use crate::text::{Cut, SHORTENED, shorten};
@@ -1067,6 +1068,17 @@ where
     ) {
         if self.moves.is_some() {
             self.carried(tree, event, layout, cursor, shell);
+        }
+        if self.end.is_field() {
+            let served = &mut typed(tree).served;
+            if served.swallows(event) {
+                shell.capture_event();
+                return;
+            }
+            // As the key does it.
+            if served.deed == Some(Deed::Paste) && self.paste(tree, clipboard, false, shell) {
+                typed(tree).served.deed = None;
+            }
         }
         if self.enabled && !shell.is_event_captured() && self.key(tree, event, clipboard, shell) {
             shell.capture_event();

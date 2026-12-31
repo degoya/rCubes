@@ -22,6 +22,11 @@ pub struct MenuStyle {
     pub keys: Color,
     /// The tick of an entry that is on.
     pub tick: Color,
+    /// The ground of an entry that is on, in a menu [without ticks](Menu::without_ticks). It lies below
+    /// `lit`, and it may be transparent.
+    pub on: Color,
+    /// The words on that ground.
+    pub on_text: Color,
     /// The ground of the entry that the pointer or the keyboard is on.
     pub lit: Color,
     /// The words on that ground.
@@ -49,6 +54,8 @@ impl MenuStyle {
             text,
             keys: muted,
             tick: text,
+            on: color(Role::Background),
+            on_text: text,
             lit: color(Role::Selection),
             lit_text: text,
             lit_border: Border::default().rounded(RADIUS),
@@ -105,6 +112,10 @@ pub struct Menu {
     pub(crate) drawn_keys: bool,
     pub(crate) lit_stays: bool,
     pub(crate) idle_closes: bool,
+    /// An entry that is on has a tick, else a ground of its own.
+    pub(crate) ticks: bool,
+    /// Beside that ground there is a bar at its left edge.
+    pub(crate) bar: bool,
     pub(crate) tick: Glyph,
     /// Behind an entry that opens a menu of its own, else a letter.
     pub(crate) deeper: Option<Glyph>,
@@ -148,6 +159,8 @@ impl Menu {
             drawn_keys: false,
             lit_stays: false,
             idle_closes: false,
+            ticks: true,
+            bar: true,
             tick: Icon::Confirm.into(),
             deeper: None,
             folds: (Icon::Unfold.into(), Icon::Expand.into()),
@@ -156,13 +169,14 @@ impl Menu {
     }
 
     /// Painted like this. Nothing but the colours tells where the keyboard is and what is
-    /// disabled: the ring and the dots of `rcubes` are off.
+    /// disabled: the ring, the dots and the bar of `rcubes` are off.
     pub fn new(style: impl Fn(&Theme) -> MenuStyle + 'static) -> Self {
         Self {
             paint: Paint::new(move |theme, ()| style(theme)),
             ring: false,
             dots: false,
             spot_edge: false,
+            bar: false,
             shaping: Shaping::default(),
             ..Self::usual(Density::default())
         }
@@ -351,6 +365,15 @@ impl Menu {
     #[must_use]
     pub fn at_ticked(mut self) -> Self {
         self.at_ticked = true;
+        self
+    }
+
+    /// An entry that is on has a ground of its own, `MenuStyle::on`, and no tick or dot, and there is no
+    /// column for them. For a menu of places, tabs or views, one of which holds now. With
+    /// [`at_ticked`](Self::at_ticked) the keyboard begins on it, and Enter there sends as on any other entry.
+    #[must_use]
+    pub fn without_ticks(mut self) -> Self {
+        self.ticks = false;
         self
     }
 

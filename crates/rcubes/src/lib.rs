@@ -39,6 +39,8 @@ pub mod filter;
 pub mod find;
 pub mod float;
 pub mod focus;
+pub mod form;
+pub mod geometry;
 pub mod icon;
 #[cfg(feature = "image")]
 pub mod image;
@@ -78,6 +80,8 @@ pub mod shortcut;
 mod side;
 pub mod split;
 pub mod status;
+#[cfg(feature = "system")]
+pub mod system;
 pub mod table;
 pub mod tabs;
 pub mod text;

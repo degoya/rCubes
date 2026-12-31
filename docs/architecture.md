@@ -20,11 +20,12 @@ What the parts are and why. Change this file together with the structure.
 | `pick` | a font out of the list that the program gives, and a path with a button to look for it. Neither reads the disk |
 | `focus` | Tab, the ring, arrows, letters, several windows |
 | `access` | label, role and state of every block |
+| `form` | which fields somebody has left, what is wrong with them, whether something has changed, and the way to the first fault |
 | `pads` | a grid of keys to hold, on top of `input::hold` |
 | `disc` | a large disc that a hand turns, with two zones |
 | `wave` | a sound as a picture, running or as a whole, with beats, flags and a part that repeats |
 | `meter` | how loud each channel is, for a program that gives new levels many times a second |
-| `notice` | bar of messages, toasts, progress, a ring that fills or turns, empty view, count, parts that fold |
+| `notice` | bar of messages, toasts, progress, a ring that fills or turns, a pane whose content is on its way, empty or not to be had, count, parts that fold |
 | `float` | what opens above the rest: tooltip, popover, menu, select, choice with a search |
 | `layout` | dialogs, rows of buttons, pages of settings, wizards and their steps |
 | `list` | rows of any content: which are in sight, what is chosen, the scroll bar, wheel, finger, keys and letters |
@@ -50,7 +51,9 @@ What the parts are and why. Change this file together with the structure.
 | `chart` | numbers as lines, areas and bars, the axes with round numbers, and what is painted anew when values come in |
 | `annotate` | the notes on a picture as data with their steps, which part may be cut out, and all of it as items of a board |
 | `board` | items that lie freely, what is in sight of them, what a drag would do, what pulls on the way, and the overview |
-| `print` | paper and margins in points, which pages are seen and how large as data, where lines end, the settings, and the pages as items of a board that is only looked at (`board/sheets.rs`) |
+| `print` | paper and margins in points, which pages are seen and how large as data, where lines end, the settings, and the pages as items of a board that is only looked at (`board/sheets.rs`). What is on a page is a list of texts, lines, areas and pictures (`print/page.rs`); the preview shows it, and `print/pdf.rs` writes a PDF from it, with each letter where the text engine of iced has put it |
+| `system` | what somebody has set in the system, as the program asks for it; only this module knows the package that reads it |
+| `geometry` | size, place and maximized of a window for the next start: when to save, and what cannot be opened |
 | `shortcut` | a shortcut as text, in words and in signs, and drawn as keys; recording one; which keys are possible next |
 | `look` | how a block looks and behaves where a program has a look of its own, one value for each block, with the style functions of iced. Without one nothing of it runs |
 
@@ -63,7 +66,7 @@ What the parts are and why. Change this file together with the structure.
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
 6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
 7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
-8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `board`, `chart`, `disc`, `knob`, `ring`, `timeline` and `wave` bring the canvas. So is a large block that most programs do without, such as `ribbon` and `code`, and one that needs a package of its own: `compare` brings `similar`, which is pure Rust and needs nothing more. `rcubes-test` is for tests and brings its own renderer and font.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `board`, `chart`, `disc`, `knob`, `ring`, `timeline` and `wave` bring the canvas. So is a large block that most programs do without, such as `ribbon` and `code`, and one that needs a package of its own: `compare` brings `similar`, which is pure Rust and needs nothing more, and `pdf` brings `krilla` and `open`, pure Rust with about twenty small packages. `rcubes-test` is for tests and brings its own renderer and font.
 9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
 10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
 
@@ -100,6 +103,10 @@ With 10,000 lines a key takes 1 ms and a new width 6 ms. A program that draws wi
 **Chips and filters are one widget** (`chips/flow.rs`). It measures each text once and draws and tells only what is in sight, so ten thousand chips cost little. A chip with the keyboard is a stop of its own before the field, and the field really has no focus then.
 
 **A shown password is known only to the field** (`input/beside.rs`). The program does not hear of it, so it cannot leave it open. What `access` gets says nothing of the text, and the system is told all the time that this is a secret field.
+
+**Undo goes the way of a key** (`input/past.rs`). The program owns the text, so a step is made of the text before and the one that the view shows afterwards, and whatever the program made of a key belongs to it. In a field for one line the earlier text goes into the field of iced as from the keyboard for Chinese and others (`input/edits.rs`), so the field and the program get it at once. A field for several lines has only actions (`input/area/edits.rs`): the place of the step is looked up in a copy of the text that is broken into the same lines, and the actions are tried out there first. If they lead elsewhere, the whole text is replaced.
+
+**The window tells its fields of their menu** with an operation, because fields stand inside of other blocks that know nothing of it. Without words nothing goes through the view.
 
 ## Dialogs and settings
 
@@ -139,6 +146,8 @@ A dialog covers the window, so it lies in a `stack` of the view. A tooltip, a po
 - **A choice with a search is a field with the list of a select.** The field keeps the focus and the letters, the list takes the arrows. Nobody would save what is typed, so the control keeps it. Only the rows in sight are measured, marked and reported. While the list is open each new view searches all options again, because they may be others: 7 ms with a hundred thousand.
 - **A palette is no overlay** but lies over the page as a dialog does. The program keeps its `Finder`, because it says which commands there are and which were used last. The page tells the finder how many entries fit, so a low window shows fewer and cuts none.
 - **Who keeps what is open:** the program for menus and popovers, because their content depends on it. A select keeps it itself, and so does a menu with its submenus: nobody would save that.
+- **A menu in which typing searches has no field.** It takes the keys before the menu does and hands them on one by one (`float/seek.rs`), because the program keeps the text and picks the entries. Several keys may come before the program has answered, so each says what it does and not what the text is now, and Enter waits until the entries for the text are there. The entries change under the menu, so it keeps its width and its side.
+- **A menu that asks a question** takes no click for 0.4 seconds, as a dialog. The program says so, because only it knows what is a question.
 - **A click belongs to the entry that it went down on.** When the entries change, the rows scroll or a submenu changes in between, it does nothing.
 
 ## A colour while somebody picks it

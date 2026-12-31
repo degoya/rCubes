@@ -15,6 +15,7 @@ use crate::theme::{Colors, Density};
 
 mod area;
 mod color;
+mod edits;
 mod fader;
 mod hold;
 #[cfg(feature = "knob")]

@@ -208,6 +208,23 @@ fn on_a_mac_option_goes_over_words_and_cmd_to_the_ends() {
 }
 
 #[test]
+fn alt_and_shift_with_the_page_keys_choose_a_column() {
+    let held = Modifiers::ALT | SHIFT;
+    for key in [Named::PageUp, Named::PageDown] {
+        for mac in [false, true] {
+            assert_eq!(named_on(key, held, mac), Some(Input::Column));
+            // What else they are is as before.
+            assert_eq!(named_on(key, Modifiers::ALT, mac), None);
+            assert!(matches!(
+                named_on(key, SHIFT, mac),
+                Some(Input::Act(Action::Vertical { extend: true, .. }))
+            ));
+        }
+        assert_eq!(named(key, CTRL | held), None);
+    }
+}
+
+#[test]
 fn alt_and_shift_with_the_arrows_size_what_is_here() {
     let size = |larger| Some(Input::Size { larger });
     let held = Modifiers::ALT | SHIFT;

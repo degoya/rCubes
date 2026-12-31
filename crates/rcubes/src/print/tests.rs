@@ -561,3 +561,39 @@ fn a_page_is_told_with_its_number_among_all() {
     let places: Vec<_> = cells.map(|node| node.info.state.position).collect();
     assert_eq!(places, [Some((5, 12))]);
 }
+
+#[test]
+fn what_writes_a_pdf_comes_only_with_its_feature() {
+    let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
+    let file = file.expect("the file of the package").replace("\r\n", "\n");
+    let part = |name: &str| {
+        let (_, rest) = file.split_once(&format!("[{name}]\n")).expect(name);
+        rest.split("\n[").next().unwrap_or_default()
+    };
+    for package in ["krilla", "open"] {
+        let line = part("dependencies")
+            .lines()
+            .find(|line| line.split([' ', '.']).next() == Some(package));
+        assert!(
+            line.is_some_and(|line| line.contains("optional = true")),
+            "{package}"
+        );
+        // `krilla?/…` only adds to what is there already.
+        let brings = |line: &&str| {
+            [
+                format!("\"dep:{package}\""),
+                format!("\"{package}\""),
+                format!("\"{package}/"),
+            ]
+            .iter()
+            .any(|name| line.contains(name))
+        };
+        let features: Vec<_> = part("features").lines().filter(brings).collect();
+        assert!(
+            features.len() == 1 && features[0].starts_with("pdf = "),
+            "{features:?}"
+        );
+    }
+    let with_pdf = |line: &str| line.contains("\"pdf\"") || line.starts_with("default");
+    assert!(!part("features").lines().any(with_pdf));
+}

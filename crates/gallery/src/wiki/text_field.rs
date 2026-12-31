@@ -1,8 +1,9 @@
 use iced::Task;
-use iced::widget::column;
+use iced::widget::{column, container};
 use iced::widget::operation::focus;
 use rcubes::Element;
-use rcubes::input;
+use rcubes::focus::Window;
+use rcubes::input::{self, EditMenu, EditWords};
 use rcubes::theme::space;
 
 #[derive(Default)]
@@ -52,9 +53,32 @@ fn update(letter: &mut Letter, message: Message) -> Task<Message> {
     Task::none()
 }
 
+/// The words in the language of the program. One menu serves all fields.
+fn edit_menu() -> EditMenu {
+    EditMenu::new(EditWords {
+        name: "Edit".to_owned(),
+        undo: "&Undo".to_owned(),
+        redo: "&Redo".to_owned(),
+        cut: "Cu&t".to_owned(),
+        copy: "&Copy".to_owned(),
+        paste: "&Paste".to_owned(),
+        delete: "&Delete".to_owned(),
+        select_all: "Select &all".to_owned(),
+    })
+    // With signs on a Mac. The function gives the names of the keys in another language.
+    .keys(|chord| chord.shown(|_key| None))
+}
+
+fn window(letter: &Letter) -> Element<'_, Message> {
+    let page = container(view(letter)).padding(16);
+    // What a program has round its content anyway.
+    Window::new(page).field_menu(&edit_menu()).into()
+}
+
 // Below: only for the picture and the test.
 
 use iced::keyboard::key::Named;
+use iced::keyboard::{Key, Modifiers};
 use rcubes::access;
 use rcubes_test::Rig;
 
@@ -66,6 +90,18 @@ fn open(name: &str) -> Rig<Letter, Message> {
         ..Letter::default()
     };
     Rig::new(letter, |letter| framed(view(letter)), update, (320.0, 176.0))
+}
+
+/// The keyboard is in the first field.
+fn with_menu() -> Rig<Letter, Message> {
+    let letter = Letter {
+        name: "Mia".to_owned(),
+        ..Letter::default()
+    };
+    let mut rig = Rig::new(letter, window, update, (320.0, 340.0));
+    rig.named(Named::Tab);
+    rig.press(Key::Named(Named::End), Modifiers::empty());
+    rig
 }
 
 /// A password, a unit and a disabled one.
@@ -97,6 +133,14 @@ pub fn pictures(shoot: &mut Shoot) {
         }
         rig.write("mia.example.org");
         rig.named(Named::Enter);
+        rig
+    });
+    shoot.all_looks("text-field-menu", || {
+        let mut rig = with_menu();
+        rig.copy("Max");
+        rig.write(" Example");
+        rig.press(Key::Named(Named::Home), Modifiers::SHIFT);
+        rig.named(Named::ContextMenu);
         rig
     });
     shoot.take("text-field-more", || {
@@ -132,4 +176,16 @@ fn enter_says_what_is_wrong_and_typing_takes_it_away() {
     assert_eq!(mail.info.description.as_deref(), Some("An @ is missing."));
     rig.write("@example.org");
     assert_eq!((&*rig.app.mail, rig.app.wrong), ("mia@example.org", false));
+}
+
+#[test]
+fn a_letter_too_much_is_taken_back_and_done_again() {
+    let mut rig = with_menu();
+    rig.write(" x");
+    rig.press(Key::Character("z".into()), Modifiers::COMMAND);
+    assert_eq!(rig.app.name, "Mia ");
+    rig.named(Named::ContextMenu);
+    let redo = rig.find("Redo");
+    rig.click(redo);
+    assert_eq!(rig.app.name, "Mia x");
 }

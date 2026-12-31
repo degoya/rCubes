@@ -17,13 +17,15 @@ mod widget;
 
 pub use block::{Editor, Event, editor};
 pub use content::{Action, Image, Link, Rich};
-pub use tools::{TableWords, Words, table_tools, tools};
+pub use tools::{TableWords, Words, select_column, table_tools, tools};
 pub use view::Vertical;
 
 #[cfg(all(test, feature = "html"))]
 mod arbitrary;
 #[cfg(all(test, feature = "html"))]
 mod hostile_tests;
+#[cfg(all(test, feature = "html"))]
+mod told_tests;
 #[cfg(all(test, feature = "html"))]
 mod widget_tests;
 

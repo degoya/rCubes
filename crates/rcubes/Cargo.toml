@@ -29,17 +29,23 @@ disc = ["iced_widget/canvas"]
 # To read and to write the text of the editor as HTML. It needs one small package more, which reads
 # the tags.
 html = ["rich", "dep:html5gum"]
-image = ["iced_widget/image"]
+image = ["iced_widget/image", "iced_graphics?/image", "krilla?/raster-images"]
 # The knob. It is drawn with the canvas of iced, which a program without one need not build.
 knob = ["iced_widget/canvas"]
+# The pages of the print preview as a PDF, and the viewer of the system for it. It is the only feature
+# that needs these two packages and what they bring.
+pdf = ["print", "dep:krilla", "dep:open"]
 # The print preview. It is a board with pages on it.
-print = ["board"]
+print = ["board", "dep:iced_graphics"]
 # The ring that shows a share, and the spinner. They are drawn with the canvas, too.
 ring = ["iced_widget/canvas"]
 # The editor for text with formats. It needs nothing more, but it is much code for a program without one.
 rich = []
 # The ribbon. It needs nothing more, but it is much code for a program without one.
 ribbon = []
+# What somebody has set in the system: less motion, high contrast, the accent colour. It needs one package
+# more, which brings others with it: D-Bus on Linux, the interfaces of the system on Windows and macOS.
+system = ["dep:mundy"]
 # The timeline. It keeps what it has painted, and only the canvas can do that.
 timeline = ["iced_widget/canvas"]
 # The waveform. A running one only moves what is painted, and only the canvas can do that.
@@ -52,7 +58,11 @@ all-features = true
 iced_core.workspace = true
 iced_runtime.workspace = true
 iced_widget.workspace = true
+iced_graphics = { workspace = true, optional = true }
 html5gum = { workspace = true, optional = true }
+krilla = { workspace = true, optional = true }
+mundy = { workspace = true, optional = true }
+open = { workspace = true, optional = true }
 similar = { workspace = true, optional = true }
 unicode-segmentation.workspace = true
 

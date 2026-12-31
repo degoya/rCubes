@@ -14,6 +14,8 @@ mod button;
 mod color;
 pub(crate) mod dots;
 mod drag;
+pub(crate) mod edit_menu;
+pub(crate) mod edits;
 mod ends;
 mod field;
 #[cfg(any(feature = "disc", feature = "wave"))]
@@ -28,6 +30,7 @@ mod link;
 mod numbers;
 mod opens;
 mod pair;
+pub(crate) mod past;
 mod radio;
 mod range;
 mod scale;
@@ -48,6 +51,7 @@ pub use button::{Button, Kind, button, color_button, icon_button};
 pub(crate) use button::{in_rail, ring_inside};
 pub use color::{ColorPicker, ColorWords, PickedColor, color_picker, remember_color};
 pub(crate) use dots::dotted_if;
+pub use edit_menu::{EditMenu, EditWords};
 pub(crate) use ends::Ends;
 pub use field::{Field, field, number};
 pub(crate) use field::{Opening, opening_field};
@@ -99,6 +103,14 @@ pub(crate) fn quietly<Message>(
     shell: &mut Shell<'_, Message>,
     update: impl FnOnce(&mut Shell<'_, ()>),
 ) -> bool {
+    !heard(shell, update).is_empty()
+}
+
+/// The same for a part with several messages, which only the block hears.
+pub(crate) fn heard<Message, Inner>(
+    shell: &mut Shell<'_, Message>,
+    update: impl FnOnce(&mut Shell<'_, Inner>),
+) -> Vec<Inner> {
     let mut said = Vec::new();
     let mut inside = Shell::new(&mut said);
     if shell.is_event_captured() {
@@ -115,5 +127,5 @@ pub(crate) fn quietly<Message>(
         shell.invalidate_widgets();
     }
     shell.request_redraw_at(inside.redraw_request());
-    !inside.is_empty()
+    said
 }

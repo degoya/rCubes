@@ -1,5 +1,5 @@
 use rcubes::Element;
-use rcubes::float::{Entry, Item, Menu};
+use rcubes::float::{Entry, Item, Menu, Typed};
 use rcubes::icon::Icon;
 use rcubes::input;
 
@@ -11,6 +11,9 @@ enum Message {
     Move(&'static str),
     Hidden(bool),
     CloseTab(&'static str),
+    Typed(Typed),
+    Sure,
+    CloseOthers,
 }
 
 fn items(hidden: bool) -> Vec<Item<Message>> {
@@ -58,6 +61,56 @@ fn all_tabs(open: bool, tabs: &[(&'static str, &'static str, usize)]) -> Element
     Menu::new(button, "All tabs", items, Message::Close).into()
 }
 
+const FOLDERS: [&str; 4] = ["/letters", "/letters/2026", "/pictures", "/work"];
+
+/// The folders that somebody was in. Typing searches, and the one that is open has a ground of its own.
+fn folders(open: bool, typed: &str, here: &str) -> Element<'static, Message> {
+    let fits = |path: &&str| path.to_lowercase().contains(&typed.to_lowercase());
+    let entry = |path: &'static str| {
+        let entry = Entry::new(path, Some(Message::Move(path)));
+        entry.checked(path == here).into()
+    };
+    let items = open.then(|| {
+        let mut items: Vec<_> = FOLDERS.into_iter().filter(fits).map(entry).collect();
+        if items.is_empty() {
+            items.push(Item::Heading("No such folder".to_owned()));
+        }
+        items
+    });
+    let button = input::button("Folders", Some(Message::Open)).stop().expanded(open);
+    Menu::new(button, "Folders", items, Message::Close)
+        .without_ticks()
+        .on_type(typed, Message::Typed)
+        .into()
+}
+
+/// Does what was typed with the text that the program keeps.
+fn typed(text: &mut String, typed: &Typed) {
+    typed.change(text);
+}
+
+/// A menu whose last entry shows a question in its place, with another page.
+fn tab_menu(open: bool, sure: bool) -> Element<'static, Message> {
+    let items = if sure {
+        vec![
+            Item::Heading("Close all other tabs?".to_owned()),
+            Entry::new("Close 4 tabs", Some(Message::CloseOthers)).into(),
+            Entry::new("Keep them", Some(Message::Close)).into(),
+        ]
+    } else {
+        let others = Entry::new("Close all others", Some(Message::Sure));
+        vec![
+            Entry::new("Copy", Some(Message::Copy)).into(),
+            others.stays().into(),
+        ]
+    };
+    let button = input::button("Tab", Some(Message::Open)).stop().expanded(open);
+    Menu::new(button, "Tab", open.then_some(items), Message::Close)
+        .page(usize::from(sure))
+        .asks(sure)
+        .into()
+}
+
 // Below: only for the picture and the test.
 
 use iced::keyboard::key::Named;
@@ -92,7 +145,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Close => app.open = false,
         Message::Hidden(on) => app.hidden = on,
         Message::CloseTab(name) => app.tabs.retain(|tab| tab.0 != name),
-        Message::Copy | Message::Move(_) => {}
+        _ => {}
     }
     app.sent.push(message);
     Task::none()
@@ -147,6 +200,19 @@ pub fn pictures(shoot: &mut Shoot) {
         rig
     });
     shoot.take("menu-tabs", tabs);
+    shoot.take("menu-search", || {
+        let mut rig = searched();
+        rig.named(Named::ArrowDown);
+        rig
+    });
+}
+
+/// The menu of the folders, open.
+fn searched() -> Rig<Other, Message> {
+    let mut rig = Rig::new(Other::default(), others, does, (400.0, 190.0));
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    rig
 }
 
 #[test]
@@ -181,4 +247,63 @@ fn a_right_click_opens_it_at_the_pointer() {
     rig.click(copy);
     let sent = [Message::Open, Message::Close, Message::Copy];
     assert_eq!(rig.app.sent, sent);
+}
+
+/// The menus that search and ask.
+#[derive(Default)]
+struct Other {
+    /// The one that asks, else the one of the folders.
+    asks: bool,
+    open: bool,
+    sure: bool,
+    text: String,
+    sent: Vec<Message>,
+}
+
+fn others(app: &Other) -> Element<'_, Message> {
+    framed(if app.asks {
+        tab_menu(app.open, app.sure)
+    } else {
+        folders(app.open, &app.text, "/work")
+    })
+}
+
+fn does(app: &mut Other, message: Message) -> Task<Message> {
+    match &message {
+        Message::Open => app.open = true,
+        Message::Close => (app.open, app.sure) = (false, false),
+        Message::Sure => app.sure = true,
+        Message::Typed(what) => typed(&mut app.text, what),
+        _ => {}
+    }
+    app.sent.push(message);
+    Task::none()
+}
+
+#[test]
+fn typing_searches_the_folders() {
+    let mut rig = searched();
+    rig.write("LET");
+    assert_eq!(rig.app.text, "LET");
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.sent.last(), Some(&Message::Move("/letters")));
+}
+
+#[test]
+fn the_second_click_does_not_answer_the_question() {
+    let app = Other {
+        asks: true,
+        ..Other::default()
+    };
+    let mut rig = Rig::new(app, others, does, (400.0, 230.0));
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    let at = rig.find("Close all others");
+    rig.click(at);
+    let at = rig.find("Close 4 tabs");
+    rig.click(at);
+    assert!(rig.app.open && rig.app.sent.last() == Some(&Message::Sure));
+    // The pointer is on it, and a key counts at once.
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.sent.last(), Some(&Message::CloseOthers));
 }

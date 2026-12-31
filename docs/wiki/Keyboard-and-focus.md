@@ -72,6 +72,7 @@ Each page of a block names its own keys. The ring shows for the keyboard. A clic
 | Name | What it does |
 | --- | --- |
 | `Window::new(content)` | Goes round everything in a window. Each window has its own. |
+| `.field_menu(&EditMenu)`, `.field_undo(false)` | A menu for the right mouse button in all text fields, and no undo in them, see [Undo and the menu](Text-field.md#undo-and-the-menu) |
 | `Marked::parse("&Save")` | Reads the letter out of a text. `&&` is a plain `&`. A plain text has no letter. |
 | `assign(&[…])` | Gives each text a letter that is still free, for texts in any language. When none is free, the text stays without one. |
 | `Label::new(marked)` | Draws a text whose letter is underlined while Alt is held. It stays on one line without `.wrap()`; `.size(size)` sets its size. |

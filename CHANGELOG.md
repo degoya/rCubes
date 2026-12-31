@@ -4,6 +4,45 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
+### Added
+
+- The text editor tells `access` what is in its text: `Role::Paragraph`, `Role::Heading` with its level, list items with their number, table cells with their place, links with their address, pictures with their words, and `access::Looks` for bold, italic, underlined, struck, raised and lowered words, each with its place in the window. `State::quoted` counts the quotes around it.
+- Undo in `input::field` and `input::text_area`: Ctrl+Z takes back what was written, word by word, Ctrl+Y and Ctrl+Shift+Z do it again, on a Mac with Cmd. It works in each field, also in a search, a dialog, a combo, behind chips, below a knob and in a ribbon. `Field::undo`, `TextArea::undo` and `focus::Window::field_undo` turn it off.
+- `input::EditMenu` with `input::EditWords`: a menu with undo, redo, cut, copy, paste, delete and select all for the right mouse button, the menu key and Shift+F10. `focus::Window::field_menu` gives it to all fields, those of a combo, of chips, of a knob and of a ribbon among them, `Field::menu` and `TextArea::menu` to one. Without the words there is no menu.
+- Alt+Shift+Page Up and Alt+Shift+Page Down in the text editor choose the column of the table that the caret is in, on a Mac with Option. `rich::select_column` is a tool for it.
+- The feature `system`: `system::now` and `system::changes` say what somebody has set in the system: less motion, high contrast and the accent colour, each only if the program asks for it. `Settings::colors` hands it on to the theme.
+- `Colors::with_accent`: the same colours with another accent, moved until it can be seen.
+- `Progress::still`: a row of dots in place of the part that runs to and fro.
+- `geometry`: a window opens again as large as it was closed, where it was, and maximized. `Geometry` is one line of text to save, `Keeper` says when. A place that is no longer on the screen gives way to its middle.
+- `notice::Pane`: what a pane shows while its content is not there. Grey placeholders that stand still, or a spinner, while it loads, and nothing for the first 0.3 seconds; one sentence when it is empty; a sign, the reason and "Try again" when it failed. `notice::blank` makes placeholders of your own.
+- `form::Form`: a form that says what is wrong when somebody leaves a field or sends it, and not with the first letter. The rules are one function of the program's data, also over several fields. Sending leads to the first fault, also when it is scrolled out of sight. The form knows whether something has changed, and waits for a slow check such as whether a name is taken.
+- `print::pdf`, with the new feature `pdf`: `Document::print` writes the pages as a PDF with text that can be searched, and opens it in the viewer of the system. The feature brings `krilla` and `open` and is off by default.
+- `print::Shown::draw` with `print::Page`, `Style` and `Line`: a page is said once, as texts, lines, areas and pictures, for the preview and for the PDF. `print::mm` makes points of millimetres.
+- `Menu::on_type` with `float::Typed`: typing searches in a menu. Letters choose nothing but come to the program, which leaves out what does not fit; the keyboard is on the first entry then. Escape clears the text first and closes only then.
+- `Menu::asks`: a menu that asks a question takes no click for 0.4 seconds, as a dialog does, and again with another `page`.
+- `Menu::without_ticks` and `look::Menu::without_ticks`: the entry that is on has a ground of its own in place of a tick and its column, and Enter on it sends. `MenuStyle` has `on` and `on_text` for it.
+- `Entry::detail_right`: the detail stands at the right edge and stays whole; the label is shortened first.
+- `look::Toasts` and `look::MessageBar`, for `Toasts::look` and `notice::Bar::look`: the ground, the edge, the sizes, the distances, the greatest width and the buttons of a program. With `Focus::Program` their buttons leave the keyboard to it.
+- `Toasts::replace`: a toast takes the place of the one that shows and does not wait for it, so "Undo" is always about what was done last.
+- `Notice::icon`: another icon than that of its kind.
+
+### Changed
+
+- A text field with the focus keeps Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z for itself. A program whose own undo is to answer there turns that of the fields off.
+- The hint of the text editor beside a link, `Editor::hint`, also shows while the caret is in the link and the editor has the keyboard, until somebody writes or presses Escape. `access` has its lines as the description of the link.
+- With `look::Menu::first_letters` the first letter or digit of the words counts, and a sign before it is passed over: D leads to `*docs`.
+- `MenuStyle` has two more colours. A program that names all of them ends with `..MenuStyle::of(theme)` now.
+
+### Fixed
+
+- `access::tree()` has the place where a tile is seen, also with `Tiles::like_scrollable` in a scrolled list. It was off by the distance it was scrolled.
+- `Field::on_leave` also comes when a letter with Alt leads elsewhere. Before, the field stayed open without the keyboard.
+- `rich`: a pasted text with more links than there is room for loses only those links. Its words lost bold, italic and all other formats, too.
+- `rich`: a text with very many addresses is pasted as quickly when the links of as many were taken back before.
+- `rich` and `print`: italic words are oblique where the machine has oblique fonts only. They stood upright.
+
 ## [0.7.1] - 2026-12-31
 
 ### Added

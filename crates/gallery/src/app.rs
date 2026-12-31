@@ -1,10 +1,12 @@
 //! The window of the gallery: one page per part of the library, in every look and language.
 
 use iced::widget::{Column, button, column, container, pick_list, row, scrollable};
-use iced::{Element, Fill, Length, Task, Theme, window};
+use iced::{Element, Fill, Length, Subscription, Task, Theme, window};
 use rcubes::access::Role;
 use rcubes::focus::{Stop, Window, neighbours};
+use rcubes::input::{EditMenu, EditWords};
 use rcubes::layout::over;
+use rcubes::shortcut::Chord;
 use rcubes::theme::{Colors, Design, space};
 
 use crate::pages::{self, Page};
@@ -33,6 +35,24 @@ const LANGUAGE: Texts = ["Language", "Sprache", "Langue", "Idioma"];
 /// One text in the order of `LANGUAGES`.
 pub type Texts = [&'static str; 4];
 
+const EDIT: Texts = ["Edit", "Bearbeiten", "Édition", "Edición"];
+const UNDO: Texts = ["&Undo", "&Rückgängig", "&Annuler", "&Deshacer"];
+const REDO: Texts = ["&Redo", "&Wiederholen", "&Rétablir", "&Rehacer"];
+const CUT: Texts = ["Cu&t", "&Ausschneiden", "&Couper", "Cor&tar"];
+const COPY: Texts = ["&Copy", "&Kopieren", "C&opier", "&Copiar"];
+const PASTE: Texts = ["&Paste", "&Einfügen", "Co&ller", "&Pegar"];
+const DELETE: Texts = ["&Delete", "&Löschen", "&Supprimer", "&Eliminar"];
+const SELECT_ALL: Texts = [
+    "Select &all",
+    "Alles &markieren",
+    "&Tout sélectionner",
+    "&Seleccionar todo",
+];
+const KEYS: [(&str, Texts); 2] = [
+    ("Ctrl", ["Ctrl", "Strg", "Ctrl", "Ctrl"]),
+    ("Delete", ["Delete", "Entf", "Suppr", "Supr"]),
+];
+
 #[derive(Default)]
 pub struct App {
     pub look: usize,
@@ -60,6 +80,12 @@ impl App {
         Task::none()
     }
 
+    /// Only the window tells something: the page of the system shows what a program would save of it.
+    fn subscription(&self) -> Subscription<Message> {
+        let events = rcubes::geometry::events().map(pages::system::Message::Window);
+        events.map(|event| Message::In(pages::Message::System(event)))
+    }
+
     pub fn theme(&self) -> Theme {
         let (name, colors) = self.colors();
         colors.theme(name)
@@ -74,6 +100,27 @@ impl App {
     /// The text in the chosen language.
     pub fn say(&self, texts: Texts) -> &'static str {
         texts[self.language]
+    }
+
+    /// For the right mouse button in every text field.
+    fn edit_menu(&self) -> EditMenu {
+        let say = |texts| self.say(texts).to_owned();
+        let language = self.language;
+        let name = move |key: &str| {
+            let known = KEYS.iter().find(|(name, _)| *name == key);
+            known.map(|(_, texts)| texts[language].to_owned())
+        };
+        EditMenu::new(EditWords {
+            name: say(EDIT),
+            undo: say(UNDO),
+            redo: say(REDO),
+            cut: say(CUT),
+            copy: say(COPY),
+            paste: say(PASTE),
+            delete: say(DELETE),
+            select_all: say(SELECT_ALL),
+        })
+        .keys(move |chord: &Chord| chord.shown(name))
     }
 
     pub fn view(&self) -> Element<'_, Message> {
@@ -125,7 +172,8 @@ impl App {
             scrollable(page).width(Fill).height(Fill),
         ];
         let open = self.page.over(self).map(|open| open.map(Message::In));
-        Window::new(over(window, open)).into()
+        let menu = self.edit_menu();
+        Window::new(over(window, open)).field_menu(&menu).into()
     }
 }
 
@@ -146,6 +194,7 @@ pub fn run() -> iced::Result {
     iced::application(App::default, App::update, App::view)
         .title("rCubes")
         .theme(App::theme)
+        .subscription(App::subscription)
         .font(rcubes::icon::FONT)
         .window(window::Settings {
             icon: crate::brand::window_icon(),

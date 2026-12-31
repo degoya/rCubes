@@ -45,6 +45,8 @@ pub(crate) enum Input {
     Size {
         larger: bool,
     },
+    /// The column of the table here, or those that the selection touches, from top to bottom.
+    Column,
 }
 
 /// The letter keys with Ctrl.
@@ -145,6 +147,7 @@ fn named_on_mac(key: Named, modifiers: Modifiers) -> Option<Input> {
     let action = match key {
         Named::ArrowLeft if cmd && option && !shift => return Some(Input::Size { larger: false }),
         Named::ArrowRight if cmd && option && !shift => return Some(Input::Size { larger: true }),
+        Named::PageUp | Named::PageDown if option && shift && !cmd => return Some(Input::Column),
         Named::ArrowLeft if cmd => to_end(Vertical::LineStart),
         Named::ArrowRight if cmd => to_end(Vertical::LineEnd),
         Named::ArrowUp if cmd => go(Move::Start),
@@ -223,6 +226,7 @@ pub(crate) fn of(event: &keyboard::Event, mac: bool) -> Option<Input> {
         match key {
             Key::Named(Named::ArrowLeft) => return Some(Input::Size { larger: false }),
             Key::Named(Named::ArrowRight) => return Some(Input::Size { larger: true }),
+            Key::Named(Named::PageUp | Named::PageDown) => return Some(Input::Column),
             _ => {}
         }
     }

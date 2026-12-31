@@ -7,6 +7,7 @@ use iced_runtime::Task;
 use iced_widget::{Space, column, scrollable};
 use rcubes_test::{Element, Rig};
 
+use super::super::edit_menu::{english, kept_down};
 use super::super::{Numbers, Separators, knob, knobs, slider};
 use super::nodes;
 use crate::access::{Node, Role};
@@ -27,6 +28,8 @@ struct App {
     disabled: bool,
     /// The program has the keyboard, and wants each end.
     program: bool,
+    /// Its fields have a menu.
+    menu: bool,
 }
 
 impl Default for App {
@@ -37,6 +40,7 @@ impl Default for App {
             sent: Vec::new(),
             disabled: false,
             program: false,
+            menu: false,
         }
     }
 }
@@ -69,7 +73,12 @@ fn view(app: &App) -> Element<'_, Message> {
         depth.fine(0.1).typed("Depth in percent", numbers)
     };
     let page = column![depth, Space::new().height(900)].padding(8);
-    Window::new(scrollable(page)).into()
+    let window = Window::new(scrollable(page));
+    if app.menu {
+        window.field_menu(&english()).into()
+    } else {
+        window.into()
+    }
 }
 
 fn rig(app: App) -> Rig<App, Message> {
@@ -425,6 +434,81 @@ fn a_number_can_be_typed() {
     rig.named(Named::Escape);
     rig.frame();
     assert_eq!(sent(&mut rig), []);
+}
+
+#[test]
+fn what_is_typed_for_a_number_is_taken_back() {
+    let mut rig = rig(App::default());
+    let at = field(&mut rig).bounds.center();
+    rig.click(at);
+    rig.write("42,5");
+    rig.press(Key::Character("z".into()), Modifiers::COMMAND);
+    rig.named(Named::Enter);
+    assert_eq!(sent(&mut rig), [], "it is the number of before");
+    rig.press(Key::Character("y".into()), Modifiers::COMMAND);
+    rig.named(Named::Enter);
+    assert_eq!(sent(&mut rig), [Change(42.5), End]);
+    // Who comes back finds no steps of the last time.
+    rig.named(Named::Tab);
+    rig.click(at);
+    rig.press(Key::Character("z".into()), Modifiers::COMMAND);
+    rig.named(Named::Enter);
+    assert_eq!(sent(&mut rig), []);
+}
+
+fn entries(rig: &mut Rig<App, Message>) -> Vec<Node> {
+    let nodes = nodes(rig).into_iter();
+    nodes
+        .filter(|node| node.info.role == Role::MenuItem)
+        .collect()
+}
+
+fn choose(rig: &mut Rig<App, Message>, name: &str) {
+    let entries = entries(rig);
+    let entry = entries.iter().find(|entry| entry.info.label == name);
+    let entry = entry.expect("an entry");
+    assert!(!entry.info.state.disabled, "{name}");
+    rig.click(entry.bounds.center());
+}
+
+#[test]
+fn the_field_of_a_knob_has_the_menu() {
+    let mut rig = rig(App {
+        menu: true,
+        ..App::default()
+    });
+    let at = field(&mut rig).bounds.center();
+    let right = |rig: &mut Rig<App, Message>| {
+        rig.hold(at, Button::Right);
+        rig.let_go(Button::Right);
+        assert_eq!(entries(rig).len(), 7);
+    };
+    // The number stands there at once, and all of it is marked, as after a click.
+    right(&mut rig);
+    choose(&mut rig, "Copy");
+    assert_eq!(rig.copied(), Some("70"));
+    assert!(field(&mut rig).focused);
+    rig.write("5");
+    rig.named(Named::ContextMenu);
+    kept_down(Named::Escape)
+        .into_iter()
+        .for_each(|event| rig.send(event));
+    rig.write("5");
+    rig.named(Named::Enter);
+    assert_eq!(sent(&mut rig), [Change(55.0), End]);
+    rig.copy("30");
+    rig.named(Named::ContextMenu);
+    // The last entry is Select all. The window is too low to show it at once.
+    rig.named(Named::End);
+    rig.named(Named::Enter);
+    rig.named(Named::ContextMenu);
+    choose(&mut rig, "Paste");
+    rig.named(Named::Enter);
+    assert_eq!(sent(&mut rig), [Change(30.0), End]);
+    rig.app.disabled = true;
+    rig.frame();
+    rig.hold(at, Button::Right);
+    assert!(entries(&mut rig).is_empty());
 }
 
 /// The press that ends the typing also begins the drag.

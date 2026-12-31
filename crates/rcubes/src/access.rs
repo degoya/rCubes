@@ -39,7 +39,7 @@ pub enum Role {
     MenuItem,
     /// The rows of a list or the entries of a select.
     List,
-    /// An entry of such a list.
+    /// An entry of such a list, or an item of a list in a text.
     ListItem,
     /// A named part of a window, such as a column beside its main part.
     Region,
@@ -73,8 +73,33 @@ pub enum Role {
     Progress,
     /// Words that explain what the pointer or the focus is on.
     Tooltip,
-    /// A picture. The label says what is on it.
+    /// A picture. The label says what is on it, if somebody wrote that down.
     Image,
+    /// A paragraph of a text. Its parts follow it.
+    Paragraph,
+    /// Words of a paragraph in one line that all look the same.
+    Text,
+    /// A line between two parts of a text.
+    Separator,
+}
+
+/// How words look, where that means something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+#[expect(clippy::struct_excessive_bools, reason = "independent switches")]
+pub struct Looks {
+    /// Bold letters.
+    pub bold: bool,
+    /// Slanted letters.
+    pub italic: bool,
+    /// A line under them.
+    pub underline: bool,
+    /// A line through them.
+    pub strike: bool,
+    /// Smaller and above the line.
+    pub superscript: bool,
+    /// Smaller and below the line.
+    pub subscript: bool,
 }
 
 /// How it is now. `None` is for what the control cannot be.
@@ -98,7 +123,8 @@ pub struct State {
     pub disabled: bool,
     /// What it holds is wrong. The description says why.
     pub invalid: bool,
-    /// What it holds, in words.
+    /// What it holds, in words. Of a link or a picture in a text it is the address it leads to, of an
+    /// item of a list its number or its dot.
     pub value: Option<String>,
     /// It takes several lines, so Enter begins a new one.
     pub multiline: bool,
@@ -108,10 +134,14 @@ pub struct State {
     pub letters: Option<String>,
     /// Which of how many it is, counted from 1, also of those that are not built.
     pub position: Option<(usize, usize)>,
-    /// How deep it is in a tree, counted from 1.
+    /// How deep it is in a tree or in a list of a text, or which heading it is, counted from 1.
     pub level: Option<usize>,
     /// The rows are sorted by this column, from small to large or the other way round.
     pub ascending: Option<bool>,
+    /// How many quotes it stands in, in a text.
+    pub quoted: usize,
+    /// How its words look, in a text.
+    pub looks: Looks,
 }
 
 /// All there is to say about a control. It may grow, so a program begins with [`new`](Self::new).
@@ -152,6 +182,15 @@ pub struct Node {
     pub bounds: Rectangle,
     /// Whether the keys go to it.
     pub focused: bool,
+    /// It is inside the control that is reported next.
+    inside: bool,
+}
+
+impl Node {
+    /// Whether it is a part of a text. The field around it is reported after it.
+    pub(crate) fn is_inside(&self) -> bool {
+        self.inside
+    }
 }
 
 /// Tells an operation about a control. A widget that is no stop calls it in its `operate`.
@@ -167,11 +206,45 @@ pub fn report(
         id: id.cloned(),
         bounds,
         focused,
+        inside: false,
     };
     operation.custom(id, bounds, &mut node);
 }
 
-/// Collects all controls in the order of the view.
+/// Asks an operation whether it wants to hear what is inside a text.
+#[cfg(feature = "rich")]
+struct Asks(bool);
+
+/// Whether an operation wants to hear what is inside a text. Only [`tree`] does: a long text is much
+/// to tell, and most operations look for something else.
+#[cfg(feature = "rich")]
+pub(crate) fn hears_text(operation: &mut dyn Operation, bounds: Rectangle) -> bool {
+    let mut asks = Asks(false);
+    operation.custom(None, bounds, &mut asks);
+    asks.0
+}
+
+/// Tells of a part of a text. A field reports itself after its content, and [`tree`] puts the parts
+/// behind it.
+#[cfg(feature = "rich")]
+pub(crate) fn report_inside(
+    operation: &mut dyn Operation,
+    bounds: Rectangle,
+    info: Info,
+    focused: bool,
+) {
+    let mut node = Node {
+        info,
+        id: None,
+        bounds,
+        focused,
+        inside: true,
+    };
+    operation.custom(None, bounds, &mut node);
+}
+
+/// Collects all controls in the order of the view. What is inside a control follows it, such as the
+/// rows of a list, or the paragraphs of a text with formats and their parts.
 pub fn tree() -> impl Operation<Vec<Node>> {
     Tree::default()
 }
@@ -179,6 +252,8 @@ pub fn tree() -> impl Operation<Vec<Node>> {
 #[derive(Default)]
 struct Tree {
     nodes: Vec<Node>,
+    /// What is inside the control that comes next.
+    parts: Vec<Node>,
     /// How far the content is scrolled. The view reports places without that.
     moved: Vector,
     /// The same for the scrollable whose content comes next.
@@ -205,10 +280,20 @@ impl Operation<Vec<Node>> for Tree {
     }
 
     fn custom(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Any) {
+        #[cfg(feature = "rich")]
+        if let Some(asks) = state.downcast_mut::<Asks>() {
+            asks.0 = true;
+            return;
+        }
         if let Some(node) = state.downcast_ref::<Node>() {
             let mut node = node.clone();
             node.bounds = node.bounds - self.moved;
-            self.nodes.push(node);
+            if node.inside {
+                self.parts.push(node);
+            } else {
+                self.nodes.push(node);
+                self.nodes.append(&mut self.parts);
+            }
         }
     }
 

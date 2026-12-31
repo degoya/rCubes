@@ -3,11 +3,17 @@
 //! Text in the size of the body is iced's own `text`.
 
 mod cut;
+#[cfg(any(feature = "print", feature = "rich"))]
+mod faces;
 mod hidden;
 mod shortened;
 
 pub use cut::Cut;
 pub(crate) use cut::shorten;
+#[cfg(all(test, any(feature = "print", feature = "rich")))]
+pub(crate) use faces::tests::only_oblique;
+#[cfg(any(feature = "print", feature = "rich"))]
+pub(crate) use faces::there;
 pub use hidden::{reveal, reveal_lines};
 #[cfg(test)]
 pub(crate) use shortened::measured;

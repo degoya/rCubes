@@ -7,7 +7,7 @@ use super::{
 };
 use crate::rich::{
     arbitrary::{self, Rng},
-    doc::{Color as Of, Document},
+    doc::{Color as Of, Document, Format},
     edit::{Change, Editor, Pos},
     graphemes,
 };
@@ -227,4 +227,14 @@ fn a_paragraph_s_room_and_frame_are_where_it_is_drawn() {
     // A line above alone moves no text in.
     let (_, view) = laid(&[(0, Set::Edges(Edges::TOP, true))]);
     assert!(view.rows()[0].start.abs() < 0.01 && view.rows()[0].ends.first);
+}
+
+#[test]
+fn italic_words_are_oblique_where_no_font_is_italic() {
+    let italic = Format {
+        italic: true,
+        ..Format::default()
+    };
+    let own = crate::text::only_oblique();
+    assert_eq!(font(&italic, own).style, iced_core::font::Style::Oblique);
 }

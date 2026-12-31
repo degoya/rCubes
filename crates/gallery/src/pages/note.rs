@@ -17,10 +17,10 @@ const LINES: Texts = [
 ];
 const NOTE: Texts = ["Note", "Notiz", "Note", "Nota"];
 const NOTE_HELP: Texts = [
-    "Grows up to 8 lines. Ctrl+Enter sends it.",
-    "Wächst bis auf 8 Zeilen. Strg+Eingabe schickt sie ab.",
-    "S’agrandit jusqu’à 8 lignes. Ctrl+Entrée l’envoie.",
-    "Crece hasta 8 líneas. Ctrl+Intro la envía.",
+    "Grows up to 8 lines. Ctrl+Enter sends it, Ctrl+Z takes back.",
+    "Wächst bis auf 8 Zeilen. Strg+Eingabe schickt sie ab, Strg+Z nimmt zurück.",
+    "S’agrandit jusqu’à 8 lignes. Ctrl+Entrée l’envoie, Ctrl+Z annule.",
+    "Crece hasta 8 líneas. Ctrl+Intro la envía, Ctrl+Z deshace.",
 ];
 const NOTE_TEXT: Texts = [
     "The room is on the second floor.\n\nPlease bring along:\n- the plans\n- the key",
@@ -279,6 +279,24 @@ mod tests {
         for language in 0..LANGUAGES.len() {
             let marked = assign(&LETTERS.map(|texts| texts[language]));
             assert!(marked.iter().all(|one| one.letter.is_some()), "{marked:?}");
+        }
+    }
+
+    #[test]
+    fn the_menu_of_a_field_speaks_every_language() {
+        for language in 0..LANGUAGES.len() {
+            let mut rig = rig(language, (1000.0, 700.0));
+            let at = rig.find(NOTE[language]) + iced::Vector::new(0.0, 40.0);
+            rig.hold(at, iced::mouse::Button::Right);
+            let all = rig.result(access::tree()).expect("the controls");
+            let entries: Vec<_> = all
+                .iter()
+                .filter(|node| node.info.role == access::Role::MenuItem)
+                .map(|node| node.info.label.as_str())
+                .collect();
+            assert_eq!(entries.len(), 7, "{entries:?}");
+            let copy = ["Copy", "Kopieren", "Copier", "Copiar"][language];
+            assert!(entries.contains(&copy), "{entries:?}");
         }
     }
 

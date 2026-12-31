@@ -21,23 +21,27 @@ pub fn lines<R: Renderer<Font = Font>>(
     size: impl Into<Pixels>,
     font: Font,
 ) -> Vec<String> {
-    // The text engine stops the program at a size of 0.
+    let set = (sane(size), font, Shaping::Advanced);
+    broken(text, width, |word| paint::width::<R>(word, set))
+}
+
+/// The text engine stops the program at a size of 0.
+pub(super) fn sane(size: impl Into<Pixels>) -> Pixels {
     let size = size.into().0;
-    let size = Pixels(if size.is_finite() {
+    Pixels(if size.is_finite() {
         size.clamp(0.1, 10_000.0)
     } else {
         1.0
-    });
-    let set = (size, font, Shaping::Advanced);
+    })
+}
+
+/// The lines of a text, with what says how wide some words are.
+pub(super) fn broken(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
     // Many words come again and again.
     let mut known: HashMap<&str, f32> = HashMap::new();
-    let mut wide = |word| {
-        *known
-            .entry(word)
-            .or_insert_with(|| paint::width::<R>(word, set))
-    };
+    let mut wide = |word| *known.entry(word).or_insert_with(|| measure(word));
     // A space at the end of a line has no width, so it is measured between two letters.
-    let space = paint::width::<R>("n n", set) - paint::width::<R>("nn", set);
+    let space = measure("n n") - measure("nn");
     let mut lines = Vec::new();
     for paragraph in text.lines() {
         let mut line = String::new();

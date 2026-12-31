@@ -2,17 +2,21 @@
 
 use iced_core::{Color, Font, Point, Rectangle, Size, Theme, border, renderer, text};
 
-use super::{Open, lead};
+use super::Open;
 use crate::float::{Entry, Item, paint};
 use crate::focus::{mark, place as label_place};
 use crate::icon::{Glyph, Pictures};
 use crate::input::dots;
 use crate::look::{self, BarStatus, Letters, MenuStyle, draw_bar};
 use crate::shortcut::caps;
-use crate::theme::{Colors, RADIUS, RING_WIDTH, Role};
+use crate::theme::{Colors, EDGE, RADIUS, RING_WIDTH, Role};
 
 /// The mark at the right of a menu that scrolls.
 const THUMB: f32 = 3.0;
+
+/// The bar beside the entry that is on, in a menu without ticks: how wide it is, and how far it is from the
+/// edge, inside of the ring.
+const BAR: (f32, f32) = (3.0, 3.0);
 
 /// How wide the parts of a menu are.
 pub(super) struct Columns {
@@ -40,7 +44,7 @@ impl Columns {
 impl<Message: Clone> Open<'_, Message> {
     pub(super) fn columns(&self, at: usize) -> Columns {
         let items = self.rows(at);
-        let lead = lead(items, self.icon().0 + self.shape.look.icon.1);
+        let lead = self.lead(items);
         let (mut words, mut keys) = (0.0_f32, 0.0_f32);
         for (item, (label, key)) in items.iter().zip(&self.state.levels[at].widths) {
             let lead = if matches!(item, Item::Entry(_)) {
@@ -93,19 +97,41 @@ impl<Message: Clone> Open<'_, Message> {
                 match &items[row] {
                     Item::Entry(entry) => {
                         let here = level.cursor == Some(row);
-                        if here || level.open == Some(row) {
-                            // The edge of the card stays to be seen beside it.
-                            let edge = if self.shape.typed.is_some() {
-                                (style.card.border.width - look.padding).max(0.0)
-                            } else {
-                                0.0
+                        let on = !look.ticks && entry.checked == Some(true);
+                        // The edge of the card stays to be seen beside it.
+                        let edge = if self.shape.typed.is_some() {
+                            (style.card.border.width - look.padding).max(0.0)
+                        } else {
+                            0.0
+                        };
+                        if on {
+                            let ground = renderer::Quad {
+                                bounds: place.shrink([0.0, edge]),
+                                border: border::rounded(style.lit_border.radius),
+                                ..renderer::Quad::default()
                             };
+                            renderer.fill_quad(ground, style.on);
+                        }
+                        if here || level.open == Some(row) {
                             let ground = renderer::Quad {
                                 bounds: place.shrink([0.0, edge]),
                                 border: style.lit_border,
                                 ..renderer::Quad::default()
                             };
                             renderer.fill_quad(ground, style.lit);
+                        }
+                        if on && look.bar {
+                            // Also on the entry that the pointer or the keyboard is on.
+                            let grounds = [Role::Background, Role::Surface, Role::Selection]
+                                .map(|role| colors.get(role));
+                            let ink = colors.get(Role::Accent).readable(&grounds, EDGE);
+                            let bar = Rectangle {
+                                x: place.x + BAR.1,
+                                y: place.y + 2.0 * BAR.1,
+                                width: BAR.0,
+                                height: place.height - 4.0 * BAR.1,
+                            };
+                            paint::fill(renderer, bar, BAR.0 / 2.0, ink.into());
                         }
                         if look.ring && here && deepest && !self.state.pointer {
                             let ring = renderer::Quad {
@@ -210,13 +236,16 @@ impl<Message: Clone> Open<'_, Message> {
             (style.disabled, style.disabled, style.disabled)
         } else if lit {
             (style.lit_text, style.keys, style.tick)
+        } else if !look.ticks && entry.checked == Some(true) {
+            (style.on_text, style.keys, style.tick)
         } else {
             (style.text, style.keys, style.tick)
         };
         let middle = place.center_y();
         let start = place.x + look.sides;
         let dot = entry.more().dot;
-        if entry.checked == Some(true) && dot {
+        let ticked = look.ticks && entry.checked == Some(true);
+        if ticked && dot {
             let side = (icon_size.0 * 0.4).round();
             let corner = Point::new(start + (icon_size.0 - side) / 2.0, middle - side / 2.0);
             let spot = Rectangle::new(corner, Size::new(side, side));
@@ -230,7 +259,7 @@ impl<Message: Clone> Open<'_, Message> {
             paint::write(renderer, words, set, (Point::new(x, middle), ink), place);
         };
         let words = start + columns.lead + indent;
-        if entry.checked == Some(true) && !dot {
+        if ticked && !dot {
             sign(start, look.tick, tick);
         }
         let end = place.x + place.width - covered - look.sides;
@@ -316,7 +345,7 @@ impl<Message: Clone> Open<'_, Message> {
             Letters::Always => true,
             Letters::Held => self.state.held,
             Letters::Never => false,
-        };
+        } && !self.state.seeks;
         if let Some(letter) = entry
             .label
             .at
@@ -354,7 +383,7 @@ impl<Message: Clone> Open<'_, Message> {
                 0.0
             };
             let at = Point::new(end - keys + after, middle);
-            if look.drawn_keys && !arrow {
+            if look.drawn_keys && !arrow && entry.at_edge().is_none() {
                 caps::draw(renderer, theme, &shown, set, (at, ink), place);
             } else {
                 paint::write(renderer, shown.into_owned(), set, (at, ink), place);

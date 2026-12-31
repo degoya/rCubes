@@ -17,6 +17,8 @@ use super::state::Change;
 use crate::Element;
 use crate::float::is_press;
 use crate::focus::{Edge, has_focus};
+use crate::input::edit_menu::Told;
+use crate::input::edits::Edits;
 use crate::look::FieldStatus;
 
 /// What a message is made of from what is typed.
@@ -76,12 +78,13 @@ impl<Message> Clone for Typing<'_, Message> {
 }
 
 impl Maker<'_> {
-    /// The field itself, without its frame.
+    /// The field itself, without its frame. `frame` says how much of that stands before it, and how high it is.
     pub(super) fn input<'a, T, Message, R>(
         &self,
         command: &Command<'a, Message>,
         typing: &Typing<'a, Message>,
         id: Id,
+        frame: (f32, f32),
     ) -> Made<'a, T, Message, R>
     where
         T: Clone + 'a,
@@ -124,6 +127,16 @@ impl Maker<'_> {
                     selection: look.paint.style(theme, ()).selection,
                 }
             });
+        let input = Edits {
+            field: input.into(),
+            text: typing.typed.clone().into(),
+            who: command.key(),
+            enabled: true,
+            secret: false,
+            shown: Default::default(),
+            frame: Some(frame),
+            own: Told::default(),
+        };
         Element::new(Typed {
             content: input.into(),
             holds: is_held.then(|| command.key()),
@@ -217,6 +230,8 @@ where
         if let Some(message) = self.on_escape.as_ref().filter(|_| has)
             && let Event::Keyboard(keyboard::Event::KeyPressed {
                 key: Key::Named(Named::Escape),
+                // Held down it may have closed the menu of the field before.
+                repeat: false,
                 ..
             }) = event
         {

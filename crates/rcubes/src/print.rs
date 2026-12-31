@@ -4,8 +4,13 @@
 //! itself, with the same code that writes the file for the printer. Only the pages in sight are
 //! painted, so a thousand of them cost no more than one.
 //!
-//! **Nothing here prints.** [`settings`] tells the program that somebody wants to, and the
-//! [`Setup`] says what.
+//! A page is said once with [`Shown::draw`], as texts, lines, areas and pictures on a [`Page`]. With
+//! the feature `pdf`, the module `pdf` writes the same pages to a file and opens it in the viewer of
+//! the system, and people print from there. With [`Shown::paint`] the program paints on the canvas
+//! itself, and writes its file itself.
+//!
+//! **Nothing here talks to a printer.** [`settings`] tells the program that somebody wants to print,
+//! and the [`Setup`] says what.
 //!
 //! The pages lie on a [`board`](mod@crate::board). It needs the feature `print`.
 //!
@@ -49,7 +54,10 @@
 
 mod form;
 mod lines;
+mod page;
 mod paper;
+#[cfg(feature = "pdf")]
+pub mod pdf;
 mod preview;
 #[cfg(test)]
 mod tests;
@@ -65,7 +73,8 @@ use crate::{Element, look};
 
 pub use form::{Changed, Form, Words, settings};
 pub use lines::lines;
-pub use paper::{Margins, Paper, Setup};
+pub use page::{Line, Page, Style};
+pub use paper::{Margins, Paper, Setup, mm};
 pub use preview::{Pages, Preview, Zoom};
 
 /// What somebody did with the pages, for [`Preview::update`].
@@ -104,6 +113,7 @@ pub struct Sheet {
 
 type Send<'a, Message> = Box<dyn Fn(Event) -> Message + 'a>;
 type Paint<'a, R> = Box<dyn Fn(&Sheet, &mut Frame<R>) + 'a>;
+type Draw<'a> = Box<dyn Fn(&Sheet, &mut Page) + 'a>;
 type Names<'a> = Box<dyn Fn(usize, usize) -> String + 'a>;
 
 /// The pages of a document, made by [`preview`].
@@ -115,6 +125,7 @@ where
     preview: &'a Preview,
     on_event: Send<'a, Message>,
     paint: Option<Paint<'a, R>>,
+    draw: Option<Draw<'a>>,
     names: Names<'a>,
     margins: bool,
     look: look::Board,
@@ -124,7 +135,7 @@ where
 }
 
 /// The pages of a document as they come out of the printer. The label says what it is to whoever
-/// cannot see it. They are empty until [`Shown::paint`] says what is on them.
+/// cannot see it. They are empty until [`Shown::draw`] or [`Shown::paint`] says what is on them.
 ///
 /// The paper is white in every look, because it is.
 pub fn preview<'a, Message, R>(
@@ -140,6 +151,7 @@ where
         preview,
         on_event: Box::new(on_event),
         paint: None,
+        draw: None,
         names: Box::new(|page, count| format!("Page {page} of {count}")),
         margins: false,
         look: look::Board::usual().radius(0.0),
@@ -153,8 +165,17 @@ impl<'a, Message, R> Shown<'a, Message, R>
 where
     R: geometry::Renderer,
 {
-    /// Paints a page. What goes beyond its edge is cut off. What is painted twice at the same place
-    /// lies in this order, but all texts lie above all areas.
+    /// Says what is on a page, with the same function that `pdf::Document` takes. So the preview and
+    /// the file show the same, and lines end at the same words. What goes beyond its edge is cut off.
+    #[must_use]
+    pub fn draw(mut self, draw: impl Fn(&Sheet, &mut Page) + 'a) -> Self {
+        self.draw = Some(Box::new(draw));
+        self
+    }
+
+    /// Paints a page on the canvas of iced, before [`Shown::draw`]. What goes beyond its edge is cut
+    /// off. What is painted twice at the same place lies in this order, but all texts lie above all
+    /// areas.
     ///
     /// The canvas may break a text elsewhere when it is enlarged. [`lines`] breaks it once for every
     /// zoom.
@@ -219,6 +240,7 @@ where
             on_event,
             names,
             paint,
+            draw,
             margins,
             ..
         } = own;
@@ -294,6 +316,16 @@ where
                         frame.scale(zoom);
                         paint(&sheet, frame);
                     });
+                }
+                if let Some(draw) = &draw {
+                    let mut page = Page::new(sheet);
+                    draw(&sheet, &mut page);
+                    page.show(
+                        frame,
+                        place.position() - iced_core::Point::ORIGIN,
+                        zoom,
+                        place,
+                    );
                 }
             });
         if let Some(id) = own.id {

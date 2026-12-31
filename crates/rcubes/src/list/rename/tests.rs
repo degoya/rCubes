@@ -31,6 +31,8 @@ struct App {
     typed: Option<(u32, String)>,
     /// The program keeps the field when somebody leaves it: the name cannot be taken.
     keeps: bool,
+    /// The fields have a menu.
+    menu: bool,
     search: String,
     said: Vec<Naming>,
     heard: Vec<Event<u32>>,
@@ -117,7 +119,11 @@ fn view(app: &App) -> Element<'_, Message> {
         let dialog = dialog("Rows", column![list].height(160)).close("Close", Message::Close);
         return Window::new(over(page, Some(dialog))).into();
     }
-    Window::new(column![search, list]).into()
+    let mut window = Window::new(column![search, list]);
+    if app.menu {
+        window = window.field_menu(&input::edit_menu::english());
+    }
+    window.into()
 }
 
 fn rig(kind: Kind) -> Rig<App, Message> {
@@ -303,6 +309,32 @@ fn whoever_goes_elsewhere_leaves_it_once_and_the_program_decides() {
                 "{way}: what was pressed has the keyboard"
             );
         }
+    }
+}
+
+#[test]
+fn a_right_click_elsewhere_leaves_it_once_too() {
+    for (keeps, menu, on_row) in [
+        (false, true, false),
+        (true, true, false),
+        (false, false, true),
+        (true, false, true),
+    ] {
+        let mut rig = rig(Kind::List);
+        rig.app.menu = menu;
+        begin(&mut rig, 2);
+        rig.app.keeps = keeps;
+        let place = if on_row {
+            row(&mut rig, 4)
+        } else {
+            Point::new(150.0, 40.0)
+        };
+        rig.hold(place, mouse::Button::Right);
+        rig.let_go(mouse::Button::Right);
+        rig.frame();
+        assert_eq!(rig.app.said, [Naming::Left], "{keeps} {on_row}");
+        assert_eq!(focused(&mut rig).len(), 1, "{keeps} {on_row}");
+        assert_eq!(rig.app.typed.is_some(), keeps, "{keeps} {on_row}");
     }
 }
 

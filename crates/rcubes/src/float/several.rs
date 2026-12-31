@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::hash::Hash;
+use std::marker::PhantomData;
 use std::rc::Rc;
 
 use iced_core::text::Renderer;
@@ -157,6 +158,7 @@ where
             look: several.look.field.clone(),
             arrow: several.look.room(),
             short: true,
+            says: PhantomData,
         };
         let live = Rc::<Live>::default();
         let mut content = Stop::field(typing, several.label.text)

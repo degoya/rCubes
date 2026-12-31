@@ -72,6 +72,8 @@ A field where something is wrong, one of a fixed height with more lines than it 
 | `.lines(3..=8)` | How many lines it shows at least and at most. In between it grows. `5..=5` is a fixed height. |
 | `.height(Length)` | The height in place of the lines. With `Fill` it takes all the room there is. |
 | `.width(Length)` | The width. Without a call it takes all the room there is. |
+| `.undo(false)` | Turns undo off for this field |
+| `.menu(&EditMenu)` | A menu for the right mouse button, for this field alone. The `focus::Window` gives one to all fields, see [Undo and the menu](Text-field.md#undo-and-the-menu). |
 | `.id(Id)` | The name for `focus` of iced |
 | `.look(look::Field)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 
@@ -87,6 +89,9 @@ A field where something is wrong, one of a fixed height with more lines than it 
 | Ctrl+Backspace, Ctrl+Delete, on a Mac Option | delete a word |
 | Ctrl+Home, Ctrl+End, on a Mac Option | go to the beginning and to the end of the text |
 | Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V, on a Mac Cmd | select everything, copy, cut, paste |
+| Ctrl+Z, on a Mac Cmd | takes the last step back |
+| Ctrl+Y, Ctrl+Shift+Z, on a Mac Cmd | does it again |
+| Menu key, Shift+F10 | open the menu at the caret, if there is one |
 | Escape | takes the focus away; in a dialog or a popover it closes that instead |
 | Alt and a letter, on a Mac Ctrl+Option | leads to the field, when the label marks a letter: `Marked::parse("&Note")`, see [Keyboard and focus](Keyboard-and-focus.md) |
 
@@ -97,7 +102,8 @@ A field where something is wrong, one of a fixed height with more lines than it 
 
 ## Take care
 
-- **There is no undo.** The editor of iced has none. A program that wants one keeps earlier texts itself.
+- **For undo the program gets actions as from any other key**: a click to the place, and what to put there. So it does each `Action` with the `Content` that it shows, as in the example, and needs nothing more.
+- A `Content` with another text has no steps to take back. A program that cleans up the text after each action makes a part of the step of it.
 - Send with Ctrl+Enter only what a button beside the field sends, too. Nobody sees the key, so name it in `.help(words)`.
 - Make a new `Content` only when another text comes, for example another letter. One that is made with each view loses the caret.
 - `access` gets the first 10,000 bytes of the text, and `…` when there is more.

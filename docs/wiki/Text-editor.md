@@ -9,7 +9,7 @@ Text with formats to write, such as a letter or a note: fonts, colours, lists, q
 It needs the feature `rich`, and `html` to read and to write HTML:
 
 ```toml
-rcubes = { version = "0.7", features = ["rich", "html"] }
+rcubes = { version = "0.8", features = ["rich", "html"] }
 ```
 
 ```rust
@@ -125,16 +125,20 @@ fn words() -> Words {
 | `.placeholder(words)` | Shown while there is no text |
 | `.zoom(percent)` | How large it is shown. The text itself stays the same. |
 | `.pictures()` | Draws the pictures. This needs the feature `image` of iced; without it, a frame shows their words. |
-| `.hint(lines)` | What stands beside a link under the pointer, such as where it goes. A line can be a warning. |
+| `.hint(lines)` | What stands beside a link, such as where it goes. A line can be a warning. It shows under the pointer, and at the caret while the editor has the keyboard. There it goes with the next letter and with Escape, so that it covers nothing that somebody writes. |
 | `.width(Length)`, `.height(Length)` | All the room without a call |
 | `.id(id)` | The name for `focus` |
 | `.look(look::Rich)` | [Your own look](Look-of-your-program.md) |
 
 `tools(rich, words, key, message)` gives the formats as tools for a [toolbar](Toolbar.md), each of them on where the caret is in text that has it. Leave out those you do not want, and add your own.
 
-`table_tools(rich, words, message)` does the same for tables, with your `TableWords`: insert one, add and delete rows and columns, draw its lines.
+`table_tools(rich, words, message)` does the same for tables, with your `TableWords`: insert one, add and delete rows and columns, draw its lines. `select_column(rich, name, key, message)` is one more tool, to choose the column of the table here.
 
 ## What the program does
+
+| Light | Dark |
+| --- | --- |
+| ![With `.hint` the address of a link stands below it, and a warning, because its text says another one, in light colours](pictures/rich-hint-light.png) | ![The same in dark colours](pictures/rich-hint-dark.png) |
 
 | Event | What it asks for |
 | --- | --- |
@@ -158,15 +162,34 @@ fn words() -> Words {
 | Ctrl+Shift+L | A list with bullets |
 | Ctrl+K, Alt+Enter | Asks for a link, opens the one at the caret |
 | Alt+Shift+Left, Alt+Shift+Right | Makes the chosen picture, or the column of the table here, smaller or larger |
+| Alt+Shift+Page Up, Alt+Shift+Page Down | Chooses the column of the table here. Shift and the arrows then add more. |
 | Ctrl+D, Ctrl+F | Asks for the font, and for the find bar |
 | Ctrl+Z, Ctrl+Y | Undo and redo |
 | Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V | Select all, copy, cut, paste |
 | Ctrl+Shift+C, Ctrl+Shift+V | Copy and paste without the formats |
 
-On a Mac it is the command key, and Option for words. A picture or a column changes its size there with Cmd+Option and the arrows.
+On a Mac it is the command key, and Option for words. A picture or a column changes its size there with Cmd+Option and the arrows, and Option+Shift+Page Up or Page Down chooses a column.
+
+## What is told of the text
+
+`access::tree()` has the field first, with the beginning of its text as its value. Behind it comes every paragraph, and behind each paragraph its parts, line by line as the window breaks them. Each has its place in the window, also when it is scrolled out of sight. The paragraph with the caret has `focused` while the editor has the keyboard.
+
+| In the text | What a `Node` says |
+| --- | --- |
+| A paragraph | `Role::Paragraph` with its words |
+| A heading | `Role::Heading` with `state.level` from 1 to 3. The title of the text has no level. |
+| An item of a list | `Role::ListItem` with `state.level`, and its number or dot in `state.value` |
+| A table | `Role::Grid`, then a `Role::Row` for each row and a `Role::GridCell` for each cell, with `state.position` |
+| A quote | `state.quoted` of everything in it: how many quotes are around it |
+| A horizontal line | `Role::Separator` |
+| Words in a line that look the same | `Role::Text` with `state.looks`, an `access::Looks`: `bold`, `italic`, `underline`, `strike`, `superscript`, `subscript` |
+| A link | `Role::Link` with its words, its address in `state.value`, and the lines of `.hint` in `description`. One that goes over two lines is told in two parts. |
+| A picture | `Role::Image` with its words. Without words the label is empty. When it is a link, its address is in `state.value`. |
+
+Colours, fonts and sizes are not told. The text is worked out only when somebody asks for the tree, not for a picture or a key.
 
 ## Take care
 
 - What was copied in the same program comes back with its formats. The clipboard of iced holds only text, so HTML and pictures of other programs have to come from your program, with `Action::Put` and `Action::Picture`.
-- Where the machine has no italic font, italic text stands upright.
+- Where the machine has no italic font, italic text takes an oblique one, and without that it stands upright.
 - HTML that is read loses everything that the editor cannot show, scripts among it.

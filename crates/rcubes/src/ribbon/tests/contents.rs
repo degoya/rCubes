@@ -1,6 +1,6 @@
 //! What the program puts into a ribbon, and commands outside of one.
 
-use iced_core::keyboard::{self, key::Named};
+use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::{Color, Font, Point, Theme};
 use iced_widget::row;
 use rcubes_test::Element;
@@ -762,4 +762,168 @@ fn a_picture_of_a_ribbon_looks_as_the_real_one() {
         rig.picture(&Theme::Light, 1.0)
     };
     assert!(look(|app| view(app, false)) == look(|app| view(app, true)));
+}
+
+/// The entries of the menu for the right mouse button, and whether they can be chosen.
+fn edits(rig: &mut super::small::SmallRig) -> Vec<(String, bool)> {
+    let names = [
+        "Undo",
+        "Redo",
+        "Cut",
+        "Copy",
+        "Paste",
+        "Delete",
+        "Select all",
+    ];
+    let nodes = rig.result(crate::access::tree()).unwrap_or_default();
+    let nodes = nodes
+        .into_iter()
+        .filter(|node| names.contains(&&*node.info.label));
+    nodes
+        .map(|node| (node.info.label, !node.info.state.disabled))
+        .collect()
+}
+
+fn right(rig: &mut super::small::SmallRig, label: &str) {
+    let nodes = rig.result(crate::access::tree()).unwrap_or_default();
+    let node = nodes.iter().find(|node| node.info.label == label);
+    let at = node.expect("a field").bounds.center();
+    rig.hold(at, iced_core::mouse::Button::Right);
+    rig.let_go(iced_core::mouse::Button::Right);
+}
+
+fn undo(rig: &mut super::small::SmallRig) {
+    rig.press(Key::Character("z".into()), Modifiers::COMMAND);
+}
+
+#[test]
+fn a_field_with_a_menu_takes_back_and_has_the_menu_of_fields() {
+    fn view(app: &Small) -> Element<'_, Message> {
+        let tabs = vec![Tab::new(Page::Home, "Home")];
+        let groups = vec![Group::new("Text").rows([[size(app)]])];
+        let ribbon = Ribbon::new(words(), &app.state, tabs, groups, Message::Ribbon);
+        let all = iced_widget::column![ribbon, iced_widget::Space::new().height(300)];
+        Window::new(all)
+            .field_menu(&crate::input::edit_menu::english())
+            .into()
+    }
+    let mut rig = open(600.0, view);
+    rig.app.state.open("size");
+    rig.frame();
+    rig.write("12");
+    undo(&mut rig);
+    assert_eq!(rig.app.text, "11", "what stood there");
+    rig.write("9");
+    assert_eq!(rig.app.text, "9", "and all of it was marked again");
+
+    right(&mut rig, "Size");
+    assert_eq!(edits(&mut rig).len(), 7);
+    assert_eq!(rig.app.state.opened(), Some("size"));
+    assert!(
+        labels(&mut rig).contains(&"14".to_owned()),
+        "the sizes stay"
+    );
+    // Beside the menu it opens anew, and nothing else closes.
+    let nodes = rig.result(crate::access::tree()).unwrap_or_default();
+    let field = nodes.iter().find(|node| node.info.label == "Size");
+    let field = field.expect("the field").bounds;
+    // Also on what the frame has round the letters.
+    for beside in [
+        field.center() - iced_core::Vector::new(8.0, 0.0),
+        Point::new(field.x + 4.0, field.center_y()),
+        Point::new(field.x + 12.0, field.y + 2.0),
+    ] {
+        rig.hold(beside, iced_core::mouse::Button::Right);
+        rig.let_go(iced_core::mouse::Button::Right);
+        assert_eq!(edits(&mut rig).len(), 7, "{beside:?}");
+        assert_eq!(rig.app.state.opened(), Some("size"));
+        assert_eq!(rig.app.text, "9");
+    }
+    for event in crate::input::edit_menu::kept_down(Named::Escape) {
+        rig.send(event);
+    }
+    assert!(edits(&mut rig).is_empty());
+    assert_eq!(
+        rig.app.state.opened(),
+        Some("size"),
+        "Escape was for the menu, also while it is held"
+    );
+    rig.named(Named::ContextMenu);
+    click(&mut rig, "Undo", 0);
+    assert_eq!(rig.app.text, "11");
+    // The keys of the sizes are as before.
+    rig.named(Named::ArrowDown);
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.log, ["12"]);
+    assert!(!rig.app.state.is_open());
+}
+
+#[test]
+fn a_field_with_a_panel_takes_back_and_has_the_menu_of_fields() {
+    fn view(app: &Small) -> Element<'_, Message> {
+        let font = Command::new("font", "Font", Icon::Info, None)
+            .panel(Panel::new("Fonts").led())
+            .plain_field(100.0, "Serif")
+            .typing(Typing::new(app.text.clone(), Message::Typed))
+            .id("font");
+        let groups = vec![Group::new("Text").rows([[font]])];
+        let tabs = vec![Tab::new(Page::Home, "Home")];
+        let ribbon = Ribbon::new(words(), &app.state, tabs, groups, Message::Ribbon);
+        let ribbon = ribbon.panel("font", || {
+            input::button("Mono", Some(Message::Do("Mono"))).into()
+        });
+        let all = iced_widget::column![ribbon, iced_widget::Space::new().height(300)];
+        Window::new(all)
+            .field_menu(&crate::input::edit_menu::english())
+            .into()
+    }
+    let mut rig = open(600.0, view);
+    rig.app.state.open("font");
+    rig.frame();
+    let focus = iced_core::widget::operation::focusable::focus::<()>("font".into());
+    rig.operate(&mut { focus });
+    rig.frame();
+    rig.write("Se x");
+    undo(&mut rig);
+    assert_eq!(rig.app.text, "Se ");
+    rig.named(Named::ContextMenu);
+    assert_eq!(edits(&mut rig).len(), 7);
+    rig.named(Named::Escape);
+    assert!(edits(&mut rig).is_empty());
+    assert_eq!(rig.app.state.opened(), Some("font"));
+    assert_eq!(focused(&mut rig).as_deref(), Some("Font"));
+    assert!(labels(&mut rig).contains(&"Mono".to_owned()));
+    rig.named(Named::ContextMenu);
+    click(&mut rig, "Undo", 0);
+    assert_eq!(rig.app.text, "");
+    assert!(labels(&mut rig).contains(&"Mono".to_owned()));
+}
+
+#[test]
+fn a_field_alone_takes_back_and_has_the_menu_of_fields() {
+    fn view(app: &Small) -> Element<'_, Message> {
+        let find = Command::new("find", "Find", Icon::Search, None)
+            .field(120.0, "")
+            .typing(Typing::new(app.text.clone(), Message::Typed));
+        let state = State::new(());
+        Window::new(Loose::new(find, &state, |_| Message::Panel))
+            .field_menu(&crate::input::edit_menu::english())
+            .into()
+    }
+    let mut rig = open(600.0, view);
+    click(&mut rig, "Find", 0);
+    rig.write("ab cd");
+    undo(&mut rig);
+    assert_eq!(rig.app.text, "ab ");
+    right(&mut rig, "Find");
+    click(&mut rig, "Undo", 0);
+    assert_eq!(rig.app.text, "");
+    // The icon in the frame belongs to the field.
+    let nodes = rig.result(crate::access::tree()).unwrap_or_default();
+    let field = nodes.iter().find(|node| node.info.label == "Find");
+    let field = field.expect("the field").bounds;
+    let icon = Point::new(field.x + 10.0, field.center_y());
+    rig.hold(icon, iced_core::mouse::Button::Right);
+    rig.let_go(iced_core::mouse::Button::Right);
+    assert_eq!(edits(&mut rig).len(), 7);
 }

@@ -93,6 +93,8 @@ pub(crate) enum Edge {
     Left,
     /// Whether what follows is the page of the step.
     Page(bool),
+    /// What follows is this part of a form, until `None`.
+    Part(Option<u64>),
     /// Whether what follows are the buttons of one row, for the arrows.
     Buttons(bool),
     /// The same for a bar of many commands, which is one stop for Tab.

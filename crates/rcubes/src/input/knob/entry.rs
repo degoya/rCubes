@@ -6,13 +6,14 @@ use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::text::{Alignment, Renderer};
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Event, Font, Layout, Length, Rectangle, Shell, Size, Theme, Widget, layout, mouse,
-    renderer,
+    Clipboard, Event, Font, Layout, Length, Rectangle, Shell, Size, Theme, Vector, Widget, layout,
+    mouse, overlay, renderer,
 };
 use iced_widget::TextInput;
 use iced_widget::text_input::State as Caret;
 
 use super::super::dots;
+use super::super::edits::{Around, Line, Served};
 use super::super::field::style;
 use super::super::steps::Steps;
 use super::super::{NumberError, Numbers};
@@ -24,8 +25,8 @@ pub(super) const PADDING: f32 = 3.0;
 /// A field that shows the value in words, and as a number while it has the focus. What is typed
 /// counts with Enter and when the focus goes. Escape drops it.
 pub(super) struct Entry<'a, Message, R: Renderer> {
-    /// Made when it is laid out: only then it is known what was typed.
-    pub input: Option<TextInput<'a, String, Theme, R>>,
+    /// Made when it is laid out: only then it is known what was typed. With what stands in it.
+    pub input: Option<(String, TextInput<'a, String, Theme, R>)>,
     /// Which knob it belongs to, so that what was typed does not go to another one at this place.
     pub who: u64,
     pub words: String,
@@ -42,6 +43,8 @@ struct Kept {
     who: u64,
     typed: Option<String>,
     focused: bool,
+    /// Undo and the menu.
+    served: Served,
 }
 
 type Written<R> = Caret<<R as Renderer>::Paragraph>;
@@ -68,6 +71,27 @@ impl<Message: Clone, R: Renderer> Entry<'_, Message, R> {
                 shell.publish(on_end.clone());
             }
         }
+    }
+}
+
+impl<'a, Message, R: Renderer<Font = Font>> Entry<'a, Message, R> {
+    fn make(&self, text: String) -> (String, TextInput<'a, String, Theme, R>) {
+        // no-label: the stop round it has the name
+        let input = TextInput::new("", &text)
+            .on_input_maybe(self.on_change.is_some().then_some(|text| text))
+            .padding([PADDING, space::TINY])
+            .width(self.width)
+            .align_x(Alignment::Center)
+            .style(|theme, status| style(&Colors::of(theme), false, status));
+        (text, input)
+    }
+
+    /// Whether the event opens the menu and gives it the keyboard with that. Then all of it is marked, as after
+    /// any other way in.
+    fn is_asked(&self, tree: &Tree, event: &Event, seen: bool) -> bool {
+        let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+        let kept = tree.state.downcast_ref::<Kept>();
+        *event == right && seen && kept.served.has_menu(true) && !is_focused::<R>(tree)
     }
 }
 
@@ -105,7 +129,9 @@ where
         if kept.who != self.who {
             kept.who = self.who;
             kept.typed = None;
+            kept.served.forgets();
         }
+        kept.served.settles(self.on_change.is_some());
     }
 
     fn size(&self) -> Size<Length> {
@@ -120,15 +146,9 @@ where
         } else {
             self.words.clone()
         };
-        // no-label: the stop round it has the name
-        let mut input = TextInput::new("", &text)
-            .on_input_maybe(self.on_change.is_some().then_some(|text| text))
-            .padding([PADDING, space::TINY])
-            .width(self.width)
-            .align_x(Alignment::Center)
-            .style(|theme, status| style(&Colors::of(theme), false, status));
+        let (text, mut input) = self.make(text);
         let node = input.layout(&mut tree.children[0], renderer, limits, None);
-        self.input = Some(input);
+        self.input = Some((text, input));
         node
     }
 
@@ -139,7 +159,9 @@ where
         renderer: &R,
         operation: &mut dyn Operation,
     ) {
-        if let Some(input) = &mut self.input {
+        let told = &mut tree.state.downcast_mut::<Kept>().served.told;
+        operation.custom(None, layout.bounds(), told);
+        if let Some((_, input)) = &mut self.input {
             let input: &mut dyn Widget<String, Theme, R> = input;
             input.operate(&mut tree.children[0], layout, renderer, operation);
         }
@@ -156,19 +178,30 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        let Some(input) = &mut self.input else {
-            return;
-        };
         if self.on_change.is_none() {
             // Nobody gets into it, also not with a click.
             let caret = tree.children[0].state.downcast_mut::<Written<R>>();
             caret.unfocus();
-            *tree.state.downcast_mut::<Kept>() = Kept {
-                who: self.who,
-                ..Kept::default()
-            };
+            let kept = tree.state.downcast_mut::<Kept>();
+            (kept.typed, kept.focused) = (None, false);
+            kept.served.forgets();
             return;
         }
+        if tree.state.downcast_mut::<Kept>().served.swallows(event) {
+            shell.capture_event();
+            return;
+        }
+        let taken = shell.is_event_captured();
+        let seen = cursor
+            .position_over(layout.bounds())
+            .is_some_and(|at| viewport.contains(at));
+        if !taken && self.is_asked(tree, event, seen) {
+            // The number takes the place of the words.
+            self.input = Some(self.make(self.numbers.write(self.value)));
+        }
+        let Some((shown, input)) = &mut self.input else {
+            return;
+        };
         let pressed = match event {
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: Key::Named(key),
@@ -178,10 +211,24 @@ where
         };
         let mut texts = Vec::new();
         let mut inner = Shell::new(&mut texts);
-        let child = &mut tree.children[0];
-        input.update(
-            child, event, layout, cursor, renderer, clipboard, &mut inner, viewport,
-        );
+        let line = Line {
+            field: input,
+            tree: &mut tree.children[0],
+            text: shown,
+            enabled: true,
+            whole: true,
+        };
+        let around = Around {
+            layout,
+            cursor,
+            renderer,
+            viewport,
+        };
+        let served = &mut tree.state.downcast_mut::<Kept>().served;
+        served.update(line, (event, taken), around, clipboard, &mut inner);
+        if inner.is_layout_invalid() {
+            shell.invalidate_layout();
+        }
         if inner.is_event_captured() {
             shell.capture_event();
         }
@@ -190,6 +237,8 @@ where
         let focused = is_focused::<R>(tree);
         let kept = tree.state.downcast_mut::<Kept>();
         if let Some(typed) = texts.pop() {
+            shown.clone_from(&typed);
+            kept.served.sees::<R>(&tree.children[0], &typed);
             kept.typed = Some(typed);
             shell.invalidate_layout();
         }
@@ -205,9 +254,10 @@ where
         }
         if std::mem::replace(&mut kept.focused, focused) != focused {
             // The number stands there in place of the words, or the other way round.
+            kept.served.forgets();
             shell.invalidate_layout();
             shell.request_redraw();
-            if focused && let Some(input) = &mut self.input {
+            if focused && let Some((_, input)) = &mut self.input {
                 let caret = tree.children[0].state.downcast_mut::<Written<R>>();
                 caret.select_all();
                 // The press goes on as a drag, and would choose less with the next small move.
@@ -236,7 +286,7 @@ where
         renderer: &R,
     ) -> mouse::Interaction {
         let input = self.input.as_ref();
-        input.map_or(mouse::Interaction::None, |input| {
+        input.map_or(mouse::Interaction::None, |(_, input)| {
             let input: &dyn Widget<String, Theme, R> = input;
             input.mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
         })
@@ -252,12 +302,24 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        if let Some(input) = &self.input {
+        if let Some((_, input)) = &self.input {
             let child = &tree.children[0];
             input.draw(child, renderer, theme, layout, cursor, None, viewport);
         }
         if self.on_change.is_none() {
             dots::draw(renderer, &Colors::of(theme), layout.bounds(), RADIUS);
         }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        _: &R,
+        _: &Rectangle,
+        moved: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, R>> {
+        let served = &mut tree.state.downcast_mut::<Kept>().served;
+        served.above(layout.position() + moved)
     }
 }

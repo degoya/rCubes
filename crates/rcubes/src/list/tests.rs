@@ -1279,3 +1279,126 @@ fn a_page_that_is_moved_sideways_stays_there() {
         assert_eq!(left(&mut rig), before);
     }
 }
+
+/// Who clicks where a row is told to be hits that row, whatever is scrolled.
+mod told_places {
+    use iced_core::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
+    use iced_widget::{container, scrollable, space};
+
+    use super::*;
+    use crate::table::{Column, Table, Width};
+    use crate::tiles::Tiles;
+    use crate::tree::{Level, Tree};
+
+    #[derive(Debug, Clone, Copy)]
+    enum Kind {
+        List,
+        Tiles { like_scrollable: bool },
+        Table,
+        Tree,
+    }
+
+    struct Page {
+        kind: Kind,
+        /// It stands in a page that scrolls.
+        nested: bool,
+        chosen: Chosen<usize>,
+    }
+
+    fn view(page: &Page) -> Element<'_, Event<usize>> {
+        let keys = Keys::new(100, |at| at);
+        let name = |at: usize| format!("Row {at}");
+        let words = move |at: usize| text(name(at)).size(12);
+        let chosen = &page.chosen;
+        let block: Element<'_, _> = match page.kind {
+            Kind::List => List::new("All", keys, chosen, name, move |at| words(at).into())
+                .on_event(|event| event)
+                .into(),
+            Kind::Tiles { like_scrollable } => {
+                let tile = move |at, _| words(at).into();
+                let tiles = Tiles::new("All", keys, chosen, name, tile)
+                    .on_event(|event| event)
+                    .shape(look::Tiles::new(90.0, 20.0).gap(10.0).lead(12.0));
+                if like_scrollable {
+                    tiles.like_scrollable().into()
+                } else {
+                    tiles.into()
+                }
+            }
+            Kind::Table => {
+                let columns = vec![Column::new((), "Name", Width::REST)];
+                let cell = move |at, (): &()| words(at).into();
+                Table::new("All", keys, chosen, columns, name, cell)
+                    .on_event(|event| event)
+                    .into()
+            }
+            Kind::Tree => {
+                let level = |_| Level {
+                    depth: 0,
+                    open: None,
+                };
+                Tree::new("All", keys, chosen, level, name, move |at| words(at).into())
+                    .on_event(|event| event)
+                    .into()
+            }
+        };
+        if !page.nested {
+            return Window::new(block).into();
+        }
+        let block = container(block).height(260);
+        let all = iced_widget::column![space().height(100), block, space().height(600)];
+        Window::new(scrollable(all).id("page")).into()
+    }
+
+    #[test]
+    fn a_row_is_told_where_it_is_seen() {
+        let kinds = [
+            Kind::List,
+            Kind::Tiles {
+                like_scrollable: false,
+            },
+            Kind::Tiles {
+                like_scrollable: true,
+            },
+            Kind::Table,
+            Kind::Tree,
+        ];
+        for (kind, nested) in kinds
+            .into_iter()
+            .flat_map(|kind| [(kind, false), (kind, true)])
+        {
+            let page = Page {
+                kind,
+                nested,
+                chosen: Chosen::default(),
+            };
+            let update = |page: &mut Page, event| {
+                let keys = Keys::new(100, |at| at);
+                page.chosen.follow(&event, Arrows::Choose, &keys);
+                Task::none()
+            };
+            let mut rig = Rig::new(page, view, update, (300.0, 300.0));
+            rig.wheel(Point::new(50.0, 200.0), -4.0);
+            if nested {
+                let to = AbsoluteOffset {
+                    x: None,
+                    y: Some(70.0),
+                };
+                let _: Option<()> = rig.result(scroll_to("page".into(), to));
+                rig.frame();
+            }
+            let nodes = rig.result(access::tree()).expect("at once");
+            let rows = nodes.iter().filter(|node| node.info.role == Role::Row);
+            let near = rows.min_by(|one, other| {
+                let far = |node: &Node| node.bounds.center().distance(Point::new(50.0, 160.0));
+                far(one).total_cmp(&far(other))
+            });
+            let row = near.expect("a row");
+            assert_ne!(row.info.label, "Row 0", "{kind:?}: it is scrolled");
+            rig.click(row.bounds.center());
+            let hit = rig.app.chosen.cursor().map(|at| format!("Row {at}"));
+            let hit = hit.as_deref();
+            assert_eq!(hit, Some(&*row.info.label), "{kind:?}, nested: {nested}");
+        }
+    }
+}

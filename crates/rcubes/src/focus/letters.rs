@@ -197,6 +197,14 @@ pub(crate) fn held(modifiers: Modifiers) -> bool {
     held_on(crate::MAC, modifiers)
 }
 
+/// Whether a key with these modifiers writes something. AltGr is Ctrl with Alt in Windows.
+pub(crate) fn writes(modifiers: Modifiers) -> bool {
+    let rest = modifiers - Modifiers::SHIFT;
+    rest.is_empty()
+        || rest == Modifiers::CTRL | Modifiers::ALT
+        || crate::MAC && rest == Modifiers::ALT
+}
+
 /// What the tests press together with a letter.
 #[cfg(test)]
 pub(crate) const HELD: Modifiers = if crate::MAC {

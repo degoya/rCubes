@@ -372,6 +372,26 @@ fn an_unknown_length_moves_only_in_sight() {
 }
 
 #[test]
+fn a_still_one_rests_and_is_told_from_every_share() {
+    fn view((amount, still): &(Amount, bool)) -> Element<'_, ()> {
+        Progress::new("Saving", *amount).still(*still).into()
+    }
+    let bar = |amount, still| {
+        let mut rig = Rig::new((amount, still), view, |_, ()| Task::none(), (200.0, 40.0));
+        let restless = rig.restless().is_some();
+        let theme = crate::theme::Colors::LIGHT.theme("light");
+        (restless, rig.picture(&theme, 2.0).1)
+    };
+    assert!(bar(Amount::Unknown, false).0, "it runs without a call");
+    let (restless, dots) = bar(Amount::Unknown, true);
+    assert!(!restless);
+    for amount in [Amount::Part(0.0), Amount::Part(1.0), Amount::Done] {
+        assert!(bar(amount, true).1 != dots, "{amount:?}");
+        assert!(bar(amount, true) == bar(amount, false), "{amount:?}");
+    }
+}
+
+#[test]
 fn progress_says_what_it_is_and_can_be_cancelled() {
     let mut rig = rig(App {
         progress: Some(Amount::Part(0.4)),

@@ -109,9 +109,11 @@ The style functions are those of iced: what you gave to `button(…).style(…)`
 | `look::Progress` | [Progress](Progress.md) | `girth`, `length` |
 | `look::Spinner` | [Ring and spinner](Ring-and-spinner.md) | `size` with the width and how thick the line is. Its colours are a `SpinnerStyle`; `SpinnerStyle::of(theme)` has the usual ones. A feature, as the ring is. |
 | `look::Wizard` | [Wizard](Wizard-and-steps.md) | Made of two `look::Button`, one for Finish and one for all others. `heading`, `reason` for what is missing, `gap` above the buttons, `cancel_first` for Cancel alone at the left, `steps_unseen` for a program that says the step in its page, `next_stays` for one that says what is missing only after Next. |
-| `look::Menu` | [Menu](Menu.md) | `row`, `padding`, `line`, `text`, `font`, `heading`, `icon`, `keys_gap`, `keys_text`, `keys_column`, `drawn_keys`, `width`, `highest`, `rest`, `underline`, `heading_down`, `thumb_gap`, `signs` for the tick and the arrow of an entry that opens more, `folds` for the two of a submenu that opens in place. Its colours are a `MenuStyle`; `MenuStyle::of(theme)` has the usual ones. |
+| `look::Menu` | [Menu](Menu.md) | `row`, `padding`, `line`, `text`, `font`, `heading`, `icon`, `keys_gap`, `keys_text`, `keys_column`, `drawn_keys`, `width`, `highest`, `rest`, `underline`, `heading_down`, `thumb_gap`, `signs` for the tick and the arrow of an entry that opens more, `folds` for the two of a submenu that opens in place. Its colours are a `MenuStyle`; `MenuStyle::of(theme)` has the usual ones. End yours with two dots and that call, because a later version may add some. |
 | `look::MenuBar` | [Menu bar](Menu-bar.md) | `title` for the height and the room at the sides, `spacing`, `menu_at` for the gap to the menu and to the edge of the window, `text`, `font`, `kerning`, `letters` to underline those of the titles always, `focus`. Made from a function that gets a `TitleStatus` and gives a `TitleStyle`, and the `look::Menu` of its menus. `TitleStyle::of(theme, status)` has the usual colours. |
 | `look::Tooltip` | [Tooltip](Tooltip.md) | `padding`, `text`, `font`, `widest`, `gap`, `edge`, `delay`, `pointer_only`, `stays` |
+| `look::Toasts` | [Toasts](Toasts.md) | `new` with the style of a container, `padding`, `spacing`, `margin`, `widest`, `fills`, `words` for the width of the words, `narrow`, `text`, `font`, `button`, `close` with its sign, `focus` |
+| `look::MessageBar` | [Message bar](Message-bar.md) | Made from a function for the ground and one for the colour of the icons, both get the `Kind`. `padding`, `spacing`, `lines`, `words` for the width of the words, `narrow`, `text`, `font`, `icon`, `button`, `more` with its `signs`, `close` with its sign and its `tip`, `focus` |
 | `look::Popover` | [Popover](Popover.md) | `padding`, `gap`, `above`, `centred`, `right`, and `bottom` to keep clear of the lower edge of the window |
 | `look::List` | [List](List.md) and the rows of a [Table](Table.md) | `row`, `heading`, `padding`, `around` for room that scrolls along, `line`, `notch`, `whole_rows`, `only_whole_rows`, `pointer`, `edge`, `on_release`, `opens_held`, `drag`, `focus`, and `bar` with a `Bar` or `scrollable` |
 | `look::Head` | The head of a [Table](Table.md) | `height`, `gap`, `inset`, `line`, `text`, `font`, `kerning`, `ring`, `keyless`, `tip`, and `arrow`, `arrow_at_edge` or `no_arrow`. Its colours are a `HeadStyle`, its titles take the style of a button. |
@@ -160,7 +162,8 @@ Menus differ most in what they do, so `look::Menu` has that, too:
 | `.ticked_stays()` | Choosing what is on already only closes the menu |
 | `.at_ticked()` | The keyboard begins on the entry that is on, and Enter there only closes the menu |
 | `.reasons_unseen()` | The reason of a disabled entry does not show, only a screen reader gets it |
-| `.first_letters()` | A letter goes to the entry that begins with it, and chooses it if there is only one |
+| `.first_letters()` | A letter goes to the entry that begins with it, and chooses it if there is only one. A sign before the first letter or digit, as in `*docs`, does not count. |
+| `.without_ticks()` | An entry that is on has the ground `on` and the words `on_text` of your `MenuStyle` in place of a tick, and there is no column for ticks. With `.at_ticked()` the keyboard begins on it, and Enter there sends. |
 
 A ribbon has these, all off until you call them:
 

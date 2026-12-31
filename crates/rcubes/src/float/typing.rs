@@ -1,16 +1,19 @@
 //! The field in which somebody types what is no state of the program yet.
 
+use std::marker::PhantomData;
+
 use iced_core::text::{LineHeight, Renderer, Shaping};
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Event, Font, Layout, Length, Rectangle, Shell, Size, Theme, Widget, layout, mouse,
-    renderer,
+    Clipboard, Event, Font, Layout, Length, Rectangle, Shell, Size, Theme, Vector, Widget, layout,
+    mouse, overlay, renderer,
 };
 use iced_widget::TextInput;
 use iced_widget::text_input::{State as Caret, Value};
 
 use super::paint;
 use crate::Element;
+use crate::input::edits::{Around, Line, Served};
 use crate::look;
 use crate::text::{Cut, shorten};
 
@@ -19,7 +22,7 @@ pub(crate) fn text_in(tree: &mut Tree) -> &mut Text {
 }
 
 /// The field. It keeps what was typed, because nobody would save that.
-pub(crate) struct Typing<'a, R: Renderer> {
+pub(crate) struct Typing<'a, Message, R: Renderer> {
     /// Made when it is laid out: only then it is known what was typed.
     pub input: Option<(String, TextInput<'a, String, Theme, R>)>,
     /// What it shows without the focus.
@@ -35,6 +38,8 @@ pub(crate) struct Typing<'a, R: Renderer> {
     pub arrow: f32,
     /// The value is shortened where it has too little room.
     pub short: bool,
+    /// It sends nothing itself. Its menu is one for these messages.
+    pub says: PhantomData<fn() -> Message>,
 }
 
 /// What stands in the field now.
@@ -43,11 +48,13 @@ pub(crate) struct Text {
     pub typed: String,
     /// It was typed since somebody looked.
     pub fresh: bool,
+    /// Undo and the menu.
+    pub served: Served,
 }
 
 pub(crate) type Written<R> = Caret<<R as Renderer>::Paragraph>;
 
-impl<R: Renderer<Font = Font>> Typing<'_, R> {
+impl<Message, R: Renderer<Font = Font>> Typing<'_, Message, R> {
     /// What shows in the place of what is typed.
     fn shows(&self, focused: bool) -> Option<Value> {
         let hides = !focused && self.given.is_none();
@@ -100,7 +107,7 @@ impl<R: Renderer<Font = Font>> Typing<'_, R> {
     }
 }
 
-impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_, R> {
+impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_, Message, R> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<Text>()
     }
@@ -108,7 +115,7 @@ impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_,
     fn state(&self) -> tree::State {
         tree::State::new(Text {
             typed: self.given.clone().unwrap_or_default(),
-            fresh: false,
+            ..Text::default()
         })
     }
 
@@ -121,8 +128,10 @@ impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_,
     }
 
     fn diff(&self, tree: &mut Tree) {
+        let text = text_in(tree);
+        text.served.settles(self.enabled);
         if let Some(given) = &self.given {
-            given.clone_into(&mut text_in(tree).typed);
+            given.clone_into(&mut text.typed);
         }
     }
 
@@ -155,6 +164,8 @@ impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_,
         renderer: &R,
         operation: &mut dyn Operation,
     ) {
+        let told = &mut text_in(tree).served.told;
+        operation.custom(None, layout.bounds(), told);
         if let Some((_, input)) = &mut self.input {
             let input: &mut dyn Widget<String, Theme, R> = input;
             input.operate(&mut tree.children[0], layout, renderer, operation);
@@ -172,7 +183,11 @@ impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_,
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        let text = tree.state.downcast_ref::<Text>();
+        let text = tree.state.downcast_mut::<Text>();
+        if text.served.swallows(event) {
+            shell.capture_event();
+            return;
+        }
         if self.input.as_ref().is_some_and(|(is, _)| *is != text.typed) {
             // What lies round it took something out of it since the last event.
             self.input = Some((text.typed.clone(), self.make(&text.typed)));
@@ -183,18 +198,34 @@ impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_,
         let mut texts = Vec::new();
         let mut inner = Shell::new(&mut texts);
         let child = &mut tree.children[0];
-        input.update(
-            child, event, layout, cursor, renderer, clipboard, &mut inner, viewport,
-        );
+        let line = Line {
+            field: input,
+            tree: child,
+            text: shown,
+            enabled: self.enabled,
+            whole: false,
+        };
+        let around = Around {
+            layout,
+            cursor,
+            renderer,
+            viewport,
+        };
+        let event = (event, shell.is_event_captured());
+        text.served
+            .update(line, event, around, clipboard, &mut inner);
+        if inner.is_layout_invalid() {
+            shell.invalidate_layout();
+        }
         if inner.is_event_captured() {
             shell.capture_event();
         }
         shell.request_redraw_at(inner.redraw_request());
         shell.request_input_method(inner.input_method());
         if let Some(typed) = texts.pop() {
-            let text = tree.state.downcast_mut::<Text>();
             shown.clone_from(&typed);
-            *text = Text { typed, fresh: true };
+            text.served.sees::<R>(&tree.children[0], &typed);
+            (text.typed, text.fresh) = (typed, true);
             shell.invalidate_layout();
         }
     }
@@ -232,13 +263,24 @@ impl<Message, R: Renderer<Font = Font>> Widget<Message, Theme, R> for Typing<'_,
             input.draw(child, renderer, theme, layout, cursor, value, viewport);
         }
     }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        _: &R,
+        _: &Rectangle,
+        moved: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, R>> {
+        text_in(tree).served.above(layout.position() + moved)
+    }
 }
 
-impl<'a, Message: 'a, R> From<Typing<'a, R>> for Element<'a, Message, R>
+impl<'a, Message: 'a, R> From<Typing<'a, Message, R>> for Element<'a, Message, R>
 where
     R: Renderer<Font = Font> + 'a,
 {
-    fn from(typing: Typing<'a, R>) -> Self {
+    fn from(typing: Typing<'a, Message, R>) -> Self {
         Self::new(typing)
     }
 }

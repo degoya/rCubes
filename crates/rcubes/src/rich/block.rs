@@ -130,9 +130,12 @@ impl<'a, Message, R> Editor<'a, Message, R> {
         self
     }
 
-    /// Lines that stand beside a link while the pointer is on it, such as where it goes and that
-    /// Ctrl and a click open it. `true` makes one a warning, as when the words name another
-    /// address than the link has.
+    /// Lines that stand beside a link, such as where it goes and that Ctrl and a click or Alt+Enter open it.
+    /// `true` makes one a warning, as when the words name another address than the link has.
+    ///
+    /// They show while the pointer is on the link, and while the caret is in it and the editor has the
+    /// keyboard. Whoever writes there is not covered: with a letter they go until the caret is moved again,
+    /// and with Escape, too. A screen reader hears them with the link.
     #[must_use]
     pub fn hint(mut self, hint: impl Fn(&Link) -> Vec<(String, bool)> + 'a) -> Self {
         self.hint = Some(Box::new(hint));

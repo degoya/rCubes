@@ -12,11 +12,14 @@ use iced_core::{
 
 use super::item::finish;
 use super::open::{Open, Pictured, Shape};
+use super::over::over;
+use super::seek::OnType;
 use super::state::{Hold, State};
-use super::{Item, REACH, is_press};
+use super::{Item, REACH, Typed, is_press};
 use crate::Element;
 use crate::access::{self, Role};
 use crate::icon::Pictures;
+use crate::input::edits::menu_open;
 use crate::look;
 use crate::theme::Density;
 
@@ -38,6 +41,8 @@ pub struct Menu<'a, Message, Renderer = iced_widget::Renderer> {
     page: usize,
     field: Option<Field<Message>>,
     pictures: Option<Pictures<'a, Renderer>>,
+    on_type: Option<(String, OnType<'a, Message>)>,
+    asks: bool,
 }
 
 /// The field that a menu stands at. It keeps the keyboard and all letters.
@@ -66,6 +71,8 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
             page: 0,
             field: None,
             pictures: None,
+            on_type: None,
+            asks: false,
         }
     }
 
@@ -119,6 +126,41 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
         self
     }
 
+    /// Typing searches: letters, digits and signs choose no entry but come as [`Typed`], and so does
+    /// Backspace. The program keeps the text, gives it back as `typed` and leaves out the entries that do not
+    /// fit. Then the keyboard is on the first one that can be chosen. While something is typed Space belongs
+    /// to it, and Escape clears it; only the next Escape closes the menu.
+    ///
+    /// The menu shows no field. It keeps its width and its side while the entries change. The entries have no
+    /// letters of their own, also not with Alt.
+    #[must_use]
+    pub fn on_type(
+        mut self,
+        typed: impl Into<String>,
+        message: impl Fn(Typed) -> Message + 'a,
+    ) -> Self {
+        self.on_type = Some((typed.into(), Box::new(message)));
+        self
+    }
+
+    /// Whether the menu asks a question, such as "Close all other tabs?". Then it takes no click and no
+    /// finger for 0.4 seconds, as a dialog does: the second click of a double click would answer what nobody
+    /// has read. Keys count at once. The time begins anew with another [`page`](Self::page).
+    #[must_use]
+    pub fn asks(mut self, asks: bool) -> Self {
+        self.asks = asks;
+        self
+    }
+
+    /// The entry that is [on](super::Entry::checked) has a ground of its own in place of a tick, and there is
+    /// no column for ticks. The keyboard begins on it, and Enter there sends as on any other entry. A program
+    /// with a look of its own has [`look::Menu::without_ticks`] for it.
+    #[must_use]
+    pub fn without_ticks(mut self) -> Self {
+        self.look = self.look.without_ticks().at_ticked();
+        self
+    }
+
     /// Makes the [pictures](super::Entry::picture) of its entries, also of those in its submenus. They
     /// are as large as its icons, which [`look::Menu::icon`] says.
     #[must_use]
@@ -148,6 +190,13 @@ impl<Message, Renderer> Menu<'_, Message, Renderer> {
             Some(field) => state.types(items, &field.typed),
             None => {}
         }
+        match &self.on_type {
+            // Else all keys are the program's.
+            Some((typed, _)) if self.look.keyboard => state.seek(items, typed),
+            _ => state.seeks = false,
+        }
+        let since = state.asked.unwrap_or_else(crate::clock::now);
+        state.asked = self.asks.then_some(since);
     }
 }
 
@@ -319,8 +368,16 @@ where
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds() + moved;
+        let child = &mut tree.children[0];
         match &self.items {
             Some(items) if state.open => {
+                // The menu of the field itself, for the right mouse button.
+                let edit = (self.field.is_some() && menu_open(child))
+                    .then(|| {
+                        let content = self.content.as_widget_mut();
+                        content.overlay(child, layout, renderer, viewport, moved)
+                    })
+                    .flatten();
                 let open = Open {
                     face: match state.anchor {
                         Some(anchor) => anchor + Vector::new(bounds.x, bounds.y),
@@ -342,14 +399,20 @@ where
                         roles: (Role::Menu, Role::MenuItem),
                     },
                 };
-                Some(match &self.pictures {
-                    Some(pictures) => overlay::Element::new(Box::new(Pictured { open, pictures })),
-                    None => overlay::Element::new(Box::new(open)),
-                })
+                let on_type = self.on_type.as_ref().map(|(_, on_type)| on_type);
+                let open = match (self.pictures.as_ref(), on_type) {
+                    (None, None) => overlay::Element::new(Box::new(open)),
+                    (pictures, on_type) => overlay::Element::new(Box::new(Pictured {
+                        open,
+                        pictures,
+                        on_type,
+                    })),
+                };
+                over(Some(open), edit, bounds)
             }
             _ => {
                 let content = self.content.as_widget_mut();
-                content.overlay(&mut tree.children[0], layout, renderer, viewport, moved)
+                content.overlay(child, layout, renderer, viewport, moved)
             }
         }
     }

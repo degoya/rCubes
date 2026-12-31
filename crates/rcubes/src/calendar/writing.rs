@@ -8,6 +8,7 @@ use super::entry::Slot;
 use super::scene::Hit;
 use super::widget::{Frame, State};
 use super::{Chosen, Event};
+use crate::focus::writes;
 
 /// The most letters of a title.
 const MOST: usize = 500;
@@ -17,14 +18,6 @@ pub(super) enum Writing<Key> {
     New { slot: Slot, text: String },
     /// Another one for this event.
     Name { key: Key, text: String, was: String },
-}
-
-/// Whether a key with these modifiers writes something. AltGr is Ctrl with Alt in Windows.
-fn writes(modifiers: Modifiers) -> bool {
-    let rest = modifiers - Modifiers::SHIFT;
-    rest.is_empty()
-        || rest == Modifiers::CTRL | Modifiers::ALT
-        || crate::MAC && rest == Modifiers::ALT
 }
 
 /// What a key writes, without spaces alone and signs that nobody sees.

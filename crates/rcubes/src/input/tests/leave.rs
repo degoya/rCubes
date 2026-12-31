@@ -1,6 +1,9 @@
 use iced_widget::column;
 
+use super::super::edit_menu::english;
+use super::edits::right;
 use super::*;
+use crate::list::{Chosen, Keys, List};
 
 #[derive(Default)]
 struct Typing {
@@ -9,6 +12,9 @@ struct Typing {
     bare: bool,
     /// Disabled, with a look: without one it loses the focus with its dotted edge.
     locked: Option<bool>,
+    /// The window has a menu for its fields.
+    menu: bool,
+    chosen: Chosen<usize>,
 }
 
 fn view(app: &Typing) -> Element<'_, &'static str> {
@@ -25,8 +31,17 @@ fn view(app: &Typing) -> Element<'_, &'static str> {
     if !app.bare {
         width = width.on_cancel("cancel");
     }
-    let page = column![width, button("Next", Some("next"))];
-    Window::new(page.spacing(20)).into()
+    let other = field("Height", "").on_input(|_| "other");
+    let line = |at: usize| iced_widget::text(format!("row {at}")).into();
+    let name = |at: usize| format!("row {at}");
+    let rows =
+        List::new("Rows", Keys::new(3, |at| at), &app.chosen, name, line).on_event(|_| "list");
+    let next = button(Marked::parse("&Next"), Some("next"));
+    let mut window = Window::new(column![width, next, other, rows].spacing(20));
+    if app.menu {
+        window = window.field_menu(&english());
+    }
+    window.into()
 }
 
 fn typing(bare: bool) -> Rig<Typing, &'static str> {
@@ -38,7 +53,7 @@ fn typing(bare: bool) -> Rig<Typing, &'static str> {
         bare,
         ..Typing::default()
     };
-    let mut rig = Rig::new(app, view, update, (300.0, 200.0));
+    let mut rig = Rig::new(app, view, update, (300.0, 400.0));
     let _: Option<()> = rig.result(focus(Id::new("width")));
     rig
 }
@@ -77,6 +92,52 @@ fn a_click_elsewhere_leaves_it_once() {
     rig.named(Named::Enter);
     rig.named(Named::Escape);
     assert_eq!(rig.app.heard.len(), 4);
+}
+
+#[test]
+fn a_right_click_elsewhere_leaves_it_once() {
+    // Another field takes the keyboard only for its menu, a list always.
+    for (label, menu, heard) in [
+        ("Height", true, &["leave"][..]),
+        ("Height", false, &[]),
+        ("Rows", true, &["leave"]),
+        ("Rows", false, &["leave"]),
+        ("Width", true, &[]),
+    ] {
+        let mut rig = typing(false);
+        rig.app.menu = menu;
+        rig.frame();
+        let there = at(&mut rig, label);
+        right(&mut rig, there);
+        rig.frame();
+        assert_eq!(rig.app.heard, heard, "{label} {menu}");
+        let has = nodes(&mut rig)[0].focused;
+        assert_eq!(has, !heard.contains(&"leave"), "{label} {menu}");
+        rig.named(Named::Escape);
+        rig.app.heard.clear();
+        right(&mut rig, there);
+        assert!(!rig.app.heard.contains(&"leave"), "{label} {menu}");
+    }
+}
+
+#[test]
+fn a_letter_that_leads_elsewhere_leaves_it_once() {
+    let mut rig = typing(false);
+    rig.press(Key::Character("n".into()), HELD);
+    rig.frame();
+    assert_eq!(rig.app.heard, ["leave", "next"]);
+    rig.press(Key::Character("n".into()), HELD);
+    assert_eq!(rig.app.heard, ["leave", "next", "next"]);
+}
+
+#[test]
+fn a_program_that_leads_elsewhere_itself_hears_nothing() {
+    let mut rig = typing(false);
+    let _: Option<()> = rig.result(focus(Id::new("nowhere")));
+    rig.frame();
+    let next = at(&mut rig, "Next");
+    rig.point(next);
+    assert!(rig.app.heard.is_empty(), "{:?}", rig.app.heard);
 }
 
 #[test]

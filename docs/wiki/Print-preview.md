@@ -10,7 +10,7 @@ How a document looks on paper, before anybody prints it, with the settings besid
 It needs the canvas of iced, so it is a feature:
 
 ```toml
-rcubes = { version = "0.7", features = ["print"] }
+rcubes = { version = "0.8", features = ["print"] }
 ```
 
 ```rust
@@ -129,9 +129,11 @@ impl App {
 }
 ```
 
-**Nothing here prints.** Neither rCubes nor iced talks to a printer. The button sends your message, and `form.setup(count)` says what is wanted. Your program prints then, for example by writing a file.
+**Nothing here prints.** Neither rCubes nor iced talks to a printer. The button sends your message, and `form.setup(count)` says what is wanted. [Printing](Printing.md) makes a PDF of the same pages and opens it, or your program writes a file itself.
 
 ## What is on a page
+
+There are two ways. `.draw(|sheet, page| …)` puts texts, lines, areas and pictures on a `Page`, and the same function makes a PDF, see [Printing](Printing.md). `.paint(…)` is the canvas of iced, as above. With both, what is drawn lies above.
 
 `.paint(|sheet, frame| …)` paints one page on the canvas of iced. Everything is in points of the paper, 72 to the inch, from the upper left corner of the page on. So a font of 12 points is as large as on paper, and the same numbers go into the file for the printer. Only the pages in sight are painted.
 

@@ -589,9 +589,9 @@ impl Maker<'_> {
     {
         let plain = command.plain;
         let (left, room) = if plain {
-            (8, ARROW_ROOM)
+            (8.0, ARROW_ROOM)
         } else {
-            (6, 6.0 + ARROW + 6.0)
+            (6.0, 6.0 + ARROW + 6.0)
         };
         let small = self.sizes.small;
         let height = if self.look.usual || plain {
@@ -611,10 +611,12 @@ impl Maker<'_> {
                 .padding(Padding::ZERO.right(beside));
             self.pressed(arrow, size, 0, Lit::default(), Some(close))
         });
+        let icon = if plain { 0.0 } else { FIELD_ICON + 6.0 };
+        let input = self.input(command, typing, id(command), (left + icon, height));
         let face = Row::new()
             .push((!plain).then(|| square(command.icon, FIELD_ICON)))
             .push((!plain).then(|| Space::new().width(6)))
-            .push(self.input(command, typing, id(command)))
+            .push(input)
             .push(arrow)
             .align_y(Alignment::Center);
         let paint = self.look.field.clone();

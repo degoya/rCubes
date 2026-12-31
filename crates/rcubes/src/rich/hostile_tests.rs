@@ -61,6 +61,56 @@ fn many_addresses_become_links_at_once() {
 }
 
 #[test]
+fn links_that_were_taken_back_are_found_again_at_once() {
+    let links = |rich: &Rich| -> usize {
+        let blocks = rich.document().blocks().iter();
+        blocks.map(|block| super::doc::links(block).len()).sum()
+    };
+    let mut rich = Rich::default();
+    let mut text = String::new();
+    for round in ["a", "b", "c"] {
+        text = (0..30_000)
+            .map(|at| format!("{round}{at:05}@b.test "))
+            .collect();
+        rich.act(Action::PasteText(text.clone()));
+        assert_eq!(links(&rich), 30_000, "{round}");
+        rich.act(Action::Undo);
+        assert_eq!(links(&rich), 0, "{round}");
+        // Now the text, or there is no room for the next one.
+        rich.act(Action::Undo);
+        assert_eq!(rich.document().size(), 0, "{round}");
+    }
+    let size = text.len();
+    quick(|| rich.act(Action::PasteText(text)));
+    assert!(rich.document().size() + 100 > size, "it is there");
+    assert_eq!(links(&rich), 0, "they stay text");
+}
+
+#[test]
+fn without_room_for_links_the_words_keep_their_other_formats() {
+    let target = format!("https://x.test/{}", "a".repeat(8_000));
+    let link = |words: &str| format!("<p><a href='{target}'>{words}</a></p>");
+    let first = link("a").repeat(140);
+    // More letters than a document has runs.
+    let words = "word ".repeat(12_000);
+    let html = format!(
+        "{first}{}<p><i>end</i></p>",
+        link(&format!("<b>{words}</b>"))
+    );
+    let (doc, cut) = from_html(&html);
+    assert!(cut);
+    let runs = || doc.blocks().iter().flat_map(super::doc::Block::runs);
+    let linked = runs().filter(|(_, format)| format.link.is_some()).count();
+    assert!((100..140).contains(&linked), "{linked}");
+    let bold = || runs().filter(|(_, format)| format.bold);
+    assert!(bold().all(|(_, format)| format.link.is_none()));
+    let bold: usize = bold().map(|(place, _)| place.len()).sum();
+    assert!(bold >= words.trim_end().len() - 10, "{bold}");
+    let (_, last) = runs().last().expect("the end");
+    assert!(last.italic);
+}
+
+#[test]
 fn a_mark_without_an_end_is_not_looked_for_again_and_again() {
     quick(|| from_markdown(&"<".repeat(500_000)));
 }

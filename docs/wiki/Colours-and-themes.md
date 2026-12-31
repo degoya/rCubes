@@ -1,6 +1,6 @@
 # Colours and themes
 
-A theme is ten colours, one for each role. The library has four of them, 25 [designs](Designs.md) such as Nord or Gruvbox, and you can make your own.
+A theme is ten colours, one for each role. The library has four of them, 28 [designs](Designs.md) such as Nord or Gruvbox, and you can make your own.
 
 | Light | Dark |
 | --- | --- |
@@ -80,6 +80,7 @@ What a control does under the pointer, the text on the accent and the edge of a 
 | `.theme(name)` | The theme of iced for these colours |
 | `Colors::of(&theme)` | The roles of a theme, for widgets of your own |
 | `.get(Role)`, `.set(Role, Rgb)` | One colour. `Role` is the one of `rcubes::theme`. `Rgb` reads and writes `#rrggbb`. |
+| `.with_accent(accent)` | The same colours with another accent, such as one that somebody chooses. It is moved until it can be seen, and what is marked gets its shade. |
 | `.weak()` | Every text that is hard to read, as a list of `Weak`: the role, its ground, the contrast and a better colour |
 | `.accent_text()`, `.field_border()` | The accent as the colour of a text, and the edge of a field, both moved until they can be seen |
 | `Rgb::contrast(other)` | How well one colour stands out from another, from 1 to 21. `TEXT` (4.5) is what a text needs, `EDGE` (3) the edge of a control. |
@@ -87,5 +88,5 @@ What a control does under the pointer, the text on the accent and the edge of a 
 ## Take care
 
 - Test your own colours: `weak()` has to be empty. A theme that a user makes can be checked in the same way before it is saved.
-- The library does not follow the system. The program chooses the theme and may ask iced for the look of the system.
+- The library does not follow the system by itself. The program chooses the theme. It may ask iced for light or dark, and the library for high contrast and the accent, see [Settings of the system](System-settings.md).
 - With a theme that `Colors` did not make, the blocks take the nearest colours that iced has. Nobody checks their contrast.

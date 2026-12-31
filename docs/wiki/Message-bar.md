@@ -64,10 +64,60 @@ Open, the others stand below, the most important first:
 | `.more(words, open, message)` | The button that opens the others. `words` get the number of the others. The program keeps whether they are open. |
 | `.close(name, message)` | The cross that puts the whole bar away. Nobody sees its name. |
 | `.density(Density)` | The height of the buttons, see [Distances and density](Distances-and-density.md) |
+| `.look(look::MessageBar)` | Draws it as your program does, see below |
 | `Notice::new(kind, kind_words, words)` | One message. `kind_words` say what its icon shows, such as "Warning". Nobody sees them. |
 | `.action(words, message)` | The one button of a `Notice`: what can be done about it |
+| `.icon(icon)` | Another icon for a `Notice` than that of its kind. Then `kind_words` say what this one shows. |
 
 `notice::Kind` is `Info`, `Success`, `Warning` or `Danger`, the least important first. Each has an icon of its own, so nobody needs the colour. `Kind::ALL` has all four, and `.icon()` gives the [icon](Icons.md). It is not the `Kind` of the [buttons](Buttons.md).
+
+## In the look of your program
+
+```rust
+/// The bar of this program: low, with small buttons.
+fn own_bar() -> look::MessageBar {
+    let small = look::Button::new(iced::widget::button::text)
+        .padding([4, 8])
+        .text(12);
+    look::MessageBar::new(
+        |theme, _| iced::widget::container::bordered_box(theme),
+        |theme, kind| match kind {
+            Kind::Danger => theme.palette().danger,
+            _ => theme.palette().primary,
+        },
+    )
+    .padding([4, 12])
+    .spacing(8.0, 4.0)
+    .text(13)
+    .icon(16)
+    .button(small.clone())
+    .more(small.clone())
+    .close(Icon::Close, small.padding(4).icon(16, 0.0))
+    .focus(look::Focus::Program)
+}
+
+fn folder_is_gone() -> Element<'static, Message> {
+    let notice = Notice::new(Kind::Danger, "Folder", "The folder is not there any more.");
+    Bar::new([notice.icon(Icon::Folder)])
+        .close("Put away", Message::Away)
+        .look(own_bar())
+        .into()
+}
+```
+
+| Call of `look::MessageBar` | What it does |
+| --- | --- |
+| `look::MessageBar::new(style, colour)` | The ground, the edge and the corners by the `Kind` of the most important message, and the colour of each icon by its own |
+| `.padding(padding)`, `.spacing(parts, buttons)`, `.lines(gap)` | From the edge to the content, between the parts and between two buttons, and between two messages |
+| `.words(width)` | How wide the words get. Without it they take what the buttons leave. |
+| `.narrow(width)` | With less room than this the buttons stand below the words, else 520. With 0 they never do. |
+| `.text(size)`, `.font(font)`, `.icon(size)` | The words and the icon before them |
+| `.button(look::Button)`, `.more(look::Button)` | The button of a message, and the one that shows the others |
+| `.signs(signs)` | Two other signs for that button, or `None` for its words alone |
+| `.close(sign, look::Button)`, `.tip(look::Tooltip)` | The cross, and a hint with its name |
+| `.focus(Focus)` | The ring of all its buttons, or `Focus::Program` for a program that has the keyboard itself |
+
+`look::MessageBar::default()` is the usual look, to change only a part of it. A button without a look of its own stays as it is.
 
 ## Keyboard
 

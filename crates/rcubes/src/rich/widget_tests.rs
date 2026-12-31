@@ -275,10 +275,112 @@ fn colours_and_pictures_are_seen() {
 fn a_link_says_where_it_goes_while_the_pointer_is_on_it() {
     let mut rig = rig("<div><a href='https://example.test/'>here</a> and there</div>");
     let (link, beside) = (spot(&rig, 0, 1), spot(&rig, 0, 10));
+    // The caret is not in it.
+    rig.named(Named::End);
     rig.point(beside);
     let without = dots(&mut rig, is_red);
     rig.point(link);
     assert!(dots(&mut rig, is_red) > without);
+}
+
+/// Whether the hint is there. The pointer is nowhere near.
+fn hints(rig: &mut Tested) -> bool {
+    dots(rig, is_red) > 0
+}
+
+const LINKED: &str = "<div>so <a href='https://example.test/'>here</a> and there</div>";
+
+#[test]
+fn a_link_says_where_it_goes_while_the_caret_is_in_it() {
+    for fixed in [false, true] {
+        let mut rig = rig(LINKED);
+        rig.app.fixed = fixed;
+        rig.frame();
+        assert!(!hints(&mut rig), "the caret is before it");
+        // From its first edge to its last one: there Alt+Enter opens it.
+        for at in 1..=9 {
+            rig.named(Named::ArrowRight);
+            assert_eq!(hints(&mut rig), (3..=7).contains(&at), "{at}");
+        }
+        rig.named(Named::ArrowLeft);
+        rig.named(Named::ArrowLeft);
+        assert!(hints(&mut rig));
+        // Not without the keyboard.
+        rig.send(iced_core::Event::Window(
+            iced_core::window::Event::Unfocused,
+        ));
+        assert!(!hints(&mut rig));
+        rig.send(iced_core::Event::Window(iced_core::window::Event::Focused));
+        assert!(hints(&mut rig));
+        rig.click(Point::new(20.0, 230.0));
+        assert!(!hints(&mut rig), "the field below has it");
+        // Whoever comes back with the keyboard is in it again.
+        rig.press(Key::Named(Named::Tab), Modifiers::SHIFT);
+        assert!(hints(&mut rig));
+    }
+}
+
+#[test]
+fn the_hint_of_a_link_gives_way_to_who_writes_and_to_escape() {
+    let mut rig = rig(LINKED);
+    let into = |rig: &mut Tested| {
+        rig.named(Named::ArrowLeft);
+        rig.named(Named::ArrowRight);
+        assert!(hints(rig));
+    };
+    let at = Pos::new(0, 5);
+    rig.app.rich.act(Action::Select(at, at));
+    into(&mut rig);
+    rig.write("x");
+    assert!(text(&rig).starts_with("so hexre"), "{}", text(&rig));
+    assert!(!hints(&mut rig), "a letter");
+    into(&mut rig);
+    rig.named(Named::Backspace);
+    assert!(!hints(&mut rig), "a letter less");
+    into(&mut rig);
+    rig.copy("y");
+    command(&mut rig, "v");
+    assert!(!hints(&mut rig), "pasted");
+    into(&mut rig);
+    let writes = input_method::Event::Preedit("z".into(), None);
+    rig.send(iced_core::Event::InputMethod(writes));
+    assert!(!hints(&mut rig), "the keyboard of the system");
+    rig.send(iced_core::Event::InputMethod(input_method::Event::Closed));
+    into(&mut rig);
+    rig.named(Named::Escape);
+    assert!(!hints(&mut rig), "Escape");
+    // That does what it did before, too.
+    rig.named(Named::Tab);
+    rig.write("o");
+    assert_eq!(rig.app.other, "o");
+}
+
+#[test]
+fn a_hint_at_the_caret_is_gone_with_escape_also_where_nobody_writes() {
+    let mut rig = rig(LINKED);
+    rig.app.fixed = true;
+    for _ in 0..4 {
+        rig.named(Named::ArrowRight);
+    }
+    assert!(hints(&mut rig));
+    rig.named(Named::Escape);
+    assert!(!hints(&mut rig));
+}
+
+#[test]
+fn a_hint_at_the_caret_does_not_stand_there_without_its_link() {
+    let lines = "<div>more</div>".repeat(30);
+    let mut rig = rig(&format!("{lines}{LINKED}{lines}"));
+    let at = Pos::new(30, 4);
+    rig.app.rich.act(Action::Select(at, at));
+    rig.named(Named::ArrowRight);
+    assert!(hints(&mut rig));
+    // Just below the edge, where the hint would still have room above it.
+    let line = rig.app.rich.view().caret(at);
+    rig.app.rich.scroll_to(line.y - 195.0);
+    assert!(!hints(&mut rig), "it is scrolled away");
+    rig.app.rich.scroll_to(line.y - 100.0);
+    assert!(hints(&mut rig));
 }
 
 #[test]
@@ -776,6 +878,76 @@ fn a_column_and_a_picture_are_sized_with_the_keyboard() {
     }
     let (wide, high) = wide(&rig).expect("the picture");
     assert_eq!(high, (wide * 2 + 1) / 3, "{wide}");
+}
+
+#[test]
+fn columns_are_chosen_with_the_keyboard() {
+    for key in [Named::PageUp, Named::PageDown] {
+        let mut rig = rig(TABLE).unused(|event| {
+            let iced_core::Event::Keyboard(iced_core::keyboard::Event::KeyPressed { .. }) = event
+            else {
+                return None;
+            };
+            Some(Message::Other("the program".to_owned()))
+        });
+        let held = Modifiers::ALT | Modifiers::SHIFT;
+        // Outside of the table the key is not for it.
+        rig.press(Key::Named(key), held);
+        assert!(rig.app.rich.editor().columns_here().is_none());
+        assert_eq!(std::mem::take(&mut rig.app.other), "the program");
+        let at = Pos::new(4, 0);
+        rig.app.rich.act(Action::Select(at, at));
+        rig.picture(&Theme::Light, 1.0);
+        rig.press(Key::Named(key), held);
+        let here = |rig: &Tested| {
+            let here = rig.app.rich.editor().columns_here();
+            here.map(|(_, first, last)| (first, last))
+        };
+        assert_eq!(here(&rig), Some((0, 0)));
+        assert_eq!(rig.app.other, "");
+        // The arrows with Shift go on from there.
+        rig.press(Key::Named(Named::ArrowRight), Modifiers::SHIFT);
+        assert_eq!(here(&rig), Some((0, 1)));
+    }
+}
+
+#[test]
+fn a_tool_chooses_the_column_here() {
+    fn view(app: &App) -> Element<'_, Message> {
+        let key = |_: &str| None;
+        let tool = super::select_column(&app.rich, "Select column", key, Message::Rich);
+        Window::new(crate::toolbar::toolbar("Table", "More", vec![tool])).into()
+    }
+    let update = |app: &mut App, message| {
+        if let Message::Rich(Event::Act(action)) = message {
+            app.rich.act(action);
+        }
+        Task::none()
+    };
+    let app = App {
+        rich: read(TABLE),
+        zoom: 100,
+        ..App::default()
+    };
+    let mut rig = Rig::new(app, view, update, (300.0, 60.0));
+    let tool = |rig: &mut Tested| {
+        let nodes = rig.result(crate::access::tree()).expect("at once");
+        let mut nodes = nodes.into_iter();
+        let tool = nodes.find(|node| node.info.label == "Select column");
+        tool.expect("the tool")
+    };
+    assert!(tool(&mut rig).info.state.disabled, "outside of a table");
+    let at = Pos::new(4, 0);
+    rig.app.rich.act(Action::Select(at, at));
+    rig.frame();
+    let there = tool(&mut rig);
+    assert_eq!(
+        (there.info.state.disabled, there.info.state.checked),
+        (false, Some(false))
+    );
+    rig.click(there.bounds.center());
+    assert!(rig.app.rich.editor().columns_here().is_some());
+    assert_eq!(tool(&mut rig).info.state.checked, Some(true));
 }
 
 #[test]

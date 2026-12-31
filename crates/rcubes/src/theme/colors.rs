@@ -245,6 +245,32 @@ impl Colors {
         self.get(Role::Accent).readable(&grounds, TEXT)
     }
 
+    /// The same colours with another accent, such as the one of the system, and with what is marked in its shade.
+    ///
+    /// The accent is moved until it stands out from the grounds, and what is marked stays as light as it was.
+    /// So no text gets hard to read.
+    #[must_use]
+    pub fn with_accent(mut self, accent: Rgb) -> Self {
+        let [background, surface, marked, text, muted] = [
+            Role::Background,
+            Role::Surface,
+            Role::Selection,
+            Role::Text,
+            Role::TextMuted,
+        ]
+        .map(|role| self.get(role));
+        let accent = accent.readable(&[background, surface], EDGE);
+        self.set(Role::Accent, accent);
+        let off = |shade: &Rgb| (shade.luminance() - marked.luminance()).abs();
+        let shades = (0..=100).flat_map(|percent| [BLACK, WHITE].map(|to| accent.mix(to, percent)));
+        let shade = shades
+            .filter(|shade| [text, muted].iter().all(|on| on.contrast(*shade) >= TEXT))
+            .min_by(|one, two| off(one).total_cmp(&off(two)));
+        // None where a program has a text that cannot be read there already.
+        self.set(Role::Selection, shade.unwrap_or(marked));
+        self
+    }
+
     /// The edge of a field or another control: `Border`, moved until it can be seen.
     pub fn field_border(&self) -> Rgb {
         let grounds = [Role::Background, Role::Surface].map(|role| self.get(role));
@@ -358,6 +384,46 @@ mod tests {
                     assert!(colors.accent_text().contrast(ground) >= TEXT, "{color}");
                     assert!(colors.field_border().contrast(ground) >= EDGE, "{color}");
                 }
+            }
+        }
+    }
+
+    /// Whatever somebody has set in the system, in every design.
+    #[test]
+    fn another_accent_leaves_everything_readable() {
+        let designs = crate::theme::Design::ALL.iter().map(|design| design.colors);
+        for chosen in [Colors::LIGHT, Colors::DARK].into_iter().chain(designs) {
+            let grounds = [Role::Background, Role::Surface];
+            let apart = |colors: &Colors| {
+                let marked = colors.get(Role::Selection);
+                grounds.map(|ground| marked.contrast(colors.get(ground)))
+            };
+            for number in [
+                0x00_0000, 0xff_ffff, 0x80_8080, 0xff_ff00, 0x00_00ff, 0xe9_5420, 0x00_78d4,
+                0xff_66cc,
+            ] {
+                let colors = chosen.with_accent(rgb(number));
+                assert_eq!(colors.weak(), [], "{number:06x} in {chosen:?}");
+                for ground in grounds {
+                    let seen = colors.get(Role::Accent).contrast(colors.get(ground));
+                    assert!(seen >= EDGE, "{number:06x} in {chosen:?}");
+                }
+                for (was, is) in apart(&chosen).into_iter().zip(apart(&colors)) {
+                    assert!(is >= was * 0.95, "{number:06x}: {was} and {is}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_accent_that_can_be_seen_stays_as_it_is() {
+        let colors = Colors::LIGHT.with_accent(rgb(0xc8_0000));
+        assert_eq!(colors.get(Role::Accent), rgb(0xc8_0000));
+        let [red, green, blue] = colors.get(Role::Selection).0;
+        assert!(red > green && green == blue, "a pale red");
+        for role in Role::ALL {
+            if !matches!(role, Role::Accent | Role::Selection) {
+                assert_eq!(colors.get(role), Colors::LIGHT.get(role));
             }
         }
     }

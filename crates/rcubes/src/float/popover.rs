@@ -17,6 +17,7 @@ use super::{ClosedBy, is_press, paint};
 use crate::Element;
 use crate::access::{self, Info};
 use crate::focus::{self, Area, Wants};
+use crate::input::edits::menu_open;
 use crate::input::turns;
 use crate::look;
 use crate::theme::{Colors, Role};
@@ -151,7 +152,10 @@ where
         let [content, rest @ ..] = &mut tree.children[..] else {
             return None;
         };
-        if let (Some(panel), [tree]) = (&mut self.panel, rest) {
+        // A panel that the program leads lets somebody write in the field it stands at, and needs that itself.
+        // So it waits while the menu of the field is open.
+        let covers = self.led && self.panel.is_some() && menu_open(content);
+        if let (Some(panel), [tree], false) = (&mut self.panel, rest, covers) {
             let close = if self.led {
                 Close::Led {
                     message: &self.on_close,

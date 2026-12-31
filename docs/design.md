@@ -33,6 +33,7 @@ Rules for how the blocks look. Change them here first, then in the code.
 - **In a menu** the marked entry has the colour of the selection, for the keyboard also a ring of 2 inside of the row and the letters underlined. Keys and headings have the colour of explanations, disabled entries the same but paler, with a dotted edge.
 - **Menu bar:** titles 10 apart, as high as a control, with the ground of the selection when they are open or under the pointer and a ring for the keyboard. While it is disabled they are pale, with a dotted edge. The button for those without room comes last.
 - **One of several** in a menu has a dot where a tick would be. A tick says that something is on by itself.
+- **The one that holds** in a menu without ticks has the colour of the window as its ground and a bar of 3 in the accent at its left edge. The bar stays under the pointer and the keyboard.
 - **Drawn keys** are a little smaller than the words around them, on the surface, with an edge in the colour of the edge of a field and corners of 4. The lower edge is thicker. In a menu they are a choice of the program.
 - **Keys that are possible next** stand in a card in the middle of the lower edge of the window, eight below each other before there is a second column.
 - **Tooltips** show after half a second, in the size of a note and at most 340 wide.
@@ -42,6 +43,8 @@ Rules for how the blocks look. Change them here first, then in the code.
 - **Steps:** a circle of 22 before each name. Filled is where one is, a tick is done, a number is to come, `!` is a fault, so none of them needs its colour. A line of 1 goes between two. Without room only the words for the place stand there, never a part of the steps.
 - **Wizards:** 640 wide in a dialog, every page 260 high, so the buttons stay under the pointer. Back, Next or Finish, then Cancel. What is missing stands right above the buttons.
 - **Rings:** 14 wide and a seventh of that thick, before their words. An arc of 270 degrees goes round once a second. A share has a line half as thick for the whole way. One that stands still is a ring of eight dots.
+- **Forms:** what is wrong stands below its field with a sign, in the size of a note. It comes when the field is left or the form is sent, never while a button of the mouse is down, and goes with the letter that makes it right.
+- **A pane without its content:** empty for 0.3 seconds, then grey places that stand still, with a grey of 18 percent of the text on the ground of the window. An error has its sign of 32 above the words, the reason in the colour of explanations and one main button. All words are at most 360 wide.
 - **Order of buttons**, as in Windows: at the right the deed, the other answers, Cancel, Apply; at the left what is no answer, such as Help. Without room for one line the answers stay at the right and the others get a line of their own below.
 - **Where something can be lost** the focus begins on Cancel, and the button of the deed is red and names it.
 - **Settings:** the name above its control, a switch before its words, the explanation below in the size of a note. Fields and lists are at most 360 wide. What a search found has the colour of the selection and an edge in the accent.

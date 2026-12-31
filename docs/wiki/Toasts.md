@@ -64,11 +64,58 @@ fn view(app: &App) -> Element<'_, Message> {
 | `.update(event, now)` | Follows an `Event` of the view. It returns the action when its button was pressed. |
 | `.view(close, density, message)` | The layer with the first toast. `close` is the name of the cross, nobody sees it. |
 | `.shown()` | The words of the toast that shows now |
+| `.replace(toast, now)` | Shows a toast at once in the place of the one that shows. Those that wait go on waiting. |
+| `.look(look::Toasts)` | Draws them as your program does, see below. It gives `PaintedToasts`, which has the same `.view(…)`. |
 | `.clear()` | Takes all away, for example when there is no way back any more |
 | `Toast::new(words)` | One toast |
 | `.action(words, action)` | Its button. The action can be of any type, here it is the deleted letter. |
 
 A toast stands for 8 seconds (`STANDS`). The time stands still while the pointer or the focus is on it. Only one shows at a time, and the next one has its full time.
+
+## In the look of your program
+
+```rust
+/// The toasts of this program: wider, with a button that is only words.
+fn own_toasts() -> look::Toasts {
+    let flat = || look::Button::new(iced::widget::button::text).padding([4, 10]);
+    look::Toasts::new(iced::widget::container::dark)
+        .padding([6, 12])
+        .spacing(12.0)
+        .text(13)
+        .widest(720.0)
+        .button(flat().text(13))
+        .close(Icon::Close, flat().icon(13, 0.0))
+        .focus(look::Focus::Program)
+}
+
+/// “Undo” is always about the last letter, so its toast does not wait for the one before.
+fn deleted(app: &mut App, letter: &'static str) {
+    let toast = Toast::new(format!("“{letter}” was deleted."));
+    let toast = toast.action(Marked::parse("Undo"), letter);
+    app.toasts.replace(toast, Instant::now());
+}
+
+fn own_layer(app: &App) -> Element<'_, Message> {
+    let toasts = app.toasts.look(own_toasts());
+    toasts.view("Close", Density::Normal, Message::Toast)
+}
+```
+
+| Call of `look::Toasts` | What it does |
+| --- | --- |
+| `look::Toasts::new(style)` | The ground, the edge and the corners. The style is that of a container of iced, and its text colour is that of the words. |
+| `.padding(padding)`, `.spacing(dots)` | From the edge to the content, and between the words and the buttons |
+| `.margin(padding)` | From a toast to the edges of the window, else 24 on all sides |
+| `.widest(width)` | How wide a toast gets, else 440 |
+| `.fills()` | Always as wide as that. Without it a toast is only as wide as its words and buttons need. |
+| `.words(width)` | How wide the words get. Without it they take what the buttons leave. |
+| `.narrow(width)` | With less room than this the button stands below the words, else 260. With 0 it never does. |
+| `.text(size)`, `.font(font)` | The words |
+| `.button(look::Button)` | Its button |
+| `.close(sign, look::Button)` | The cross |
+| `.focus(Focus)` | The ring of both buttons, or `Focus::Program` for a program that has the keyboard itself |
+
+`look::Toasts::default()` is the usual look, to change only a part of it. A button without a look of its own stays as it is.
 
 ## Keyboard
 
@@ -85,5 +132,7 @@ A toast never takes the focus by itself. When it goes with the focus on it, the 
 - The layer lies over the page with `stack!`, inside of the `Window`, see [Keyboard and focus](Keyboard-and-focus.md). The page has to fill the window, because a stack is as large as its first layer.
 - Leave the layer in the view when there is nothing to show.
 - [Dialogs](Dialog.md) belong above it: `over(stack![page, toast], dialog)`. While a dialog is open, neither the keyboard nor the pointer reaches the toast, and its time runs on. So its way back may be gone when the dialog closes.
+- With `Focus::Program` neither Tab nor Alt with a letter gets to a toast. Give its way back a key of your own, such as Ctrl+Z.
+- With `.replace(…)` the way back of the toast before is gone at once.
 - What the button does must also be reached in another way, because the toast goes.
 - What somebody has to know belongs into the [message bar](Message-bar.md).

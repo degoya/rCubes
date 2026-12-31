@@ -1,5 +1,6 @@
 //! A text field with several lines.
 
+mod edits;
 mod lines;
 mod place;
 
@@ -16,6 +17,7 @@ use iced_widget::text_editor::{self, Action, Binding, Content, KeyPress, Motion,
 use iced_widget::text_input;
 
 use super::dots::dotted_if;
+use super::edit_menu::{EditMenu, Told};
 use super::field::{around, style};
 use crate::Element;
 use crate::focus::{Marked, Stop, key};
@@ -23,7 +25,7 @@ use crate::look::{self, Paint};
 use crate::theme::{Colors, RADIUS, space};
 #[cfg(test)]
 pub(super) use lines::Scrolled;
-use lines::{Frame, Lines};
+use lines::{Frame, Lines, OnAction};
 
 /// So much of a text is told to `access`, in bytes. With every look at the view it is copied.
 const TOLD: usize = 10_000;
@@ -33,7 +35,7 @@ pub struct TextArea<'a, Message, R: Renderer = iced_widget::Renderer> {
     label: Marked,
     content: &'a Content<R>,
     placeholder: &'a str,
-    on_action: Option<Box<dyn Fn(Action) -> Message + 'a>>,
+    on_action: Option<OnAction<'a, Message>>,
     on_submit: Option<Message>,
     help: Option<String>,
     error: Option<String>,
@@ -42,6 +44,7 @@ pub struct TextArea<'a, Message, R: Renderer = iced_widget::Renderer> {
     height: Option<Length>,
     width: Length,
     look: Option<look::Field>,
+    edits: Told,
 }
 
 /// A field for several lines of text, the `text_editor` of iced with a label, a scroll bar, a finger and
@@ -85,6 +88,7 @@ pub fn text_area<'a, Message, R: Renderer>(
         height: None,
         width: Length::Fill,
         look: None,
+        edits: Told::default(),
     }
 }
 
@@ -93,7 +97,7 @@ impl<'a, Message, R: Renderer> TextArea<'a, Message, R> {
     /// [`Content::perform`]. [`Action::is_edit`] says whether it changes the text.
     #[must_use]
     pub fn on_action(mut self, on_action: impl Fn(Action) -> Message + 'a) -> Self {
-        self.on_action = Some(Box::new(on_action));
+        self.on_action = Some(Rc::new(on_action));
         self
     }
 
@@ -130,6 +134,25 @@ impl<'a, Message, R: Renderer> TextArea<'a, Message, R> {
     #[must_use]
     pub fn id(mut self, id: impl Into<Id>) -> Self {
         self.id = Some(id.into());
+        self
+    }
+
+    /// The menu for the right mouse button. All fields of a window get theirs from
+    /// [`focus::Window::field_menu`](crate::focus::Window::field_menu); this one is for a single field.
+    #[must_use]
+    pub fn menu(mut self, menu: &EditMenu) -> Self {
+        self.edits.menu = Some(menu.clone());
+        self
+    }
+
+    /// Whether Ctrl+Z takes back what was written, on a Mac Cmd+Z, and Ctrl+Y or Ctrl+Shift+Z does it
+    /// again. Without a call it does. The program gets actions as from any other key: a click to the place
+    /// of the change and what to put there.
+    ///
+    /// A text that the program puts there by itself is another one, and nothing before it comes back.
+    #[must_use]
+    pub fn undo(mut self, undo: bool) -> Self {
+        self.edits.undo = Some(undo);
         self
     }
 
@@ -245,6 +268,7 @@ where
             height,
             width,
             look,
+            edits,
         } = area;
         let (enabled, wrong) = (on_action.is_some(), error.is_some());
         let paint = match &look {
@@ -287,8 +311,8 @@ where
                     selection: style.selection,
                 }
             });
-        if let Some(on_action) = on_action {
-            editor = editor.on_action(on_action);
+        if let Some(on_action) = on_action.clone() {
+            editor = editor.on_action(move |action| on_action(action));
         }
         if let Some(size) = size {
             editor = editor.size(size);
@@ -313,6 +337,8 @@ where
                 has_bar: own.is_none_or(|look| look.bar),
                 page,
             },
+            on_action,
+            own: edits,
         };
         let whole = dotted_if(!enabled && look.is_none(), RADIUS, lines);
         let mut stop = Stop::field(whole, &label.text)

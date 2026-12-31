@@ -40,9 +40,41 @@ fn update(app: &mut App, message: Message) {
     }
 }
 
+/// The bar of this program: low, with small buttons.
+fn own_bar() -> look::MessageBar {
+    let small = look::Button::new(iced::widget::button::text)
+        .padding([4, 8])
+        .text(12);
+    look::MessageBar::new(
+        |theme, _| iced::widget::container::bordered_box(theme),
+        |theme, kind| match kind {
+            Kind::Danger => theme.palette().danger,
+            _ => theme.palette().primary,
+        },
+    )
+    .padding([4, 12])
+    .spacing(8.0, 4.0)
+    .text(13)
+    .icon(16)
+    .button(small.clone())
+    .more(small.clone())
+    .close(Icon::Close, small.padding(4).icon(16, 0.0))
+    .focus(look::Focus::Program)
+}
+
+fn folder_is_gone() -> Element<'static, Message> {
+    let notice = Notice::new(Kind::Danger, "Folder", "The folder is not there any more.");
+    Bar::new([notice.icon(Icon::Folder)])
+        .close("Put away", Message::Away)
+        .look(own_bar())
+        .into()
+}
+
 // Below: only for the picture and the test.
 
 use iced::Task;
+use rcubes::icon::Icon;
+use rcubes::look;
 use rcubes_test::Rig;
 
 use super::{Shoot, framed};
@@ -78,6 +110,29 @@ fn the_most_important_stands_first_and_the_others_open() {
     assert!(rig.app.open);
     rig.resize((440.0, 206.0));
     assert!(shows(&mut rig, "A new version is there."));
+}
+
+#[test]
+fn with_a_look_the_program_has_the_keys_and_the_pointer_puts_it_away() {
+    use iced::keyboard::key::Named;
+    let mut rig = Rig::new(
+        App::default(),
+        |_| framed(folder_is_gone()),
+        |app, message| {
+            update(app, message);
+            Task::none()
+        },
+        (440.0, 80.0),
+    );
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    assert!(!rig.app.away);
+    // Room round the example, the padding of the bar, and the cross.
+    rig.click(iced::Point::new(
+        440.0 - 16.0 - 12.0 - 12.0,
+        16.0 + 4.0 + 12.0,
+    ));
+    assert!(rig.app.away);
 }
 
 #[test]

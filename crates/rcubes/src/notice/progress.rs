@@ -24,6 +24,9 @@ use crate::{Element, access};
 const GIRTH: f32 = 8.0;
 /// The part that runs to and fro when the length is not known.
 const RUNNER: f32 = 0.3;
+/// From one dot to the next where nothing may move, at least.
+const DOTS: f32 = 12.0;
+const DOT: f32 = 4.0;
 /// Once to and fro.
 const TURN: Duration = Duration::from_secs(3);
 /// Between two pictures of it.
@@ -47,6 +50,7 @@ pub struct Progress<Message> {
     words: Option<String>,
     button: Option<(Marked, Message)>,
     density: Density,
+    still: bool,
     look: Option<look::Progress>,
 }
 
@@ -59,6 +63,7 @@ impl<Message> Progress<Message> {
             words: None,
             button: None,
             density: Density::default(),
+            still: false,
             look: None,
         }
     }
@@ -82,6 +87,14 @@ impl<Message> Progress<Message> {
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
         self.density = density;
+        self
+    }
+
+    /// For people who want no motion: with an [unknown](Amount::Unknown) amount a row of dots stands there
+    /// in place of the part that runs to and fro, and the window rests.
+    #[must_use]
+    pub fn still(mut self, still: bool) -> Self {
+        self.still = still;
         self
     }
 
@@ -121,7 +134,10 @@ where
         let head = Row::new().push(name).push(done).spacing(space::SMALL);
         let words = progress.words.clone();
         let words = words.map(|words| shortened(words).size(TextSize::Note).style(muted));
-        let track = Element::new(Track(progress.amount));
+        let track = Element::new(Track {
+            amount: progress.amount,
+            still: progress.still,
+        });
         let all = Column::new().push(head).push(track).push(words);
         let button = progress
             .button
@@ -142,7 +158,10 @@ where
 }
 
 /// The bar alone. That of iced knows neither an edge nor an unknown length.
-struct Track(Amount);
+struct Track {
+    amount: Amount,
+    still: bool,
+}
 
 /// The clock of what runs.
 #[derive(Default)]
@@ -195,7 +214,8 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Track {
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        if self.0 == Amount::Unknown
+        if self.amount == Amount::Unknown
+            && !self.still
             && let Event::Window(window::Event::RedrawRequested(now)) = event
             && layout.bounds().intersects(viewport)
         {
@@ -226,7 +246,24 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Track {
         };
         let edge = round.width(1.0).color(colors.field_border());
         fill(bounds, edge, colors.get(Role::Surface).into());
-        let (start, length) = match self.0 {
+        if self.amount == Amount::Unknown && self.still {
+            let count = (bounds.width / DOTS).floor();
+            // The same room at both ends.
+            let room = bounds.width / count.max(1.0);
+            let dots = std::iter::successors(Some(0.5), |at| Some(at + 1.0));
+            for at in dots.take_while(|at| *at < count) {
+                let dot = Rectangle {
+                    x: bounds.x + at * room - DOT / 2.0,
+                    y: bounds.y + (bounds.height - DOT) / 2.0,
+                    width: DOT,
+                    height: DOT,
+                };
+                let round = iced_core::border::rounded(DOT / 2.0);
+                fill(dot, round, colors.accent_text().into());
+            }
+            return;
+        }
+        let (start, length) = match self.amount {
             Amount::Part(part) => (0.0, part.clamp(0.0, 1.0)),
             Amount::Done => (0.0, 1.0),
             Amount::Unknown => {

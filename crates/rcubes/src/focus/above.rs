@@ -4,6 +4,7 @@ use iced_core::widget::{Id, Operation};
 use iced_core::{Clipboard, Event, Layout, Shell, Size, Theme, layout, mouse, overlay, renderer};
 
 use super::held::Held;
+use super::one::One;
 
 /// What lies above the content, under the name of its window, so that [`within`] finds it. It has the
 /// keys before the window.
@@ -46,7 +47,13 @@ where
             shell.capture_event();
             return;
         }
+        let one = One::before(event, &mut run);
         above.update(event, layout, cursor, renderer, clipboard, shell);
+        if let Some(one) = one
+            && one.after(&mut |operation| above.operate(layout, renderer, operation))
+        {
+            shell.request_redraw();
+        }
     }
 
     fn mouse_interaction(

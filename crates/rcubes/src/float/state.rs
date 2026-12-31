@@ -3,10 +3,11 @@
 use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::time::Instant;
 use iced_core::touch::Finger;
-use iced_core::{Event, Pixels, Point, Rectangle, window};
+use iced_core::{Event, Pixels, Point, Rectangle, Size, input_method, window};
 
 use super::item::signature;
 use super::keys::{leads_to, next};
+use super::place::Side;
 use super::{Entry, Item};
 
 /// One of the menus that are open beside each other.
@@ -78,6 +79,14 @@ pub(crate) struct Drag {
     pub last: Point,
     /// It has moved so far that it scrolls and chooses nothing.
     pub scrolls: bool,
+}
+
+/// Where a menu stands whose entries change while somebody types.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Stood {
+    pub window: Size,
+    pub width: f32,
+    pub side: Side,
 }
 
 /// The key that closed something. Until it is let go it does nothing more, or the control behind
@@ -156,6 +165,17 @@ pub(crate) struct State {
     /// A key went on to the field above and the field has not had it yet, so the rows may be those of
     /// an older text.
     pub behind: bool,
+    /// Letters go to the program, which searches with them.
+    pub seeks: bool,
+    /// Something is typed, or on its way to the program.
+    pub going: bool,
+    /// What an input method has not finished yet.
+    pub preedit: Option<input_method::Preedit>,
+    pub(super) stood: Option<Stood>,
+    /// The entries when the program last said what is typed.
+    sought: u64,
+    /// It asks a question, since then.
+    pub asked: Option<Instant>,
     /// The row where it was when it closed last, and whether that was with a choice.
     pub left: Option<usize>,
     pub chose: bool,
@@ -216,6 +236,38 @@ impl State {
         self.leave(0);
         self.levels[0].cursor = leads_to(items, typed);
         self.levels[0].fresh = true;
+    }
+
+    /// The program searches with these words. When they are others the keyboard goes to the first entry that
+    /// can be chosen, and again when the entries for them come later, or without words to where it begins.
+    pub fn seek<M>(&mut self, items: &[Item<M>], typed: &str) {
+        let others = std::mem::replace(&mut self.sought, self.signature) != self.signature;
+        let before = self.typed.replace(typed.to_owned()).unwrap_or_default();
+        (self.seeks, self.going, self.behind) = (true, !typed.is_empty(), false);
+        let late = others && self.by_typing && !self.pointer && self.levels.len() == 1;
+        if before == typed && !late {
+            return;
+        }
+        let on = |item: &Item<M>| item.entry().is_some_and(|it| it.checked == Some(true));
+        let on = items
+            .iter()
+            .position(on)
+            .filter(|_| self.at_ticked && typed.is_empty());
+        self.typing();
+        self.levels[0].cursor = on.or_else(|| next(items, None, false));
+        self.levels[0].fresh = true;
+    }
+
+    /// Somebody types, so the keyboard leads and is in the first menu.
+    pub fn typing(&mut self) {
+        self.leave(0);
+        self.levels[0].kept = None;
+        (self.by_typing, self.pointer) = (true, false);
+    }
+
+    /// What the program says that is typed.
+    pub fn typed(&self) -> &str {
+        self.typed.as_deref().unwrap_or_default()
     }
 
     /// Shows the page of this number. Another one than before begins anew, and it says so.

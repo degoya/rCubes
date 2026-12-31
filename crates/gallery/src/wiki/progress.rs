@@ -70,6 +70,13 @@ fn open(copy: Copy) -> Rig<App, Message> {
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("progress", || open(Copy::Running(45)));
     shoot.take("progress-unknown", || open(Copy::Counting));
+    let still = |(): &()| {
+        let bar = Progress::<()>::new("Copying pictures", Amount::Unknown);
+        framed(bar.words("Counting the files").still(true))
+    };
+    shoot.take("progress-still", || {
+        Rig::new((), still, |(), ()| Task::none(), (400.0, 92.0))
+    });
     shoot.take("progress-done", || open(Copy::Ended));
 }
 

@@ -2,7 +2,7 @@
 
 use iced::widget::{button, checkbox, column, container, row, text, text_input};
 use iced::{Element, Fill, Theme};
-use rcubes::float::{Entry, Item, Menu, Popover, Select, Tooltip};
+use rcubes::float::{Entry, Item, Menu, Popover, Select, Tooltip, Typed};
 use rcubes::focus::{Label, Marked, Stop, assign};
 use rcubes::icon::Icon;
 use rcubes::text::{Cut, heading, muted, note, shortened};
@@ -86,6 +86,44 @@ const AREA: Texts = [
     "Clic droit ici, ou touche Menu",
     "Clic derecho aquí, o la tecla Menú",
 ];
+const PLACES: Texts = ["Places", "Orte", "Lieux", "Lugares"];
+const SEARCH: Texts = [
+    "Type to search",
+    "Tippen sucht",
+    "Taper pour chercher",
+    "Escribir para buscar",
+];
+const NOTHING: Texts = [
+    "Nothing found",
+    "Nichts gefunden",
+    "Rien trouvé",
+    "Nada encontrado",
+];
+const FREE: Texts = [
+    "120 GB free",
+    "120 GB frei",
+    "120 Go libres",
+    "120 GB libres",
+];
+const CLOSE_OTHERS: Texts = [
+    "Close the others",
+    "Andere schließen",
+    "Fermer les autres",
+    "Cerrar los demás",
+];
+const SURE: Texts = [
+    "Close the 4 other tabs?",
+    "Die 4 anderen Reiter schließen?",
+    "Fermer les 4 autres onglets ?",
+    "¿Cerrar las otras 4 pestañas?",
+];
+const CLOSE_FOUR: Texts = [
+    "Close 4 tabs",
+    "4 Reiter schließen",
+    "Fermer 4 onglets",
+    "Cerrar 4 pestañas",
+];
+const KEEP: Texts = ["Keep them", "Behalten", "Les garder", "Conservarlas"];
 const LAST: Texts = ["Last:", "Zuletzt:", "Dernier :", "Último:"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +131,8 @@ pub enum Open {
     Menu,
     Context,
     Options,
+    Places,
+    Question,
 }
 
 #[derive(Default)]
@@ -102,6 +142,11 @@ pub struct State {
     hidden: bool,
     size: Option<usize>,
     name: String,
+    /// What is typed in the menu of places, and the one that holds.
+    typed: String,
+    place: usize,
+    /// The question is there.
+    sure: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -112,17 +157,26 @@ pub enum Message {
     Hidden(bool),
     Size(usize),
     Name(String),
+    Typed(Typed),
+    Place(usize),
+    Sure,
 }
 
 impl State {
     pub fn update(&mut self, message: Message) {
         match message {
             Message::Open(what) => self.open = Some(what),
-            Message::Close => self.open = None,
+            Message::Close => {
+                (self.open, self.sure) = (None, false);
+                self.typed.clear();
+            }
             Message::Did(what) => self.last = Some(what),
             Message::Hidden(on) => self.hidden = on,
             Message::Size(size) => self.size = Some(size),
             Message::Name(name) => self.name = name,
+            Message::Typed(typed) => typed.change(&mut self.typed),
+            Message::Place(place) => self.place = place,
+            Message::Sure => self.sure = true,
         }
     }
 }
@@ -214,12 +268,51 @@ fn options<'a>(app: &App) -> Element<'a, Message> {
     .into()
 }
 
+/// Typing searches here, and the place that holds has a ground of its own.
+fn places(app: &App) -> Vec<Item<Message>> {
+    let state = &app.pages.float;
+    let typed = state.typed.to_lowercase();
+    let all = [DOCUMENTS, PICTURES, ARCHIVE, OTHER]
+        .into_iter()
+        .enumerate();
+    let found = all.filter(|(_, texts)| app.say(*texts).to_lowercase().contains(&typed));
+    let words = if state.typed.is_empty() {
+        app.say(SEARCH)
+    } else {
+        &state.typed
+    };
+    let mut items = vec![Item::Heading(words.to_owned())];
+    items.extend(found.map(|(at, texts)| {
+        let entry = Entry::new(app.say(texts), Some(Message::Place(at)));
+        let entry = entry.checked(at == state.place);
+        entry.detail(app.say(FREE)).detail_right().into()
+    }));
+    if items.len() == 1 {
+        items.push(Entry::new(app.say(NOTHING), None).into());
+    }
+    items
+}
+
+/// A question in the place of the entries.
+fn question(app: &App) -> Vec<Item<Message>> {
+    if app.pages.float.sure {
+        vec![
+            Item::Heading(app.say(SURE).into()),
+            Entry::new(app.say(CLOSE_FOUR), Some(Message::Did(CLOSE_FOUR))).into(),
+            Entry::new(app.say(KEEP), Some(Message::Did(KEEP))).into(),
+        ]
+    } else {
+        let others = Entry::new(app.say(CLOSE_OTHERS), Some(Message::Sure));
+        vec![others.stays().into()]
+    }
+}
+
 pub fn view(app: &App) -> Element<'_, Message> {
     let state = &app.pages.float;
     let body = iced::Settings::default().default_text_size;
     let is_open = |what| state.open == Some(what);
-    let marked = assign(&[EDIT, SAVE, OPTIONS].map(|texts| app.say(texts)));
-    let [edit, save, more] = &marked[..] else {
+    let marked = assign(&[EDIT, SAVE, OPTIONS, PLACES, CLOSE_OTHERS].map(|texts| app.say(texts)));
+    let [edit, save, more, place, others] = &marked[..] else {
         unreachable!("one for each word");
     };
 
@@ -230,6 +323,17 @@ pub fn view(app: &App) -> Element<'_, Message> {
         is_open(Open::Menu).then(|| items(app)),
         Message::Close,
     );
+    let face = press(place, Some(Message::Open(Open::Places))).expanded(is_open(Open::Places));
+    let items_of_places = is_open(Open::Places).then(|| places(app));
+    let places = Menu::new(face, &place.text, items_of_places, Message::Close)
+        .without_ticks()
+        .on_type(&state.typed, Message::Typed);
+    let face = press(others, Some(Message::Open(Open::Question))).expanded(is_open(Open::Question));
+    let items_of_question = is_open(Open::Question).then(|| question(app));
+    let question = Menu::new(face, &others.text, items_of_question, Message::Close)
+        .page(usize::from(state.sure))
+        .asks(state.sure);
+    let menus = row![menu, places, question].spacing(space::MEDIUM).wrap();
     let area = container(text(app.say(AREA)))
         .padding(space::LARGE)
         .width(Fill)
@@ -270,7 +374,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let title = |name| heading(app.say(name), body);
     let last = state.last.map_or("", |last| app.say(last));
     column![
-        column![title(MENUS), menu, context].spacing(space::MEDIUM),
+        column![title(MENUS), menus, context].spacing(space::MEDIUM),
         column![
             title(TOOLTIPS),
             note(app.say(KEYS), body).style(muted),
@@ -349,6 +453,18 @@ mod tests {
         let menus = |node: &&Node| node.info.role == access::Role::Menu;
         assert_eq!(nodes(rig).iter().filter(menus).count(), 3);
         look(rig, "submenus");
+        rig.named(Named::Escape);
+        walk(rig, PLACES[language]);
+        rig.named(Named::Enter);
+        look(rig, "places");
+        rig.write("zz");
+        look(rig, "nothing found");
+        rig.named(Named::Escape);
+        rig.named(Named::Escape);
+        walk(rig, CLOSE_OTHERS[language]);
+        rig.named(Named::Enter);
+        rig.named(Named::Enter);
+        look(rig, "question");
         rig.named(Named::Escape);
         for (label, name) in [(SAVE, "hint"), (FILE, "whole")] {
             walk(rig, label[language]);

@@ -20,9 +20,10 @@ use super::keys::{Below, Step, below_field, next, step};
 use super::menu::Field;
 use super::paint::Set;
 use super::place::{self, GAP, Side, beside};
-use super::state::{Drag, State, rows};
-use super::{Entry, Item, REACH, is_press, paint};
+use super::state::{Drag, State, Stood, rows};
+use super::{Entry, Item, REACH, is_press, paint, seek};
 use crate::access::{self, Info, Role};
+use crate::focus::{PAUSE, pressed};
 use crate::icon::Pictures;
 use crate::list::{Extent, Hit};
 use crate::look::{self, Bar, BarStatus, ICED_NOTCH, Letters, Paint};
@@ -86,16 +87,17 @@ pub(crate) struct Open<'b, Message> {
 }
 
 /// The level and the row of an entry, and what to say when its submenu closes and opens.
-type Told<Message> = (usize, usize, [Message; 2]);
+pub(super) type Told<Message> = (usize, usize, [Message; 2]);
 
 /// The room that marks and icons take, so that all words begin at one edge.
-fn lead<M>(items: &[Item<M>], icon: f32) -> f32 {
+fn lead<M>(items: &[Item<M>], icon: f32, ticks: bool) -> f32 {
     let signs = items.iter().map(|item| match item {
         Item::Entry(entry) => {
             let picture = entry.icon.is_some()
                 || entry.more().swatch.is_some()
                 || entry.more().picture.is_some();
-            u8::from(entry.checked.is_some() || entry.more().acts) + u8::from(picture)
+            let tick = ticks && (entry.checked.is_some() || entry.more().acts);
+            u8::from(tick) + u8::from(picture)
         }
         _ => 0,
     });
@@ -124,6 +126,11 @@ impl<Message: Clone> Open<'_, Message> {
 
     fn inner(&self, menu: Rectangle) -> Rectangle {
         inner(menu, self.shape.look)
+    }
+
+    fn lead(&self, items: &[Item<Message>]) -> f32 {
+        let look = self.shape.look;
+        lead(items, self.icon().0 + look.icon.1, look.ticks)
     }
 
     /// How large ticks and icons are.
@@ -157,6 +164,9 @@ impl<Message: Clone> Open<'_, Message> {
                 None => (ARROW.into(), words),
             };
         }
+        if let Some(detail) = entry.at_edge() {
+            return (detail.into(), words);
+        }
         let look = self.shape.look;
         let own = if look.drawn_keys {
             TextSize::Note.of(words.0)
@@ -183,7 +193,7 @@ impl<Message: Clone> Open<'_, Message> {
         words: Set<Font>,
     ) -> f32 {
         let (keys, set) = self.keys(entry, words);
-        let keys = if self.shape.look.drawn_keys && !entry.leads() {
+        let keys = if self.shape.look.drawn_keys && !entry.leads() && entry.at_edge().is_none() {
             caps::width::<R>(&keys, set)
         } else {
             paint::width::<R>(&keys, set)
@@ -215,6 +225,7 @@ impl<Message: Clone> Open<'_, Message> {
     ) -> f32 {
         match &*entry.more().detail {
             "" => 0.0,
+            _ if entry.at_edge().is_some() => 0.0,
             detail => self.shape.look.icon.1 + paint::width::<R>(detail, words),
         }
     }
@@ -467,6 +478,7 @@ impl<Message: Clone> Open<'_, Message> {
             Step::Stay(row) => {
                 let level = &mut self.state.levels[at];
                 level.kept = level.kept.filter(|_| level.cursor == row);
+                self.state.by_typing &= level.cursor == row;
                 level.cursor = row;
                 self.reveal(at, layout.child(at).bounds());
             }
@@ -494,7 +506,7 @@ impl<Message: Clone> Open<'_, Message> {
     }
 
     /// The entries whose submenu is open and of which the program wants to hear, with their messages.
-    fn told(&self) -> Vec<Told<Message>> {
+    pub(super) fn told(&self) -> Vec<Told<Message>> {
         let levels = self.state.levels.iter().enumerate();
         let told = levels.filter_map(|(at, level)| {
             let row = level.open?;
@@ -687,6 +699,14 @@ impl<Message: Clone> Open<'_, Message> {
         let level = &self.state.levels[last];
         let look = self.shape.look;
         let initials = look.letters == Letters::Never;
+        if (self.shape.typed.is_some() || self.field.is_some())
+            && is_repeat(event)
+            && is_key(event, &[Named::Escape])
+        {
+            // It closed the menu of the field and is still held.
+            shell.capture_event();
+            return;
+        }
         if let Some(typed) = self.shape.typed {
             let menu = layout.child(last).bounds();
             // Counts are small, and a cast of f32 ends at the limits.
@@ -769,6 +789,8 @@ impl<Message: Clone> Open<'_, Message> {
                 return;
             }
         } else if let Some((who, message)) = self.own_key(event).filter(|_| look.keyboard) {
+            // Whatever the program does with the entry, the keyboard is led by hand from here.
+            self.state.by_typing = false;
             self.state.keyed = Some(who);
             shell.publish(message);
             shell.capture_event();
@@ -784,8 +806,12 @@ impl<Message: Clone> Open<'_, Message> {
             });
             let step = near.map_or(step, |near| Step::Stay(Some(near)));
             let step = match step {
+                // While letters search, an entry has none, also not with Alt.
+                _ if self.state.seeks && pressed(event).is_some() => Step::Stay(level.cursor),
                 Step::Run(_) | Step::Back | Step::Close if turned => Step::Stay(level.cursor),
-                Step::Run(row) if level.kept == Some(row) && is_key(event, &[Named::Enter]) => {
+                Step::Run(row)
+                    if look.ticks && level.kept == Some(row) && is_key(event, &[Named::Enter]) =>
+                {
                     Step::Close
                 }
                 // Nothing is there to choose.
@@ -903,8 +929,19 @@ impl<Message: Clone> Open<'_, Message> {
         cursor: mouse::Cursor,
         shell: &mut Shell<'_, Message>,
     ) {
+        let early = |since| crate::clock::now() - since < PAUSE;
+        if is_press(event) && self.state.asked.is_some_and(early) {
+            // The second click of a double click would answer a question that nobody has read.
+            shell.capture_event();
+            return;
+        }
         let before = self.told();
         self.hear(event, layout, cursor, shell);
+        self.tell(&before, shell);
+    }
+
+    /// Says which submenus closed and opened since then.
+    pub(super) fn tell(&self, before: &[Told<Message>], shell: &mut Shell<'_, Message>) {
         if !self.state.open {
             // That it closed says all.
             return;
@@ -916,13 +953,13 @@ impl<Message: Clone> Open<'_, Message> {
         for one in before.iter().filter(|one| !is_in(&now, one)) {
             shell.publish(one.2[0].clone());
         }
-        for one in now.iter().filter(|one| !is_in(&before, one)) {
+        for one in now.iter().filter(|one| !is_in(before, one)) {
             shell.publish(one.2[1].clone());
         }
     }
 }
 
-fn is_key(event: &Event, keys: &[Named]) -> bool {
+pub(super) fn is_key(event: &Event, keys: &[Named]) -> bool {
     matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { key: Key::Named(key), .. }) if keys.contains(key))
 }
 
@@ -933,7 +970,7 @@ fn is_repeat(event: &Event) -> bool {
     )
 }
 
-fn changed<Message>(shell: &mut Shell<'_, Message>) {
+pub(super) fn changed<Message>(shell: &mut Shell<'_, Message>) {
     shell.invalidate_layout();
     shell.request_redraw();
 }
@@ -948,6 +985,7 @@ where
         let size = look.text.unwrap_or_else(|| renderer.default_size());
         if self.state.size != size {
             self.state.size = size;
+            self.state.stood = None;
             for level in &mut self.state.levels {
                 level.forget();
             }
@@ -989,6 +1027,12 @@ where
                 Some(_) => self.face.width,
                 None => columns.width(look).max(narrow).min(wide).max(least),
             };
+            // While somebody types it gets no narrower and stays on its side, or it would jump about.
+            let stood = self.state.stood.filter(|stood| {
+                let same = stood.window == window;
+                self.state.seeks && at == 0 && same
+            });
+            let width = stood.map_or(width, |stood| width.max(stood.width));
             self.break_reasons::<Renderer>(
                 at,
                 width.min(place::room(window).width),
@@ -1017,7 +1061,19 @@ where
                 None => {
                     let gap = self.shape.typed.map_or(GAP, |typed| typed.gap);
                     let (gap, edge) = self.shape.stands.unwrap_or((gap, GAP));
-                    place::at_edge(self.face, size, window, (Side::Below, gap), false, edge)
+                    let side = stood.map_or(Side::Below, |stood| stood.side);
+                    let menu = place::at_edge(self.face, size, window, (side, gap), false, edge);
+                    let side = if menu.y < self.face.y {
+                        Side::Above
+                    } else {
+                        Side::Below
+                    };
+                    self.state.stood = self.state.seeks.then_some(Stood {
+                        window,
+                        width,
+                        side,
+                    });
+                    menu
                 }
                 Some(before) => {
                     let menu = menus[before];
@@ -1043,19 +1099,30 @@ where
     }
 
     fn operate(&mut self, layout: Layout<'_>, _: &Renderer, operation: &mut dyn Operation) {
-        let last = self.state.levels.len() - 1;
+        // The window may look once more at a menu that has just closed.
+        let Some(last) = self.state.levels.len().checked_sub(1) else {
+            return;
+        };
         for (at, menu) in layout.children().enumerate() {
             let menu = menu.bounds();
+            let seeks = self.state.seeks && at == 0;
+            let typed = Some(self.state.typed()).filter(|typed| seeks && !typed.is_empty());
             let info = Info {
                 role: self.shape.roles.0,
                 label: self.shape.label.to_owned(),
                 description: None,
-                state: access::State::default(),
+                state: access::State {
+                    value: typed.map(str::to_owned),
+                    ..access::State::default()
+                },
             };
             access::report(operation, None, menu, &info, false);
             let level = &self.state.levels[at];
             let items = self.rows(at);
-            let lead = lead(items, self.icon().0 + self.shape.look.icon.1);
+            let lead = self.lead(items);
+            let is_entry = |item: &&Item<Message>| matches!(item, Item::Entry(_));
+            let count = items.iter().filter(is_entry).count();
+            let mut nth = 0;
             for (row, place) in self.places(at, menu) {
                 let item = &items[row];
                 // Of thousands only those in sight, each with its number.
@@ -1065,6 +1132,7 @@ where
                 }
                 let words = match item {
                     Item::Entry(entry) => {
+                        nth += 1;
                         let keys = Some(&entry.shortcut).filter(|keys| !keys.is_empty());
                         let why = entry.hindrance();
                         let info = Info {
@@ -1087,7 +1155,11 @@ where
                                 },
                                 disabled: !entry.is_enabled(),
                                 keys: keys.filter(|_| why.is_some()).cloned(),
-                                position: few.then_some((row + 1, items.len())),
+                                position: if seeks {
+                                    Some((nth, count))
+                                } else {
+                                    few.then_some((row + 1, items.len()))
+                                },
                                 ..access::State::default()
                             },
                         };
@@ -1179,10 +1251,11 @@ impl<Message: Clone> Open<'_, Message> {
     }
 }
 
-/// An open menu with the pictures of the program.
+/// An open menu with the pictures of the program, or one in which typing searches.
 pub(super) struct Pictured<'b, 'a, Message, Renderer> {
     pub open: Open<'b, Message>,
-    pub pictures: &'b Pictures<'a, Renderer>,
+    pub pictures: Option<&'b Pictures<'a, Renderer>>,
+    pub on_type: Option<&'b seek::OnType<'a, Message>>,
 }
 
 impl<'a, Message, Renderer> Overlay<Message, Theme, Renderer>
@@ -1208,6 +1281,11 @@ where
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        if let Some(on_type) = self.on_type
+            && self.open.seek(event, on_type, shell)
+        {
+            return;
+        }
         self.open.listen(event, layout, cursor, shell);
     }
 
@@ -1228,7 +1306,6 @@ where
         layout: Layout<'_>,
         _: mouse::Cursor,
     ) {
-        self.open
-            .draw_all(renderer, theme, layout, Some(self.pictures));
+        self.open.draw_all(renderer, theme, layout, self.pictures);
     }
 }

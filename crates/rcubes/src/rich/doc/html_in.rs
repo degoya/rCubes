@@ -361,19 +361,26 @@ impl<'a> Reader<'a> {
         match self.runs.last_mut() {
             Some((text, last)) if last == format => text.push(c),
             _ => {
-                self.count += 1;
-                let mut format = if self.count > MAX_RUNS {
-                    self.cut = true;
-                    Format::default()
-                } else {
-                    format.clone()
-                };
+                let mut format = format.clone();
                 if let Some(link) = &format.link {
-                    self.links += link.len();
+                    self.links = self.links.saturating_add(link.len());
                     if self.links > MAX_LINKS {
                         self.cut = true;
                         format.link = None;
+                        // The words lose their link only, and go on in the run before them: else
+                        // each letter would be a run, and soon there were too many for any format.
+                        if let Some((text, last)) = self.runs.last_mut()
+                            && *last == format
+                        {
+                            text.push(c);
+                            return;
+                        }
                     }
+                }
+                self.count += 1;
+                if self.count > MAX_RUNS {
+                    self.cut = true;
+                    format = Format::default();
                 }
                 match self.runs.last_mut() {
                     Some((text, last)) if *last == format => text.push(c),

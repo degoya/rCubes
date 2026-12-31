@@ -135,9 +135,14 @@ fn every_page_looks_as_before() {
 }
 
 /// A window has the buttons and the edges of the system on a Mac, so a title bar looks different
-/// there. It has pictures of its own then, in `pictures/mac`; all others are the same everywhere.
+/// there, and the menu of a text field has the signs for the keys of a Mac. They have pictures of
+/// their own then, in `pictures/mac`; all others are the same everywhere. The font of the pictures
+/// has no sign for Cmd, so a box stands for it.
 pub fn compared(folder: &Path, own: &str, all: Vec<Picture>) -> Vec<String> {
-    let is_other = |name: &str| cfg!(target_os = "macos") && name.starts_with("title-");
+    let others = ["title-", "text-field-menu-"];
+    let is_other = |name: &str| {
+        cfg!(target_os = "macos") && others.iter().any(|other| name.starts_with(other))
+    };
     let (mac, all): (Vec<_>, Vec<_>) = all.into_iter().partition(|one| is_other(&one.name));
     let mut wrong = pictures::compare(folder, &all);
     if !mac.is_empty() {

@@ -3,7 +3,7 @@
 //! link; here it is only made one, in an operation of its own, so Ctrl+Z takes back the link
 //! and leaves the text. What was taken back stays text.
 
-use std::{ops::Range, sync::Arc};
+use std::{collections::HashSet, ops::Range, sync::Arc};
 
 use super::{Editor, Group, Pos};
 use crate::rich::doc::{Block, links};
@@ -52,6 +52,12 @@ impl Editor {
     /// Makes links of the addresses in `span`, but not of those in `declined`, those within a
     /// link. `false`: there is none.
     pub fn link_addresses(&mut self, span: LinkSpan, declined: &[String]) -> bool {
+        let declined: HashSet<&str> = declined.iter().map(String::as_str).collect();
+        self.link_unless(span, |address| declined.contains(address))
+    }
+
+    /// The same, for who keeps what was declined in a way that is quick to ask.
+    pub(crate) fn link_unless(&mut self, span: LinkSpan, declined: impl Fn(&str) -> bool) -> bool {
         let caret = self.selection.caret;
         let (from, to) = match span {
             LinkSpan::Word(end) => {
@@ -89,7 +95,7 @@ impl Editor {
             let mut new: Vec<(Range<usize>, Arc<str>)> = Vec::new();
             for one in crate::rich::addresses::addresses(text) {
                 let outside = one.place.end <= start || one.place.start >= end;
-                let refused = declined.iter().any(|word| *word == text[one.place.clone()]);
+                let refused = declined(&text[one.place.clone()]);
                 if outside || refused || is_link(&one.place) {
                     continue;
                 }

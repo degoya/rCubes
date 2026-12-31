@@ -16,8 +16,11 @@ use super::caret::{self, Caret};
 use super::guard::{self, Guard};
 use super::held::Held;
 use super::letters;
+use super::one::{Ask, One};
 use super::walk::{self, Holds, Run, Seen, Survey, Who, Zone};
 use crate::Element;
+use crate::input::EditMenu;
+use crate::input::edit_menu::{Tell, Told};
 
 /// Goes round everything in a window: Tab and Shift+Tab walk its stops and fields in the order of
 /// the view, letters with Alt reach them, and what gets the focus scrolls into sight.
@@ -26,6 +29,7 @@ use crate::Element;
 pub struct Window<'a, Message, Renderer = iced_widget::Renderer> {
     content: Element<'a, Message, Renderer>,
     id: Option<Id>,
+    fields: Told,
 }
 
 impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
@@ -34,6 +38,7 @@ impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
         Self {
             content: content.into(),
             id: None,
+            fields: Told::default(),
         }
     }
 
@@ -41,6 +46,22 @@ impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
     #[must_use]
     pub fn id(mut self, id: window::Id) -> Self {
         self.id = Some(name(id));
+        self
+    }
+
+    /// The menu that all text fields in the window open with the right mouse button, the menu key and
+    /// Shift+F10, also those inside of other blocks. Without it, or one of a field itself, they have none.
+    #[must_use]
+    pub fn field_menu(mut self, menu: &EditMenu) -> Self {
+        self.fields.menu = Some(menu.clone());
+        self
+    }
+
+    /// Whether the text fields in the window take back with Ctrl+Z what was written, on a Mac with Cmd+Z.
+    /// They do without a call. With `false` they leave the key to the program.
+    #[must_use]
+    pub fn field_undo(mut self, undo: bool) -> Self {
+        self.fields.undo = Some(undo);
         self
     }
 }
@@ -186,6 +207,9 @@ struct State {
     caret: Option<Caret>,
     /// The size of the window.
     size: Size,
+    /// The fields have to hear of undo and their menu, and whether they ever did.
+    tells: bool,
+    told: bool,
 }
 
 impl State {
@@ -463,6 +487,7 @@ impl State {
         );
         if !repeat {
             self.lead(&survey, to);
+            run(&mut Ask::default());
             walk::give(Some(to.at), press, run);
         }
         true
@@ -574,12 +599,15 @@ where
             wizards: Vec::new(),
             caret: None,
             size: Size::ZERO,
+            tells: true,
+            told: false,
         })
     }
 
     fn diff(&self, tree: &mut Tree) {
         let state = tree.state.downcast_mut::<State>();
         state.stale = true;
+        state.tells = true;
         if state.led == Led::Key {
             state.led = Led::Anew;
         }
@@ -658,6 +686,16 @@ where
             state.led = Led::No;
             walk::follow(&mut run);
         }
+        // What is laid out late, such as a row of a list, may have come without a new view.
+        let asks = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+        );
+        let says = self.fields.undo.is_some() || self.fields.menu.is_some();
+        if (std::mem::take(&mut state.tells) || asks) && (says || state.told) {
+            state.told = says;
+            Tell::all(&self.fields, &mut run);
+        }
         if shows_letters(event) {
             walk::Cover::tell(&mut run);
         }
@@ -671,6 +709,7 @@ where
             Event::Touch(touch::Event::FingerPressed { position, .. }) => Some(Some(*position)),
             _ => None,
         };
+        let one = One::before(event, &mut run);
         let mut before = None;
         if clicked.is_some() {
             let survey = Survey::of(&mut run);
@@ -684,6 +723,14 @@ where
         if let Some(clicked) = clicked {
             state.clicked = clicked;
             state.guard = None;
+            if let Some(one) = one
+                && one.after(&mut |operation| {
+                    everywhere(content, child, place, renderer, operation);
+                })
+            {
+                // Who has lost it says so with the next event.
+                shell.request_redraw();
+            }
             let work = state.work.clone();
             let survey = look(content, child, place, renderer);
             state.follow(survey.focused());

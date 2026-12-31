@@ -1,6 +1,7 @@
 //! One of many values, found by typing.
 
 use std::borrow::Cow;
+use std::marker::PhantomData;
 use std::rc::Rc;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
@@ -14,6 +15,7 @@ use iced_core::{
 use iced_widget::text::Style;
 
 use super::open::{Open, Shape, Typed};
+use super::over::over;
 use super::state::State;
 use super::typing::{Text, Typing, text_in};
 use super::{Entry, Item, is_press};
@@ -171,6 +173,7 @@ where
             look: combo.look.field.clone(),
             arrow: combo.look.room(),
             short: false,
+            says: PhantomData,
         };
         let live = Rc::<Live>::default();
         let mut content = Stop::field(typing, combo.label.text)
@@ -505,6 +508,10 @@ where
         viewport: &Rectangle,
     ) {
         let place = layout.child(0);
+        if text_of(tree).served.swallows(event) {
+            shell.capture_event();
+            return;
+        }
         let kept = tree.state.downcast_mut::<Kept>();
         // The list has heard all of this frame before the field gets the first of it.
         kept.list.behind = false;
@@ -638,15 +645,23 @@ where
         &'b mut self,
         tree: &'b mut Tree,
         layout: Layout<'b>,
-        _: &R,
-        _: &Rectangle,
+        renderer: &R,
+        viewport: &Rectangle,
         moved: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, R>> {
+        let Tree {
+            state, children, ..
+        } = tree;
         let Kept {
             list, items, query, ..
-        } = tree.state.downcast_mut::<Kept>();
+        } = state.downcast_mut::<Kept>();
+        // The menu of the field for the right mouse button.
+        let (field, info) = self.content.parts();
+        let (field, place) = (field.as_widget_mut(), layout.child(0));
+        let tree = &mut children[0].children[0];
+        let menu = field.overlay(tree, place, renderer, viewport, moved);
         if !list.open || items.is_empty() {
-            return None;
+            return menu;
         }
         let list: overlay::Element<'b, usize, Theme, R> = overlay::Element::new(Box::new(Open {
             face: layout.bounds() + moved,
@@ -657,7 +672,7 @@ where
             shape: Shape {
                 stands: None,
                 in_place: false,
-                label: &self.content.info.label,
+                label: &info.label,
                 look: &self.look.list,
                 wide: true,
                 most: None,
@@ -674,6 +689,6 @@ where
                 roles: (Role::List, Role::ListItem),
             },
         }));
-        Some(list.map(&*self.select))
+        over(Some(list.map(&*self.select)), menu, layout.bounds() + moved)
     }
 }

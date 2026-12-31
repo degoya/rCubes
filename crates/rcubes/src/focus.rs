@@ -25,6 +25,7 @@ mod guard;
 mod held;
 mod label;
 mod letters;
+mod one;
 mod stop;
 #[cfg(test)]
 mod tests;
@@ -40,12 +41,15 @@ pub(crate) use label::{mark, place};
 #[cfg(test)]
 pub(crate) use letters::HELD;
 pub use letters::{Marked, assign};
-pub(crate) use letters::{complete, held, is_for_letters, is_written, meant, pressed, small};
+pub(crate) use letters::{
+    complete, held, is_for_letters, is_written, meant, pressed, small, writes,
+};
+pub(crate) use one::Ask;
 pub use stop::Stop;
 pub(crate) use stop::has_focus;
 pub(crate) use stop::holds_focus;
 pub(crate) use stop::{Focused, Live, Unfocus};
-pub(crate) use walk::{HasKeys, Spot, follow, goes};
+pub(crate) use walk::{HasKeys, Spot, follow, goes, lead};
 pub(crate) use wants::{Held, Wants};
 #[cfg(test)]
 pub(crate) use window::name as name_of;

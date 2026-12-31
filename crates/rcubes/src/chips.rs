@@ -351,6 +351,7 @@ where
             look: look.inside(),
             arrow: 0.0,
             short: false,
+            says: std::marker::PhantomData,
         };
         let mut stop = Stop::field(typing, &chips.label.text)
             .live(chips.live)

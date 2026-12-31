@@ -1,4 +1,4 @@
-//! What stands beside the link under the pointer: where it goes, and what is wrong with it.
+//! What stands beside the link under the pointer or at the caret: where it goes, and what is wrong with it.
 
 use iced_core::text::{Paragraph as _, Renderer};
 use iced_core::{Border, Color, Font, Pixels, Point, Rectangle, Size, alignment, renderer, text};
@@ -6,6 +6,7 @@ use iced_widget::graphics::text::Paragraph;
 
 use super::Pane;
 use crate::look::RichStyle;
+use crate::rich::view::LinkAt;
 
 /// The most it is wide, and the room around its words.
 const WIDTH: f32 = 420.0;
@@ -18,16 +19,16 @@ impl<Message, R> Pane<'_, Message, R>
 where
     R: Renderer<Font = Font, Paragraph = Paragraph>,
 {
-    /// Draws the words beside the link under `at`. `danger` is the colour of a warning.
+    /// Draws the words beside a link. `danger` is the colour of a warning.
     pub(super) fn paint_hint(
         &self,
         renderer: &mut R,
         style: &RichStyle,
         danger: Color,
         bounds: Rectangle,
-        at: Point,
+        link: LinkAt,
     ) {
-        let (Some(hint), Some(link)) = (&self.editor.hint, self.link_under(bounds, at)) else {
+        let Some(hint) = &self.editor.hint else {
             return;
         };
         let words = crate::rich::Link {

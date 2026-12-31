@@ -48,6 +48,12 @@ When nobody knows how long it takes, a part of the bar runs to and fro:
 | --- | --- |
 | ![A short part in the middle of the bar, in light colours](pictures/progress-unknown-light.png) | ![A short part in the middle of the bar, in dark colours](pictures/progress-unknown-dark.png) |
 
+For people who want no motion, `.still(true)` puts a row of dots there:
+
+| Light | Dark |
+| --- | --- |
+| ![A row of dots in the bar, in light colours](pictures/progress-still-light.png) | ![A row of dots in the bar, in dark colours](pictures/progress-still-dark.png) |
+
 Done, the bar is full and has a tick. It stays until the program takes it away:
 
 | Light | Dark |
@@ -61,6 +67,7 @@ Done, the bar is full and has a tick. It stays until the program takes it away:
 | `Progress::new(name, amount)` | The name says what is being done |
 | `.words(words)` | What more there is to say, in small letters below the bar |
 | `.button(words, message)` | Its one button, "Cancel" while it runs and "Close" at the end |
+| `.still(on)` | No motion: with `Amount::Unknown` a row of dots stands there. For people who want that, see [Settings of the system](System-settings.md). |
 | `.density(Density)` | The height of the button, see [Distances and density](Distances-and-density.md) |
 | `.look(look::Progress)` | Only the bar, in your own style. The name and the words are not shown then, only [told](Accessibility.md), and the button is left out, see [Look of your program](Look-of-your-program.md) |
 
@@ -82,5 +89,5 @@ Done, the bar is full and has a tick. It stays until the program takes it away:
 
 - Say the number in `.words(…)`. The bar does not write it, and who cannot see the bar has only these words.
 - `Amount::Part(1.0)` is a full bar without a tick. Only `Amount::Done` says that it is over.
-- `Amount::Unknown` draws the window anew about 30 times a second while it is in sight. The others draw nothing while nothing changes.
+- Unless it is still, `Amount::Unknown` draws the window anew about 30 times a second while it is in sight. The others draw nothing while nothing changes.
 - The name and the words stay on one line each. What does not fit ends in "…".

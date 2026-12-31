@@ -17,14 +17,16 @@ use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Event, Font, InputMethod, Layout, Length, Padding, Pixels, Point, Rectangle, Shell,
-    Size, Theme, Vector, Widget, input_method, layout, mouse, renderer, touch, window,
+    Size, Theme, Vector, Widget, input_method, layout, mouse, overlay, renderer, touch, window,
 };
-use iced_widget::text_editor::{self, Content};
+use iced_widget::text_editor::{self, Action, Content};
 use iced_widget::text_input::{Status, Style};
 
 use super::place::Broken;
 use crate::Element;
 use crate::focus::Spot;
+use crate::input::edit_menu::{Deed, Opened, Told};
+use crate::input::past::{Kind, Past};
 use crate::list::{Extent, Hit, Wheel};
 use crate::look::{Bar, BarStatus, List, Paint, draw_bar};
 use crate::theme::Density;
@@ -42,7 +44,12 @@ pub(super) struct Lines<'a, Message, R: Renderer> {
     /// The editor of iced.
     pub content: Element<'a, Message, R>,
     pub frame: Frame<'a, R>,
+    pub on_action: Option<OnAction<'a, Message>>,
+    /// What the program says about undo and the menu of this field.
+    pub own: Told,
 }
+
+pub(super) type OnAction<'a, Message> = Rc<dyn Fn(Action) -> Message + 'a>;
 
 /// All but the editor itself.
 pub(super) struct Frame<'a, R: Renderer> {
@@ -80,12 +87,12 @@ struct Tap {
 }
 
 #[derive(Debug, Default)]
-struct State {
+pub(super) struct State {
     who: u64,
     /// How far it is scrolled, how high all lines are, and how high one is.
-    offset: f32,
+    pub offset: f32,
     total: f32,
-    line: f32,
+    pub line: f32,
     /// How wide the lines are.
     width: f32,
     /// The bar takes its room.
@@ -99,28 +106,45 @@ struct State {
     marking: bool,
     pulled: Option<Instant>,
     /// A key was used, so the caret shall be in sight.
-    typed: bool,
+    pub typed: bool,
     /// The caret as it was last, while the field has the keyboard.
     caret: Option<Caret>,
     /// The last place in the text of which it is known how far below the first line it is.
     known: Option<(Position, f32)>,
     /// The caret has just moved: where it is on the page around the field.
     spot: Option<Rectangle>,
+    pub past: Past<Caret>,
+    /// Where the caret goes once the program has taken a step back.
+    pub goes: Option<Caret>,
+    pub opened: Opened,
+    /// What was chosen in the menu.
+    pub deeds: Vec<Deed>,
+    pub told: Told,
 }
 
-fn editor(tree: &mut Tree) -> &mut Editor {
+pub(super) fn editor(tree: &mut Tree) -> &mut Editor {
     tree.children[0].state.downcast_mut()
 }
 
 impl<R: Renderer<Font = Font>> Frame<'_, R> {
     /// The part of the frame where the lines are.
-    fn seen(&self, bounds: Rectangle, state: &State) -> Rectangle {
+    pub(super) fn seen(&self, bounds: Rectangle, state: &State) -> Rectangle {
         let room = if state.barred { BAR.room() } else { 0.0 };
         Rectangle {
             x: bounds.x + self.padding.left,
             y: bounds.y + self.padding.top,
             width: (bounds.width - self.padding.x() - room).max(0.0),
             height: (bounds.height - self.padding.y()).max(0.0),
+        }
+    }
+
+    /// How the text is broken into lines.
+    pub(super) fn broken(&self, state: &State, renderer: &R) -> Broken {
+        Broken {
+            font: self.font.unwrap_or_else(|| renderer.default_font()),
+            size: self.size.unwrap_or_else(|| renderer.default_size()),
+            line: state.line,
+            width: state.width,
         }
     }
 
@@ -323,12 +347,7 @@ impl<R: Renderer<Font = Font>> Frame<'_, R> {
         let top = if caret.selection.is_none() {
             top
         } else if follows {
-            let broken = Broken {
-                font: self.font.unwrap_or_else(|| renderer.default_font()),
-                size: self.size.unwrap_or_else(|| renderer.default_size()),
-                line: state.line,
-                width: state.width,
-            };
+            let broken = self.broken(state, renderer);
             let begin = Position { line: 0, column: 0 };
             let known = state.known.unwrap_or((begin, 0.0));
             broken.top(self.text, place, known, state.total)
@@ -381,121 +400,13 @@ fn rail(track: Rectangle) -> Rectangle {
     }
 }
 
-impl<Message, R> Widget<Message, Theme, R> for Lines<'_, Message, R>
+impl<Message, R> Lines<'_, Message, R>
 where
     R: Renderer<Font = Font>,
 {
-    fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<State>()
-    }
-
-    fn state(&self) -> tree::State {
-        tree::State::new(State {
-            who: self.frame.who,
-            ..State::default()
-        })
-    }
-
-    fn children(&self) -> Vec<Tree> {
-        vec![Tree::new(&self.content)]
-    }
-
-    fn diff(&self, tree: &mut Tree) {
-        let state = tree.state.downcast_mut::<State>();
-        if state.who != self.frame.who {
-            *state = State {
-                who: self.frame.who,
-                ..State::default()
-            };
-            tree.children = self.children();
-        }
-        tree.diff_children(std::slice::from_ref(&self.content));
-        if !self.frame.enabled {
-            // iced would leave the caret in it.
-            editor(tree).unfocus();
-        }
-    }
-
-    fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, self.frame.height.unwrap_or(Length::Shrink))
-    }
-
-    fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &layout::Limits) -> layout::Node {
-        let Self { content, frame } = self;
-        let state = tree.state.downcast_mut::<State>();
-        let size = frame.size.unwrap_or_else(|| renderer.default_size());
-        let line = frame.line.to_absolute(size).0;
-        let around = frame.padding.y();
-        let (width, most) = (limits.max().width, limits.max().height);
-        let (few, many) = (*frame.lines.start(), *frame.lines.end());
-        let grown = |total: f32| {
-            let few = f32::from(few.max(1)) * line;
-            let many = (f32::from(many) * line).max(few);
-            (total.clamp(few, many) + around).min(most)
-        };
-        let fixed = match frame.height {
-            Some(Length::Fixed(height)) => Some(limits.height(height).max().height),
-            // Without an end there is nothing to fill.
-            Some(_) if most.is_finite() => Some(most),
-            _ => None,
-        };
-        // So much of the field is below the text that a click there counts, too.
-        let least = fixed.map_or_else(|| grown(0.0) - around, |height| (height - around).max(0.0));
-        let child = &mut tree.children[0];
-        let mut lay = |barred: bool| {
-            let width = if barred { width - BAR.room() } else { width };
-            let room = Size::new(width.max(0.0), f32::INFINITY);
-            let limits = layout::Limits::new(Size::new(0.0, least), room);
-            let node = content.as_widget_mut().layout(child, renderer, &limits);
-            let total = node.size().height - around;
-            let height = fixed.unwrap_or_else(|| grown(total));
-            let scrolls = total + around > height + 0.5;
-            (node, total, height, scrolls)
-        };
-        // To break all lines anew costs time in a long text. So it begins as it was last.
-        let mut barred = state.barred && frame.has_bar;
-        let mut laid = lay(barred);
-        if frame.has_bar && laid.3 != barred {
-            barred = laid.3;
-            laid = lay(barred);
-        }
-        let (node, total, height, _) = laid;
-        let lines = node.size().width - frame.padding.x();
-        if (lines - state.width).abs() > f32::EPSILON || (line - state.line).abs() > f32::EPSILON {
-            state.known = None;
-        }
-        (state.barred, state.total, state.line, state.width) = (barred, total, line, lines);
-        let bounds = Rectangle::with_size(Size::new(width, height));
-        let extent = frame.extent(bounds, state);
-        state.offset = state.offset.min(extent.farthest() as f32).max(0.0);
-        let page = (extent.page as f32 / line).floor() - 1.0;
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a window is not that high"
-        )]
-        frame.page.set(page.max(1.0) as usize);
-        layout::Node::with_children(bounds.size(), vec![node])
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut Tree,
-        layout: Layout<'_>,
-        _: &R,
-        operation: &mut dyn Operation,
-    ) {
-        // The editor would tell the place of all lines, also of those that are out of sight.
-        operation.focusable(self.frame.id.as_ref(), layout.bounds(), editor(tree));
-        let state = tree.state.downcast_ref::<State>();
-        if let Some(spot) = state.spot {
-            operation.custom(None, spot, &mut Spot::Part);
-        }
-        #[cfg(test)]
-        operation.custom(None, layout.bounds(), &mut Scrolled(state.offset));
-    }
-
-    fn update(
+    /// What the text does with an event.
+    #[expect(clippy::too_many_arguments, reason = "as in `Widget::update`")]
+    fn hear(
         &mut self,
         tree: &mut Tree,
         event: &Event,
@@ -506,7 +417,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        let Self { content, frame } = self;
+        let Self { content, frame, .. } = self;
         let (bounds, inside) = (layout.bounds(), layout.child(0));
         let focused = editor(tree).is_focused();
         let state = tree.state.downcast_mut::<State>();
@@ -615,6 +526,168 @@ where
             }
         }
     }
+}
+
+impl<Message, R> Widget<Message, Theme, R> for Lines<'_, Message, R>
+where
+    R: Renderer<Font = Font>,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State {
+            who: self.frame.who,
+            ..State::default()
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let state = tree.state.downcast_mut::<State>();
+        if state.who != self.frame.who {
+            *state = State {
+                who: self.frame.who,
+                ..State::default()
+            };
+            tree.children = self.children();
+        }
+        tree.diff_children(std::slice::from_ref(&self.content));
+        let state = tree.state.downcast_mut::<State>();
+        let text = self.frame.text;
+        // To read a long text costs time, so that is done only after a change. Another text shows itself with
+        // the next key at the latest.
+        if state.past.waits() || !state.past.is_idle() && text.is_empty() {
+            state.past.sees(&text.text(), text.cursor());
+        }
+        if state.opened.list.open && self.menu(&state.told).is_none() {
+            state.opened.list.close();
+        }
+        if !self.frame.enabled {
+            // iced would leave the caret in it.
+            editor(tree).unfocus();
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, self.frame.height.unwrap_or(Length::Shrink))
+    }
+
+    fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &layout::Limits) -> layout::Node {
+        let Self { content, frame, .. } = self;
+        let state = tree.state.downcast_mut::<State>();
+        let size = frame.size.unwrap_or_else(|| renderer.default_size());
+        let line = frame.line.to_absolute(size).0;
+        let around = frame.padding.y();
+        let (width, most) = (limits.max().width, limits.max().height);
+        let (few, many) = (*frame.lines.start(), *frame.lines.end());
+        let grown = |total: f32| {
+            let few = f32::from(few.max(1)) * line;
+            let many = (f32::from(many) * line).max(few);
+            (total.clamp(few, many) + around).min(most)
+        };
+        let fixed = match frame.height {
+            Some(Length::Fixed(height)) => Some(limits.height(height).max().height),
+            // Without an end there is nothing to fill.
+            Some(_) if most.is_finite() => Some(most),
+            _ => None,
+        };
+        // So much of the field is below the text that a click there counts, too.
+        let least = fixed.map_or_else(|| grown(0.0) - around, |height| (height - around).max(0.0));
+        let child = &mut tree.children[0];
+        let mut lay = |barred: bool| {
+            let width = if barred { width - BAR.room() } else { width };
+            let room = Size::new(width.max(0.0), f32::INFINITY);
+            let limits = layout::Limits::new(Size::new(0.0, least), room);
+            let node = content.as_widget_mut().layout(child, renderer, &limits);
+            let total = node.size().height - around;
+            let height = fixed.unwrap_or_else(|| grown(total));
+            let scrolls = total + around > height + 0.5;
+            (node, total, height, scrolls)
+        };
+        // To break all lines anew costs time in a long text. So it begins as it was last.
+        let mut barred = state.barred && frame.has_bar;
+        let mut laid = lay(barred);
+        if frame.has_bar && laid.3 != barred {
+            barred = laid.3;
+            laid = lay(barred);
+        }
+        let (node, total, height, _) = laid;
+        let lines = node.size().width - frame.padding.x();
+        if (lines - state.width).abs() > f32::EPSILON || (line - state.line).abs() > f32::EPSILON {
+            state.known = None;
+        }
+        (state.barred, state.total, state.line, state.width) = (barred, total, line, lines);
+        let bounds = Rectangle::with_size(Size::new(width, height));
+        let extent = frame.extent(bounds, state);
+        state.offset = state.offset.min(extent.farthest() as f32).max(0.0);
+        let page = (extent.page as f32 / line).floor() - 1.0;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a window is not that high"
+        )]
+        frame.page.set(page.max(1.0) as usize);
+        layout::Node::with_children(bounds.size(), vec![node])
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        _: &R,
+        operation: &mut dyn Operation,
+    ) {
+        // The editor would tell the place of all lines, also of those that are out of sight.
+        operation.focusable(self.frame.id.as_ref(), layout.bounds(), editor(tree));
+        let state = tree.state.downcast_mut::<State>();
+        operation.custom(None, layout.bounds(), &mut state.told);
+        if let Some(spot) = state.spot {
+            operation.custom(None, spot, &mut Spot::Part);
+        }
+        #[cfg(test)]
+        operation.custom(None, layout.bounds(), &mut Scrolled(state.offset));
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &R,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let at = (layout, cursor, viewport);
+        if self.takes(tree, event, at, renderer, clipboard, shell) {
+            return;
+        }
+        let kind = Kind::of(event, true, false).filter(|_| editor(tree).is_focused());
+        let Some(kind) = kind else {
+            self.hear(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+            return;
+        };
+        let mut said = Vec::new();
+        let mut inner = Shell::new(&mut said);
+        if shell.is_event_captured() {
+            inner.capture_event();
+        }
+        self.hear(
+            tree, event, layout, cursor, renderer, clipboard, &mut inner, viewport,
+        );
+        if !inner.is_empty() {
+            self.note(tree.state.downcast_mut(), kind);
+        }
+        shell.merge(inner, |message| message);
+    }
 
     fn mouse_interaction(
         &self,
@@ -646,7 +719,7 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        let Self { content, frame } = self;
+        let Self { content, frame, .. } = self;
         let state = tree.state.downcast_ref::<State>();
         let child = &tree.children[0];
         let (bounds, is_hovered) = (layout.bounds(), cursor.is_over(layout.bounds()));
@@ -704,6 +777,17 @@ where
                 draw_bar(renderer, &paint.style(theme, status), track, thumb);
             });
         }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        _: &R,
+        _: &Rectangle,
+        moved: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, R>> {
+        self.above(tree.state.downcast_mut(), layout.position() + moved)
     }
 }
 

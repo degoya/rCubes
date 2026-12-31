@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::widget::operation::scrollable::AbsoluteOffset;
-use iced_core::widget::operation::{Focusable, Scrollable};
+use iced_core::widget::operation::{Focusable, Outcome, Scrollable, black_box};
 use iced_core::widget::{Id, Operation};
 use iced_core::{Event, Point, Rectangle, Vector};
 
@@ -185,6 +185,16 @@ pub(super) struct Wizard {
     page: (usize, usize),
 }
 
+/// A part of a form: from which number to which one its stops go, and what is seen of it.
+#[derive(Debug)]
+struct Part {
+    key: u64,
+    stops: (usize, usize),
+    bounds: Rectangle,
+    /// The innermost scrollable around it.
+    scroll: Option<usize>,
+}
+
 /// All stops of a window as they are now.
 #[derive(Debug)]
 pub(super) struct Survey {
@@ -197,6 +207,7 @@ pub(super) struct Survey {
     next: Option<usize>,
     /// The wizards in the window.
     pub wizards: Vec<Wizard>,
+    parts: Vec<Part>,
     aside: bool,
     /// The column that goes on, and the last one with the number of its stops.
     docked: bool,
@@ -220,13 +231,20 @@ pub(super) struct Survey {
 
 impl Survey {
     pub fn of(run: Run<'_>) -> Self {
-        let mut survey = Self {
+        let mut survey = Self::new();
+        run(&mut survey);
+        survey
+    }
+
+    fn new() -> Self {
+        Self {
             zones: vec![Zone::default()],
             inside: vec![0],
             scrolls: Vec::new(),
             scroll: None,
             next: None,
             wizards: Vec::new(),
+            parts: Vec::new(),
             aside: false,
             docked: false,
             column: None,
@@ -240,9 +258,26 @@ impl Survey {
             spot: None,
             records: false,
             has_keys: false,
-        };
-        run(&mut survey);
-        survey
+        }
+    }
+
+    /// The first stop in this part of a form that can be used.
+    fn in_part(&self, key: u64) -> Option<usize> {
+        let part = self.parts.iter().find(|part| part.key == key)?;
+        let (begin, end) = part.stops;
+        let mut stops = self.zones.iter().flat_map(|zone| &zone.stops);
+        let first = stops.find(|stop| (begin..end).contains(&stop.at));
+        first.map(|stop| stop.at)
+    }
+
+    /// How far each scrollable around a part of a form has to move until all of the part is in sight,
+    /// with its label and what is wrong.
+    fn needs_part(&self, key: u64) -> Vec<(usize, Vector)> {
+        let part = self.parts.iter().find(|part| part.key == key);
+        part.map_or_else(Vec::new, |part| {
+            let place = part.bounds.expand(RING_GAP + RING_WIDTH);
+            self.ways(place, part.scroll, Spot::Part)
+        })
     }
 
     /// Where the keys belong: the area on top, else the window.
@@ -492,6 +527,17 @@ impl Operation for Survey {
                     }
                 }
                 Edge::Page(false) => self.end_page(),
+                Edge::Part(Some(key)) => self.parts.push(Part {
+                    key,
+                    stops: (self.count, usize::MAX),
+                    bounds,
+                    scroll: self.scroll,
+                }),
+                Edge::Part(None) => {
+                    if let Some(part) = self.parts.last_mut() {
+                        part.stops.1 = self.count;
+                    }
+                }
                 Edge::Buttons(begins) => self.row(begins),
                 #[cfg(feature = "ribbon")]
                 Edge::Bar(begins) => {
@@ -631,6 +677,92 @@ fn scroll(run: Run<'_>, needs: impl Fn(&Survey) -> Vec<(usize, Vector)>) {
             way,
             count: 0,
         });
+    }
+}
+
+/// Gives the focus to the first stop in a part of a form, and scrolls until all of the part is in
+/// sight. A program starts it, so it is one operation after the other.
+pub(crate) fn lead<T: 'static>(key: u64) -> impl Operation<T> + 'static {
+    Lead {
+        key,
+        step: Step::Look(Survey::new()),
+    }
+}
+
+struct Lead {
+    key: u64,
+    step: Step,
+}
+
+enum Step {
+    Look(Survey),
+    Give(Give),
+    /// How far it has to go, and which way that counts. See [`scroll`].
+    Measure(Survey, f32),
+    Move(Move),
+}
+
+impl Step {
+    fn operation(&mut self) -> &mut dyn Operation {
+        match self {
+            Self::Look(survey) | Self::Measure(survey, _) => survey,
+            Self::Give(give) => give,
+            Self::Move(by) => by,
+        }
+    }
+}
+
+impl<T: 'static> Operation<T> for Lead {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        self.step
+            .operation()
+            .traverse(&mut |operation| visit(&mut black_box(operation)));
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content: Rectangle,
+        moved: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        let step = self.step.operation();
+        step.scrollable(id, bounds, content, moved, state);
+    }
+
+    fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        self.step.operation().focusable(id, bounds, state);
+    }
+
+    fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
+        self.step.operation().custom(id, bounds, state);
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        let key = self.key;
+        let next = match &self.step {
+            Step::Look(survey) => survey.in_part(key).map(|at| {
+                Step::Give(Give {
+                    to: Some(at),
+                    press: false,
+                    count: 0,
+                })
+            }),
+            Step::Give(_) => Some(Step::Measure(Survey::new(), 1.0)),
+            Step::Measure(survey, way) => {
+                let needs = survey.needs_part(key);
+                (!needs.is_empty()).then_some(Step::Move(Move {
+                    needs,
+                    way: *way,
+                    count: 0,
+                }))
+            }
+            Step::Move(by) => (by.way > 0.0).then(|| Step::Measure(Survey::new(), -1.0)),
+        };
+        next.map_or(Outcome::None, |step| {
+            Outcome::Chain(Box::new(Self { key, step }))
+        })
     }
 }
 
