@@ -9,7 +9,7 @@ use iced::keyboard::Modifiers;
 use iced::widget::container;
 use iced::{Element, Theme};
 use rcubes::focus::Window;
-use rcubes_test::pictures::{self, Picture};
+use rcubes_test::pictures::Picture;
 use rcubes_test::{Rig, load_font};
 
 use crate::app::LOOKS;
@@ -79,13 +79,18 @@ pages! {
     tabs "Tabs",
     ribbon "Ribbon",
     own_ribbon "Own-ribbon",
+    title "Title-bar",
     toolbar "Toolbar",
     rail "Navigation-bar",
     status "Status-bar",
     split "Split",
     sections "Sections",
     dock "Dock",
+    grid "Grid",
+    panels "Floating-panels",
     timeline "Timeline",
+    chart "Chart",
+    board "Board",
     shortcut "Shortcut",
     drawn_keys "Drawn-keys",
     message_bar "Message-bar",
@@ -103,6 +108,8 @@ pages! {
     steps "Wizard-and-steps",
     settings_page "Settings-page",
     picture "Picture",
+    annotate "Picture-with-notes",
+    print "Print-preview",
     zoom "Zoom",
     files "Place-for-files",
     texts "Text",
@@ -267,7 +274,8 @@ fn the_wiki_looks_as_before() {
         pictures(&mut shoot);
     }
     assert!(shoot.faults.is_empty(), "\n{}\n", shoot.faults.join("\n"));
-    let wrong = pictures::compare(&root().join("docs/wiki/pictures"), &shoot.pictures);
+    let folder = root().join("docs/wiki/pictures");
+    let wrong = crate::checks::compared(&folder, "wiki", shoot.pictures);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
 }
 
@@ -330,6 +338,9 @@ fn every_public_block_has_a_page() {
     for module in [
         "access",
         "calendar",
+        "annotate",
+        "board",
+        "chart",
         "chips",
         "data",
         "date",
@@ -346,8 +357,10 @@ fn every_public_block_has_a_page() {
         "meter",
         "notice",
         "pairs",
+        "panels",
         "path",
         "pick",
+        "print",
         "properties",
         "rail",
         "ribbon",
@@ -359,6 +372,7 @@ fn every_public_block_has_a_page() {
         "theme",
         "time",
         "timeline",
+        "title",
         "toolbar",
         "wave",
     ] {

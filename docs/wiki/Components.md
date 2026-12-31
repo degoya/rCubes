@@ -73,13 +73,18 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Tabs](Tabs.md)**<br>titles of pages, to choose, close and move | [![Five tabs, one of them chosen](pictures/tabs-light.png)](Tabs.md) |
 | **[Ribbon](Ribbon.md)**<br>tabs with groups of commands that give way in a narrow window | [![A ribbon with three groups](pictures/ribbon-light.png)](Ribbon.md) |
 | **[Own ribbon](Own-ribbon.md)**<br>a page on which people arrange the ribbon themselves | [![A picture of the ribbon above a list of its tabs and groups](pictures/own-ribbon-light.png)](Own-ribbon.md) |
+| **[Title bar](Title-bar.md)**<br>a title bar of your own, with room for tabs or a search | [![A title, a search field and three buttons](pictures/title-bar-light.png)](Title-bar.md) |
 | **[Toolbar](Toolbar.md)**<br>tools in a line, and a menu for those without room | [![Tools beside each other, one of them on](pictures/toolbar-light.png)](Toolbar.md) |
 | **[Navigation bar](Navigation-bar.md)**<br>the places of a program below each other | [![Icons below each other, one with a dot](pictures/navigation-bar-light.png)](Navigation-bar.md) |
 | **[Status bar and state](Status-bar.md)**<br>how things stand, with parts to press | [![Words at the left, a button at the right](pictures/status-bar-light.png)](Status-bar.md) |
 | **[Split](Split.md)**<br>two parts with a border that can be moved | [![Two parts with a line between them](pictures/split-light.png)](Split.md) |
 | **[Sections](Sections.md)**<br>the places of a side bar, or facts, below headings that fold | [![A side bar with three sections](pictures/sections-light.png)](Sections.md) |
 | **[Dock](Dock.md)**<br>columns beside the main part, which give way in a narrow window | [![A column at each side of the main part](pictures/dock-light.png)](Dock.md) |
+| **[Grid](Grid.md)**<br>a window divided into areas, whose tabs are dragged to divide it anew | [![Files beside notes, each in an area with a tab](pictures/grid-light.png)](Grid.md) |
+| **[Floating panels](Floating-panels.md)**<br>small panels with tools or facts over the work | [![Two panels over a page](pictures/floating-panels-light.png)](Floating-panels.md) |
 | **[Timeline](Timeline.md)**<br>tracks with blocks along an axis of moments or days | [![Three tracks with blocks over twelve weeks](pictures/timeline-light.png)](Timeline.md) |
+| **[Chart](Chart.md)**<br>numbers as lines, areas and bars, also while they come in | [![Two lines with signs over six months](pictures/chart-lines-light.png)](Chart.md) |
+| **[Board](Board.md)**<br>items that lie freely on a large surface, with an overview | [![Some items on a grid with an overview in the corner](pictures/board-light.png)](Board.md) |
 | **[Shortcut](Shortcut.md)**<br>shows a shortcut and records another one | [![Two fields with shortcuts](pictures/shortcut-light.png)](Shortcut.md) |
 | **[Drawn keys](Drawn-keys.md)**<br>shortcuts that look like keys, and which keys are possible next | [![A sentence with drawn keys](pictures/drawn-keys-light.png)](Drawn-keys.md) |
 
@@ -107,6 +112,8 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Wizard and steps](Wizard-and-steps.md)**<br>a task in steps, one page after the other | [![The second of three steps](pictures/wizard-light.png)](Wizard-and-steps.md) |
 | **[Page of settings](Settings-page.md)**<br>a list of settings with a search | [![A page of settings with a search](pictures/settings-page-search-light.png)](Settings-page.md) |
 | **[Picture](Picture.md)**<br>fits, or is enlarged and moved about | [![A picture of hills with a zoom below it](pictures/picture-light.png)](Picture.md) |
+| **[Picture with notes](Picture-with-notes.md)**<br>marks, words, covered places, and a part to cut out | [![Hills with a circle round the sun, an arrow, words and a number](pictures/annotate-light.png)](Picture-with-notes.md) |
+| **[Print preview](Print-preview.md)**<br>how a document looks on paper, and what to print of it | [![A letter on a page with the settings beside it](pictures/print-light.png)](Print-preview.md) |
 | **[Zoom](Zoom.md)**<br>minus, how large, plus | [![A status bar with a zoom at the right](pictures/zoom-light.png)](Zoom.md) |
 | **[Place for files](Place-for-files.md)**<br>takes what is dragged out of another program | [![A frame for files with a button](pictures/files-light.png)](Place-for-files.md) |
 
@@ -120,7 +127,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 ## For all blocks
 
 - [Colours and themes](Colours-and-themes.md): four looks, and your own
-- [Designs](Designs.md): 25 known colour schemes to choose from
+- [Designs](Designs.md): 28 known colour schemes to choose from
 - [Distances and density](Distances-and-density.md): measures that keep a window calm
 - [Look of your program](Look-of-your-program.md): your own style and distances for every block
 - [Keyboard and focus](Keyboard-and-focus.md): Tab, arrows, letters, and how to reach a control of your own

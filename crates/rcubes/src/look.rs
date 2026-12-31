@@ -18,10 +18,14 @@
 
 #[cfg(feature = "ribbon")]
 mod arranger;
+#[cfg(feature = "board")]
+mod board;
 mod button;
 mod calendar;
 mod card;
 mod cells;
+#[cfg(feature = "chart")]
+mod chart;
 mod chips;
 mod chooser;
 #[cfg(feature = "code")]
@@ -37,6 +41,7 @@ mod drop;
 mod field;
 mod focus;
 mod fonts;
+mod grid;
 mod head;
 #[cfg(feature = "knob")]
 mod knob;
@@ -47,6 +52,7 @@ mod month;
 mod offers;
 mod pads;
 mod palette;
+mod panels;
 mod path;
 mod popover;
 mod progress;
@@ -73,6 +79,7 @@ mod tick;
 mod tiles;
 #[cfg(feature = "timeline")]
 mod timeline;
+mod title;
 mod toolbar;
 mod tooltip;
 mod tree;
@@ -83,10 +90,14 @@ mod zoom;
 
 #[cfg(feature = "ribbon")]
 pub use arranger::Arranger;
+#[cfg(feature = "board")]
+pub use board::{Board, BoardStyle};
 pub use button::Button;
 pub use calendar::{Calendar, CalendarStyle, EventStyle};
 pub use card::{Card, Divider};
 pub use cells::{CellStatus, CellStyle, Cells};
+#[cfg(feature = "chart")]
+pub use chart::{Chart, ChartStyle};
 pub use chips::{ChipStatus, ChipStyle, Chips};
 pub use chooser::Chooser;
 #[cfg(feature = "code")]
@@ -104,6 +115,7 @@ pub use field::{Field, Place};
 pub use focus::{Focus, Ring};
 pub use fonts::Fonts;
 pub(crate) use fonts::Listed;
+pub use grid::{AreaStatus, Grid};
 pub use head::{Head, HeadStyle};
 #[cfg(feature = "knob")]
 pub use knob::{Knob, KnobStatus, KnobStyle};
@@ -117,6 +129,7 @@ pub use offers::Offers;
 pub(crate) use offers::Opener;
 pub use pads::{PadStatus, Pads};
 pub use palette::{Palette, PaletteStyle};
+pub use panels::{PanelStatus, Panels};
 pub use path::{PathBar, PathStyle, StepStatus, StepStyle};
 pub use popover::Popover;
 pub use progress::Progress;
@@ -141,6 +154,7 @@ pub use tick::Tick;
 pub use tiles::Tiles;
 #[cfg(feature = "timeline")]
 pub use timeline::{Timeline, TimelineStyle};
+pub use title::{TitleBar, WindowFrame, WindowStatus};
 pub use toolbar::Toolbar;
 pub use tooltip::Tooltip;
 pub use tree::Tree;

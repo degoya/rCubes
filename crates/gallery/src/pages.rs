@@ -4,12 +4,15 @@ use iced::{Element, Task};
 
 use crate::app::{App, Texts};
 
+mod annotate;
 mod arrange;
 mod bars;
+mod board;
 mod buttons;
 mod calendar;
 mod cards;
 mod cells;
+mod chart;
 mod chips;
 mod code;
 mod colours;
@@ -22,6 +25,7 @@ mod dock;
 mod find;
 mod float;
 mod focus;
+mod grid;
 mod input;
 mod knob;
 mod list;
@@ -34,8 +38,10 @@ mod note;
 mod notice;
 mod number;
 mod order;
+mod panels;
 mod path;
 mod pick;
+mod print;
 mod properties;
 mod ribbon;
 mod rich;
@@ -45,6 +51,7 @@ mod settings;
 mod text;
 mod time;
 mod timeline;
+mod title;
 mod tree;
 mod values;
 mod wizard;
@@ -89,7 +96,14 @@ pub enum Page {
     Bars,
     Compose,
     Dock,
+    Grid,
+    Panels,
     Timeline,
+    Chart,
+    Board,
+    Annotate,
+    Print,
+    Title,
     Dialog,
     Cards,
     Seen,
@@ -136,7 +150,14 @@ pub struct State {
     bars: bars::State,
     compose: compose::State,
     dock: dock::State,
+    grid: grid::State,
+    panels: panels::State,
     timeline: timeline::State,
+    chart: chart::State,
+    board: board::State,
+    annotate: annotate::State,
+    print: print::State,
+    title: title::State,
     dialog: dialog::State,
     cards: cards::State,
     seen: seen::State,
@@ -182,7 +203,14 @@ pub enum Message {
     Bars(bars::Message),
     Compose(compose::Message),
     Dock(dock::Message),
+    Grid(grid::Message),
+    Panels(panels::Message),
     Timeline(timeline::Message),
+    Chart(chart::Message),
+    Board(board::Message),
+    Annotate(annotate::Message),
+    Print(print::Message),
+    Title(title::Message),
     Dialog(dialog::Message),
     Cards(cards::Message),
     Seen(seen::Message),
@@ -231,7 +259,14 @@ impl State {
                 return self.compose.update(message).map(Message::Compose);
             }
             Message::Dock(message) => self.dock.update(message),
+            Message::Grid(message) => self.grid.update(message),
+            Message::Panels(message) => self.panels.update(message),
             Message::Timeline(message) => self.timeline.update(message),
+            Message::Chart(message) => self.chart.update(message),
+            Message::Board(message) => self.board.update(message),
+            Message::Annotate(message) => self.annotate.update(message),
+            Message::Print(message) => self.print.update(message),
+            Message::Title(message) => return self.title.update(message).map(Message::Title),
             Message::Cards(message) => self.cards.update(message),
             Message::Seen(message) => self.seen.update(message),
             Message::Dialog(message) => self.dialog.update(message),
@@ -246,7 +281,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 51] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -284,7 +319,14 @@ impl Page {
         Self::Bars,
         Self::Compose,
         Self::Dock,
+        Self::Grid,
+        Self::Panels,
         Self::Timeline,
+        Self::Chart,
+        Self::Board,
+        Self::Annotate,
+        Self::Print,
+        Self::Title,
         Self::Dialog,
         Self::Wizard,
         Self::Cards,
@@ -421,6 +463,38 @@ impl Page {
                 "Colonnes et lignes",
                 "Columnas y filas",
             ],
+            Self::Panels => [
+                "Floating panels",
+                "Schwebende Fensterchen",
+                "Panneaux flottants",
+                "Paneles flotantes",
+            ],
+            Self::Grid => [
+                "Areas and docking",
+                "Bereiche und Andocken",
+                "Zones et ancrage",
+                "Áreas y acoplamiento",
+            ],
+            Self::Title => [
+                "Title bar",
+                "Titelleiste",
+                "Barre de titre",
+                "Barra de título",
+            ],
+            Self::Board => ["Board", "Freie Fläche", "Surface libre", "Superficie libre"],
+            Self::Annotate => [
+                "Picture with notes",
+                "Bild mit Anmerkungen",
+                "Image avec notes",
+                "Imagen con notas",
+            ],
+            Self::Print => [
+                "Print preview",
+                "Druckvorschau",
+                "Aperçu avant impression",
+                "Vista previa de impresión",
+            ],
+            Self::Chart => ["Charts", "Diagramme", "Graphiques", "Gráficos"],
             Self::Timeline => [
                 "Timeline",
                 "Zeitleiste",
@@ -502,7 +576,14 @@ impl Page {
             Self::Bars => bars::view(app).map(Message::Bars),
             Self::Compose => compose::view(app).map(Message::Compose),
             Self::Dock => dock::view(app).map(Message::Dock),
+            Self::Grid => grid::view(app).map(Message::Grid),
+            Self::Panels => panels::view(app).map(Message::Panels),
             Self::Timeline => timeline::view(app).map(Message::Timeline),
+            Self::Chart => chart::view(app).map(Message::Chart),
+            Self::Board => board::view(app).map(Message::Board),
+            Self::Annotate => annotate::view(app).map(Message::Annotate),
+            Self::Print => print::view(app).map(Message::Print),
+            Self::Title => title::view(app).map(Message::Title),
             Self::Dialog => dialog::view(app).map(Message::Dialog),
             Self::Cards => cards::view(app).map(Message::Cards),
             Self::Seen => seen::view(app).map(Message::Seen),

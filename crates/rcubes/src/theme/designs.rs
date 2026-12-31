@@ -4,7 +4,7 @@
 
 use super::Design;
 
-pub(super) const ALL: [Design; 25] = [
+pub(super) const ALL: [Design; 28] = [
     Design::new(
         "solarized-light",
         "Solarized",
@@ -204,6 +204,15 @@ pub(super) const ALL: [Design; 25] = [
         ],
     ),
     Design::new(
+        "midnight-light",
+        "Midnight",
+        false,
+        [
+            0xf7_f9ff, 0xe2_e8fc, 0x2c_3a72, 0x46_5591, 0xcb_d5f5, 0x13_5d5c, 0xc9_dade, 0x01_6630,
+            0x97_3c00, 0xae_2c27,
+        ],
+    ),
+    Design::new(
         "midnight-dark",
         "Midnight",
         true,
@@ -213,8 +222,17 @@ pub(super) const ALL: [Design; 25] = [
         ],
     ),
     Design::new(
+        "oled-light",
+        "OLED",
+        false,
+        [
+            0xff_ffff, 0xf0_f0f0, 0x30_3030, 0x56_5656, 0xde_dede, 0x13_5d5c, 0xd0_dfde, 0x01_6630,
+            0x97_3c00, 0xae_2c27,
+        ],
+    ),
+    Design::new(
         "oled-dark",
-        "OLED black",
+        "OLED",
         true,
         [
             0x00_0000, 0x18_1818, 0xde_dede, 0xa6_a6a6, 0x30_3030, 0x20_ded4, 0x08_3835, 0x05_df72,
@@ -228,6 +246,15 @@ pub(super) const ALL: [Design; 25] = [
         [
             0xfc_f8ef, 0xf1_e7d3, 0x46_3823, 0x5b_4a32, 0xe2_d3b6, 0x13_5d5c, 0xcd_d9d2, 0x01_6630,
             0x97_3c00, 0xae_2c27,
+        ],
+    ),
+    Design::new(
+        "sand-dark",
+        "Sand",
+        true,
+        [
+            0x22_1a11, 0x2c_2318, 0xe2_d3b6, 0xb8_a27c, 0x48_392a, 0x20_ded4, 0x22_4138, 0x05_df72,
+            0xff_b900, 0xfa_746d,
         ],
     ),
 ];

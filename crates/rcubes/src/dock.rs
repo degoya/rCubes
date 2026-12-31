@@ -36,11 +36,16 @@
 //! }
 //! ```
 
+mod areas;
+mod grid;
 #[cfg(test)]
 mod tests;
 mod widget;
 
 use std::ops::RangeInclusive;
+
+pub use areas::{Areas, Border, Edge, GridEvent, Part, To};
+pub use grid::Grid;
 
 use crate::Element;
 use crate::look;

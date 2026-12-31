@@ -50,6 +50,7 @@ pub enum Icon {
     Less,
     Link,
     Lock,
+    Maximize,
     Menu,
     More,
     MoveDown,
@@ -72,6 +73,7 @@ pub enum Icon {
     Refresh,
     Rename,
     Reset,
+    Restore,
     RowAbove,
     RowBelow,
     RowDelete,
@@ -105,7 +107,7 @@ pub enum Icon {
 }
 
 /// How many there are.
-pub const COUNT: u32 = 98;
+pub const COUNT: u32 = 100;
 
 impl Icon {
     /// Its place in the font `icons.ttf`.

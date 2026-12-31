@@ -23,7 +23,7 @@ Colour schemes (crates/rcubes/resources/designs.json and what is made from it,
 crates/rcubes/src/theme/designs.rs)
   The designs of the ten families below take their colours from these projects, in
   the choice that rCommander made. Some texts are a little darker or lighter than
-  there, so that they can be read. The families Slate, Midnight, OLED black and
+  there, so that they can be read. The families Slate, Midnight, OLED and
   Sand are our own.
 
 ------------------------------------------------------------------------

@@ -4,6 +4,26 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-31
+
+### Added
+
+- `dock::Grid`: a window divided into areas with tabs. A tab is dragged to an edge, between other tabs or into the middle of an area, the borders move, one area can take the whole window, and `dock::Areas` is all of it as data that a program stores. The keyboard does the same. `look::Grid` draws it as a program does.
+- `panels::Panels`: small panels with tools or facts that float over the content. They are moved by their head, folded, closed and, where the program wants it, changed in size, with the mouse, a finger or the keyboard. `panels::Places` is where they are, as data that a program stores. `look::Panels` draws them as a program does.
+- `board`: items that lie freely on a large surface that one moves and brings closer. They are dragged alone or together, get another size, and snap to a grid and to their neighbours. A small overview leads anywhere. Everything goes with the mouse, with fingers and with the keys, and the program says what is allowed. Items can be lines and arrows, too, a pen draws new ones, and rulers show where one is. It is behind the feature `board`. `look::Board` draws it as a program does.
+- `annotate`: a picture on which somebody marks places with boxes, circles, lines, arrows and a pen, writes, numbers and covers, and from which a part is cut out, also with a fixed ratio. `annotate::Notes` is all of it as data in dots of the picture, with undo and redo. A covered place is covered only on the screen, the program paints over it in the file. It is behind the feature `annotate`.
+- `print`: how a document looks on paper: one page, two or all of them, as a whole, as wide as there is room or at any zoom, with the settings for paper, orientation, margins, pages and copies beside it. The program paints each page in points of the paper, and `print::lines` breaks a text at the same words at each zoom. It only shows: the program gets "Print" with the settings and prints itself. It is behind the feature `print`.
+- `board::View::Top`: an area from its upper edge on, as wide as there is room.
+- `chart`: numbers as lines, areas and bars, beside each other or stacked, and as a small line for a row. The axes have round numbers, a value that is missing is a gap, and the pointer or the arrows go from value to value. Eight series differ in colour, sign and hatching. A running chart paints only what is new. It is behind the feature `chart`. `look::Chart` draws it as a program does.
+- `title::title_bar` and `title::window_frame`: a title bar that the program draws, with room for tabs or a search, and edges for a window without the frame of the system. `look::TitleBar` and `look::WindowFrame` draw them as a program does.
+- `look::Field::in_bar`: a low field without its label above, for a bar.
+- Icons `Maximize` and `Restore`.
+- Three designs: Midnight and OLED have a light form now, and Sand a dark one.
+
+### Changed
+
+- The design "OLED black" is called "OLED", because it has a white form, too. Its id stays `oled-dark`.
+
 ## [0.6.0] - 2026-12-31
 
 ### Added

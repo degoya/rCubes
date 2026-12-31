@@ -9,7 +9,7 @@ A sound as a picture. A running one shows some seconds round the moment that pla
 It is drawn with the canvas of iced. A program that has no waveform need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.6", features = ["wave"] }
+rcubes = { version = "0.7", features = ["wave"] }
 ```
 
 ```rust

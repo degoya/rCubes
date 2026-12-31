@@ -128,7 +128,7 @@ fn card(design: &'static Design) -> Element<'static, ()> {
 }
 
 fn all((): &()) -> Element<'_, ()> {
-    let lines = Design::ALL.chunks(5).map(|designs| {
+    let lines = Design::ALL.chunks(4).map(|designs| {
         let cards = designs.iter().map(card);
         Row::with_children(cards).spacing(space::MEDIUM).into()
     });
@@ -136,7 +136,7 @@ fn all((): &()) -> Element<'_, ()> {
 }
 
 pub fn pictures(shoot: &mut Shoot) {
-    let sheet = Rig::new((), all, |(), ()| Task::none(), (820.0, 1068.0));
+    let sheet = Rig::new((), all, |(), ()| Task::none(), (820.0, 1488.0));
     shoot.one("designs".into(), &Colors::LIGHT.theme("Light"), sheet);
     let mut chosen = open("nord-dark", 330.0);
     let colors = theme(&chosen.app);

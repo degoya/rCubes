@@ -1,6 +1,6 @@
 # Designs
 
-25 known colour schemes to choose from: Solarized, Nord, Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rosé Pine, Kanagawa, Ayu and Slate, each light and dark, and Midnight, OLED black and Sand. In all of them every text can be read.
+28 known colour schemes to choose from: Solarized, Nord, Gruvbox, Dracula, Catppuccin, Tokyo Night, Everforest, Rosé Pine, Kanagawa, Ayu, Slate, Midnight, OLED and Sand, each light and dark. In all of them every text can be read.
 
 ![A card for each design in its own colours, with a text, a chosen row, the accent and the three messages](pictures/designs.png)
 

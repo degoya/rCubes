@@ -46,6 +46,10 @@ What the parts are and why. Change this file together with the structure.
 | `sections` | rows below headings that fold and move: the places of a side bar, and facts |
 | `dock` | columns beside the main part of a window, which come, go and give way |
 | `timeline` | tracks with blocks on an axis, the ruler, magnets, and what a drag would do |
+| `chart` | numbers as lines, areas and bars, the axes with round numbers, and what is painted anew when values come in |
+| `annotate` | the notes on a picture as data with their steps, which part may be cut out, and all of it as items of a board |
+| `board` | items that lie freely, what is in sight of them, what a drag would do, what pulls on the way, and the overview |
+| `print` | paper and margins in points, which pages are seen and how large as data, where lines end, the settings, and the pages as items of a board that is only looked at (`board/sheets.rs`) |
 | `shortcut` | a shortcut as text, in words and in signs, and drawn as keys; recording one; which keys are possible next |
 | `look` | how a block looks and behaves where a program has a look of its own, one value for each block, with the style functions of iced. Without one nothing of it runs |
 
@@ -58,7 +62,7 @@ What the parts are and why. Change this file together with the structure.
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
 6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
 7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
-8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `disc`, `knob`, `ring`, `timeline` and `wave` bring the canvas. So is a large block that most programs do without, such as `ribbon` and `code`, and one that needs a package of its own: `compare` brings `similar`, which is pure Rust and needs nothing more. `rcubes-test` is for tests and brings its own renderer and font.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `board`, `chart`, `disc`, `knob`, `ring`, `timeline` and `wave` bring the canvas. So is a large block that most programs do without, such as `ribbon` and `code`, and one that needs a package of its own: `compare` brings `similar`, which is pure Rust and needs nothing more. `rcubes-test` is for tests and brings its own renderer and font.
 9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
 10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
 

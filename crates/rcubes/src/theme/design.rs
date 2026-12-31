@@ -76,7 +76,7 @@ mod tests {
             }
         }
         assert_eq!(left.next(), None);
-        assert_eq!(Design::ALL.len(), 25);
+        assert_eq!(Design::ALL.len(), 28);
     }
 
     #[test]

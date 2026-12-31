@@ -101,6 +101,23 @@ impl At {
     }
 }
 
+/// The least and the most that the first of two parts may have in this room.
+fn limits(room: f32, [first, second]: [f32; 2], most: [f32; 2]) -> (f32, f32) {
+    let both = first + second;
+    if room < both {
+        let shared = room * first / both;
+        return (shared, shared);
+    }
+    let low = first.max(room - most[1]);
+    (low, most[0].min(room - second).max(low))
+}
+
+/// How large the first part is with this share of the room, as a [`Split`] shows it.
+pub(crate) fn shared(share: f32, room: f32, least: [f32; 2]) -> f32 {
+    let (low, high) = limits(room, least, [f32::INFINITY; 2]);
+    At::Share(share).first(room).clamp(low, high)
+}
+
 /// Two parts with a border between them.
 pub struct Split<'a, Message, R = iced_widget::Renderer> {
     parts: [Element<'a, Message, R>; 2],
@@ -113,6 +130,8 @@ pub struct Split<'a, Message, R = iced_widget::Renderer> {
     most: [f32; 2],
     usual: Option<At>,
     id: Option<Id>,
+    /// Which border it is, else its label says so.
+    who: Option<String>,
     look: look::Split,
 }
 
@@ -137,8 +156,19 @@ impl<'a, Message, R> Split<'a, Message, R> {
             most: [f32::INFINITY; 2],
             usual: None,
             id: None,
+            who: None,
             look: look::Split::default(),
         }
+    }
+
+    /// It stays the same border when its label changes, as long as this does not.
+    pub(crate) fn known_as(mut self, who: String) -> Self {
+        self.who = Some(who);
+        self
+    }
+
+    fn who(&self) -> &str {
+        self.who.as_ref().unwrap_or(&self.label)
     }
 
     /// The first part above the second one.
@@ -203,14 +233,7 @@ impl<'a, Message, R> Split<'a, Message, R> {
 
     /// The least and the most that the first part may have.
     fn limits(&self, room: f32) -> (f32, f32) {
-        let [first, second] = self.least;
-        let both = first + second;
-        if room < both {
-            let shared = room * first / both;
-            return (shared, shared);
-        }
-        let low = first.max(room - self.most[1]);
-        (low, self.most[0].min(room - second).max(low))
+        limits(room, self.least, self.most)
     }
 
     /// How large the first part is.
@@ -408,7 +431,7 @@ where
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(Hand::new(&self.label, self.at))
+        tree::State::new(Hand::new(self.who(), self.at))
     }
 
     fn children(&self) -> Vec<Tree> {
@@ -417,8 +440,8 @@ where
 
     fn diff(&self, tree: &mut Tree) {
         let hand = tree.state.downcast_mut::<Hand>();
-        if hand.who != self.label {
-            *hand = Hand::new(&self.label, self.at);
+        if hand.who != self.who() {
+            *hand = Hand::new(self.who(), self.at);
         }
         hand.at = self.at;
         hand.focused &= self.takes_keys();

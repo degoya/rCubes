@@ -13,8 +13,14 @@
 mod pass_on;
 
 pub mod access;
+#[cfg(feature = "annotate")]
+pub mod annotate;
 mod bar;
+#[cfg(feature = "board")]
+pub mod board;
 pub mod calendar;
+#[cfg(feature = "chart")]
+pub mod chart;
 pub mod chips;
 mod clock;
 #[cfg(feature = "code")]
@@ -45,7 +51,10 @@ pub mod notice;
 pub mod pads;
 pub mod pairs;
 pub mod palette;
+pub mod panels;
 pub mod path;
+#[cfg(feature = "print")]
+pub mod print;
 pub mod properties;
 pub mod rail;
 // The ribbon has it as a part of its own.
@@ -76,6 +85,7 @@ pub mod tiles;
 pub mod time;
 #[cfg(feature = "timeline")]
 pub mod timeline;
+pub mod title;
 pub mod toolbar;
 pub mod tree;
 #[cfg(feature = "wave")]

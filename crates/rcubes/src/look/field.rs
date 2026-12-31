@@ -54,6 +54,12 @@ impl Field {
         }
     }
 
+    /// That of `rcubes`, low and without its label above, for a field in a bar. The label is still told to
+    /// whoever cannot see the field.
+    pub fn in_bar() -> Self {
+        Self::inside(None)
+    }
+
     /// Painted like this, with the padding of iced's own field.
     pub fn new(style: impl Fn(&Theme, Status) -> Style + 'static) -> Self {
         Self {

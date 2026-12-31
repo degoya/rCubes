@@ -7,7 +7,7 @@ use iced_core::layout::{self, Limits, Node};
 use iced_core::mouse::{self, Button};
 use iced_core::touch::{self, Finger};
 use iced_core::widget::operation::Focusable;
-use iced_core::widget::{Operation, Tree, tree};
+use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Alignment, Background, Border, Clipboard, Color, Event, Font, Layout, Length, Point, Rectangle,
     Shell, Size, Theme, Vector, Widget, overlay, renderer, text, window,
@@ -67,11 +67,62 @@ struct Laid {
     insets: Vec<f32>,
     /// All tabs together, without the line below them.
     all: Size,
+    /// Between two tabs.
+    spacing: f32,
+}
+
+impl Laid {
+    /// The gap that a point is over, counted with all tabs in their places, and where its mark stands.
+    /// `None` beside the row, which a finger may leave a little.
+    fn gap(&self, bounds: Rectangle, at: Point, by_finger: bool) -> Option<(usize, Rectangle)> {
+        let row = if by_finger {
+            bounds.expand(WIDE)
+        } else {
+            bounds
+        };
+        if !row.contains(at) {
+            return None;
+        }
+        let moved = Vector::new(bounds.x, bounds.y);
+        let place = |one: usize| self.tabs[one] + moved;
+        // The nearest line, when there are several.
+        let far = |one: &usize| {
+            let place = place(*one);
+            let (above, below) = (place.y, place.y + place.height);
+            (above - at.y).max(at.y - below).max(0.0)
+        };
+        let near = self
+            .shown
+            .clone()
+            .min_by(|one, two| far(one).total_cmp(&far(two)))?;
+        let top = place(near).y;
+        let in_line = |one: &usize| (place(*one).y - top).abs() < 0.5;
+        let first = self.shown.clone().find(in_line)?;
+        let before = self.shown.clone().filter(in_line);
+        let before = before.filter(|one| place(*one).center_x() <= at.x);
+        let gap = first + before.count();
+        let half = self.spacing / 2.0;
+        let edge = if gap > first {
+            let place = place(gap - 1);
+            place.x + place.width + half
+        } else {
+            place(first).x - half
+        };
+        let mark = Rectangle {
+            x: (edge - 1.0).max(bounds.x),
+            y: top,
+            width: 2.0,
+            height: place(near).height,
+        };
+        Some((gap, mark))
+    }
 }
 
 struct State<Key> {
     /// Which tabs they are, so that others at this place do not go on with them.
     who: String,
+    /// See [`Tabs::several`].
+    id: Option<Id>,
     focused: bool,
     over: Option<Part>,
     press: Option<Press<Key>>,
@@ -82,9 +133,10 @@ struct State<Key> {
 }
 
 impl<Key> State<Key> {
-    fn new(who: &str) -> Self {
+    fn new(who: &str, several: bool) -> Self {
         Self {
             who: who.to_owned(),
+            id: several.then(Id::unique),
             focused: false,
             over: None,
             press: None,
@@ -108,6 +160,53 @@ impl<Key> Focusable for State<Key> {
     fn unfocus(&mut self) {
         self.focused = false;
     }
+}
+
+/// A tab that somebody drags, for what the tabs are a part of.
+pub(crate) struct Dragged<Key> {
+    pub key: Key,
+    pub at: Point,
+    /// Over its own row, which then says itself where it goes.
+    pub at_home: bool,
+}
+
+fn state_of<Key: 'static>(tree: &Tree) -> Option<&State<Key>> {
+    let is_one = tree.tag == tree::Tag::of::<State<Key>>();
+    is_one.then(|| tree.state.downcast_ref())
+}
+
+/// What is dragged out of the tabs with this state.
+pub(crate) fn dragged<Key: Clone + 'static>(
+    tree: &Tree,
+    bounds: Rectangle,
+) -> Option<Dragged<Key>> {
+    let state = state_of::<Key>(tree)?;
+    let press = state.press.as_ref().filter(|press| press.moves)?;
+    let by_finger = press.finger.is_some();
+    Some(Dragged {
+        key: press.key.clone()?,
+        at: state.pointer,
+        at_home: state.laid.gap(bounds, state.pointer, by_finger).is_some(),
+    })
+}
+
+/// Where the pointer or the finger was that held a tab last.
+pub(crate) fn pointer<Key: 'static>(tree: &Tree) -> Option<Point> {
+    state_of::<Key>(tree).map(|state| state.pointer)
+}
+
+/// The number that a tab from elsewhere gets at this point, and the mark for it.
+pub(crate) fn gap_at<Key: 'static>(
+    tree: &Tree,
+    bounds: Rectangle,
+    at: Point,
+) -> Option<(usize, Rectangle)> {
+    state_of::<Key>(tree)?.laid.gap(bounds, at, false)
+}
+
+/// Whether the tabs themselves have the keyboard.
+pub(crate) fn is_focused<Key: 'static>(tree: &Tree) -> bool {
+    state_of::<Key>(tree).is_some_and(|state| state.focused)
 }
 
 pub(super) struct Strip<'a, Key, Message, R> {
@@ -295,53 +394,10 @@ where
         })
     }
 
-    /// The gap that the pointer is over, counted with all tabs in their places, and where its mark
-    /// stands. `None` beside the row.
+    /// The gap that the pointer is over while something is held.
     fn gap(&self, state: &State<Key>, bounds: Rectangle) -> Option<(usize, Rectangle)> {
-        let laid = &state.laid;
         let by_finger = state.press.as_ref()?.finger.is_some();
-        let row = if by_finger {
-            bounds.expand(WIDE)
-        } else {
-            bounds
-        };
-        if !row.contains(state.pointer) {
-            return None;
-        }
-        let moved = Vector::new(bounds.x, bounds.y);
-        let place = |at: usize| laid.tabs[at] + moved;
-        // The nearest line, when there are several.
-        let far = |at: &usize| {
-            let place = place(*at);
-            let (above, below) = (place.y, place.y + place.height);
-            (above - state.pointer.y)
-                .max(state.pointer.y - below)
-                .max(0.0)
-        };
-        let near = laid
-            .shown
-            .clone()
-            .min_by(|one, two| far(one).total_cmp(&far(two)))?;
-        let top = place(near).y;
-        let in_line = |at: &usize| (place(*at).y - top).abs() < 0.5;
-        let first = laid.shown.clone().find(in_line)?;
-        let before = laid.shown.clone().filter(in_line);
-        let before = before.filter(|at| place(*at).center_x() <= state.pointer.x);
-        let gap = first + before.count();
-        let half = self.look.spacing / 2.0;
-        let edge = if gap > first {
-            let place = place(gap - 1);
-            place.x + place.width + half
-        } else {
-            place(first).x - half
-        };
-        let mark = Rectangle {
-            x: (edge - 1.0).max(bounds.x),
-            y: top,
-            width: 2.0,
-            height: place(near).height,
-        };
-        Some((gap, mark))
+        state.laid.gap(bounds, state.pointer, by_finger)
     }
 
     fn select(&self, at: usize, shell: &mut Shell<'_, Message>) {
@@ -777,6 +833,7 @@ where
             more,
             insets: Vec::new(),
             all: Size::new(right, height),
+            spacing,
         }
     }
 
@@ -803,6 +860,7 @@ where
             more: None,
             insets: Vec::new(),
             all,
+            spacing,
         }
     }
 }
@@ -818,7 +876,7 @@ where
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(State::<Key>::new(&self.tabs.label))
+        tree::State::new(State::<Key>::new(&self.tabs.label, self.tabs.several))
     }
 
     fn children(&self) -> Vec<Tree> {
@@ -828,7 +886,7 @@ where
     fn diff(&self, tree: &mut Tree) {
         let state = tree.state.downcast_mut::<State<Key>>();
         if state.who != self.tabs.label {
-            *state = State::new(&self.tabs.label);
+            *state = State::new(&self.tabs.label, self.tabs.several);
         }
         state.focused &= self.takes_keys();
         if self.dragged().is_none() {
@@ -947,12 +1005,13 @@ where
             state: access::State::default(),
         };
         if takes_keys {
-            operation.focusable(None, bounds, state);
+            let id = state.id.clone();
+            operation.focusable(id.as_ref(), bounds, state);
         }
         let chosen = self.chosen();
         access::report(
             operation,
-            None,
+            state.id.as_ref(),
             bounds,
             &all,
             state.focused && chosen.is_none(),

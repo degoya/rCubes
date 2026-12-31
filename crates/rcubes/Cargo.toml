@@ -14,6 +14,12 @@ categories = ["gui", "accessibility"]
 publish = ["crates-io"]
 
 [features]
+# A picture with notes. It is a board with a picture below.
+annotate = ["board", "image"]
+# A surface with items that lie freely. Circles and what the program paints need the canvas.
+board = ["iced_widget/canvas"]
+# Charts. They keep what they have painted, and only the canvas can do that.
+chart = ["iced_widget/canvas"]
 # The editor for source code. It needs nothing more, but it is much code for a program without one.
 code = []
 # Two versions of a text beside each other. It needs one small package more, to find the differences.
@@ -26,6 +32,8 @@ html = ["rich", "dep:html5gum"]
 image = ["iced_widget/image"]
 # The knob. It is drawn with the canvas of iced, which a program without one need not build.
 knob = ["iced_widget/canvas"]
+# The print preview. It is a board with pages on it.
+print = ["board"]
 # The ring that shows a share, and the spinner. They are drawn with the canvas, too.
 ring = ["iced_widget/canvas"]
 # The editor for text with formats. It needs nothing more, but it is much code for a program without one.

@@ -131,7 +131,28 @@ fn every_page_looks_as_before() {
         });
     }
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("pictures");
-    nothing(&pictures::compare(&folder, &all));
+    nothing(&compared(&folder, "pages", all));
+}
+
+/// A window has the buttons and the edges of the system on a Mac, so a title bar looks different
+/// there. It has pictures of its own then, in `pictures/mac`; all others are the same everywhere.
+pub fn compared(folder: &Path, own: &str, all: Vec<Picture>) -> Vec<String> {
+    let is_other = |name: &str| cfg!(target_os = "macos") && name.starts_with("title-");
+    let (mac, all): (Vec<_>, Vec<_>) = all.into_iter().partition(|one| is_other(&one.name));
+    let mut wrong = pictures::compare(folder, &all);
+    if !mac.is_empty() {
+        // What is drawn for the Mac is not missing here.
+        let elsewhere = |what: &String| {
+            mac.iter().any(|one| {
+                let file = folder.join(format!("{}.png", one.name));
+                what.starts_with(&format!("{}: no test draws", file.display()))
+            })
+        };
+        wrong.retain(|what| !elsewhere(what));
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("pictures/mac");
+        wrong.extend(pictures::compare(&folder.join(own), &mac));
+    }
+    wrong
 }
 
 #[test]

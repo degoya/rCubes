@@ -15,6 +15,8 @@ mod tests;
 
 use iced_core::{Font, Length, Theme, text::Renderer};
 
+pub(crate) use strip::{Dragged, dragged, gap_at, is_focused, pointer};
+
 use crate::Element;
 use crate::icon::Glyph;
 use crate::list::Hand;
@@ -52,6 +54,10 @@ impl<'a, Key, Message, R> Tab<'a, Key, Message, R> {
             fixed_to: None,
             letters: None,
         }
+    }
+
+    pub(crate) fn title(&self) -> &str {
+        &self.title
     }
 
     /// Exactly so wide, with this room at each side of its title, which is shortened to what is left.
@@ -139,6 +145,8 @@ struct More<Message> {
 /// The titles of pages, of which one shows.
 pub struct Tabs<'a, Key, Message, R = iced_widget::Renderer> {
     label: String,
+    /// Others stand beside them with the same label.
+    several: bool,
     tabs: Vec<Tab<'a, Key, Message, R>>,
     chosen: Key,
     on_select: Send<'a, Key, Message>,
@@ -164,6 +172,7 @@ impl<'a, Key, Message, R> Tabs<'a, Key, Message, R> {
     ) -> Self {
         Self {
             label: label.into(),
+            several: false,
             tabs,
             chosen,
             on_select: Box::new(on_select),
@@ -177,6 +186,12 @@ impl<'a, Key, Message, R> Tabs<'a, Key, Message, R> {
             density: Density::default(),
             look: None,
         }
+    }
+
+    /// They get a name of their own for the focus, because others have the same label.
+    pub(crate) fn several(mut self) -> Self {
+        self.several = true;
+        self
     }
 
     /// Lets tabs be closed: with their cross, which `words` explain, with the middle button and with
