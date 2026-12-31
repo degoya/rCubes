@@ -24,7 +24,13 @@ mod card;
 mod cells;
 mod chips;
 mod chooser;
+#[cfg(feature = "code")]
+mod code;
 mod combo;
+#[cfg(feature = "compare")]
+mod compare;
+#[cfg(feature = "disc")]
+mod disc;
 mod dock;
 mod drag;
 mod drop;
@@ -39,14 +45,18 @@ mod menu;
 mod menu_bar;
 mod month;
 mod offers;
+mod pads;
 mod palette;
 mod path;
 mod popover;
 mod progress;
+mod radio;
 mod rail;
 mod range;
 #[cfg(feature = "ribbon")]
 mod ribbon;
+#[cfg(feature = "rich")]
+mod rich;
 mod sections;
 mod segments;
 mod select;
@@ -79,8 +89,14 @@ pub use card::{Card, Divider};
 pub use cells::{CellStatus, CellStyle, Cells};
 pub use chips::{ChipStatus, ChipStyle, Chips};
 pub use chooser::Chooser;
+#[cfg(feature = "code")]
+pub use code::{Code, CodeStyle};
 pub(crate) use combo::Arrow;
 pub use combo::Combo;
+#[cfg(feature = "compare")]
+pub use compare::{Compare, CompareStatus, CompareStyle};
+#[cfg(feature = "disc")]
+pub use disc::{Disc, DiscStatus, DiscStyle};
 pub use dock::{Dock, DockStatus};
 pub use drag::{Drag, DragStyle};
 pub use drop::Drop;
@@ -99,14 +115,18 @@ pub use menu_bar::{MenuBar, TitleStatus, TitleStyle};
 pub use month::{DayStatus, DayStyle, Month};
 pub use offers::Offers;
 pub(crate) use offers::Opener;
+pub use pads::{PadStatus, Pads};
 pub use palette::{Palette, PaletteStyle};
 pub use path::{PathBar, PathStyle, StepStatus, StepStyle};
 pub use popover::Popover;
 pub use progress::Progress;
+pub use radio::Radio;
 pub use rail::Rail;
 pub use range::{Range, RangeStatus, RangeStyle};
 #[cfg(feature = "ribbon")]
 pub use ribbon::{CommandStatus, FieldStatus, Ribbon, RibbonStyle};
+#[cfg(feature = "rich")]
+pub use rich::{Rich, RichStyle};
 pub use sections::Sections;
 pub use segments::Segments;
 pub use select::Select;

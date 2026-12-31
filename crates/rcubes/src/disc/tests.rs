@@ -9,7 +9,8 @@ use super::{Turn, Zone, disc};
 use crate::access;
 use crate::focus::Window;
 use crate::input::button;
-use crate::theme::{Colors, Role};
+use crate::look::{self, DiscStyle};
+use crate::theme::{Colors, Rgb, Role};
 
 #[derive(Default)]
 struct App {
@@ -221,4 +222,38 @@ fn the_pointer_and_the_mark_stand_where_they_should() {
 #[test]
 fn at_rest_nothing_is_painted() {
     assert_eq!(rig(App::default()).restless(), None);
+}
+
+#[test]
+fn a_look_of_the_program_has_grooves_and_light() {
+    const FACE: Rgb = Rgb([20, 20, 20]);
+    const GROOVE: Rgb = Rgb([90, 90, 90]);
+    fn view(shines: &bool) -> Element<'_, Turn> {
+        let shines = *shines;
+        let look = look::Disc::new(move |theme, status| DiscStyle {
+            face: FACE.into(),
+            grooves: Some(GROOVE.into()),
+            shine: shines.then_some(iced_core::Color::WHITE),
+            ..DiscStyle::of(theme, status)
+        });
+        container(disc("Record", 0.0).look(look).on_turn(|turn| turn)).into()
+    }
+    let along = |shines, degrees: f32| -> Vec<Rgb> {
+        let mut rig = Rig::new(shines, view, |_, _| Task::none(), (200.0, 200.0));
+        let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+        let dot = |far: u8| {
+            let at = at(degrees, f32::from(far));
+            let at = (at.y as usize * size.width as usize + at.x as usize) * 4;
+            Rgb([dots[at], dots[at + 1], dots[at + 2]])
+        };
+        (10..80).map(dot).collect()
+    };
+    let right = along(false, 90.0);
+    assert!(right.contains(&FACE));
+    let changes = right.windows(2).filter(|two| two[0] != two[1]).count();
+    assert!(changes >= 20, "{changes}");
+    // The light is at the upper left and at the lower right, and nowhere else.
+    assert_eq!(along(true, 90.0), right);
+    let bright = |all: Vec<Rgb>| all.iter().all(|dot| dot.0[0] > 200);
+    assert!(bright(along(true, -45.0)) && bright(along(true, 135.0)));
 }

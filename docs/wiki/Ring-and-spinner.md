@@ -9,7 +9,7 @@ A small ring beside words: it fills with what is done, or turns while something 
 It is drawn with the canvas of iced. A program without it need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.5", features = ["ring"] }
+rcubes = { version = "0.6", features = ["ring"] }
 ```
 
 ```rust

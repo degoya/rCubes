@@ -1,7 +1,7 @@
 //! Buttons that stay pressed, groups, options beside each other, two parts, links, back and forward.
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};
-use iced_core::{Event, Point, Size, mouse, touch};
+use iced_core::{Event, Point, Size, Theme, mouse, touch};
 use iced_runtime::Task;
 use iced_widget::{Column, button::Status, column, container};
 use rcubes_test::{Element, Rig};
@@ -12,9 +12,10 @@ use crate::focus::Window;
 use crate::icon::Icon;
 use crate::input::button::{Part as Stands, standing};
 use crate::input::{
-    Kind, back_forward, button, button_group, icon_button, link, linked_text, segments,
+    Kind, back_forward, button, button_group, icon_button, link, linked_text, radio, segments,
     split_button,
 };
+use crate::look;
 use crate::theme::{Colors, Density, Rgb, Role as Colour};
 
 #[derive(Default)]
@@ -480,4 +481,51 @@ fn all_heights_are_those_of_a_button() {
     let heights: Vec<_> = heights.iter().map(|node| node.bounds.height).collect();
     let wanted = Density::ALL.map(|density| [density.control(); 7]).concat();
     assert_eq!(heights, wanted);
+}
+
+#[test]
+fn radio_buttons_with_a_look_are_those_of_iced() {
+    fn iced(_: &()) -> Element<'_, i32> {
+        let one = |at: i32, name: &'static str| {
+            iced_widget::radio(name, at, Some(1), |at| at)
+                .size(14)
+                .text_size(13)
+                .text_wrapping(iced_core::text::Wrapping::WordOrGlyph)
+                .width(iced_core::Length::Fill)
+                .style(iced_widget::radio::default)
+        };
+        container(column![one(1, "Small"), one(2, "Large")].spacing(6))
+            .width(200)
+            .into()
+    }
+    fn ours(_: &()) -> Element<'_, i32> {
+        let look = look::Radio::new(iced_widget::radio::default);
+        let look = look.size(14.0).text(13).spacing(6.0);
+        let one = radio("Size", [(1, "Small"), (2, "Large")], Some(1));
+        container(one.bare().look(look).on_choose(|at| at))
+            .width(200)
+            .into()
+    }
+    let picture = |view| {
+        let mut rig = Rig::new((), view, |(), _| Task::none(), (200.0, 80.0));
+        rig.picture(&Theme::Dark, 1.0).1
+    };
+    assert_eq!(picture(iced), picture(ours));
+}
+
+#[test]
+fn radio_buttons_can_stand_beside_each_other() {
+    let view = |(): &()| -> Element<'_, i32> {
+        let one = radio("Size", [(1, "Small"), (2, "Large")], Some(1));
+        container(one.beside(16.0).on_choose(|at| at)).into()
+    };
+    let mut rig = Rig::new((), view, |(), _| Task::none(), (300.0, 80.0));
+    let texts = rig.texts();
+    let place = |words: &str| {
+        let found = texts.iter().find(|(one, _)| one == words);
+        found.expect("the words").1
+    };
+    assert!((place("Small").y - place("Large").y).abs() < 0.5);
+    assert!(place("Small").x < place("Large").x);
+    assert!(place("Size").y < place("Small").y);
 }

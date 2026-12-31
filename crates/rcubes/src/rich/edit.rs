@@ -1,0 +1,192 @@
+//! The document being edited: the caret and the selection, and every change as one
+//! operation of the history (`history`) with undo and redo. Moves that need no screen are in
+//! `caret`, typing and pasting in `typing`, deleting in `delete`, the way a change is made and
+//! undone in `change`, whole columns of a table in `columns`, the formats and lists in `shape`, capitals and small letters in
+//! `case`, the text of one look in `similar`. No iced types.
+
+mod caret;
+mod case;
+mod change;
+mod columns;
+mod correct;
+mod delete;
+mod find;
+mod font;
+mod history;
+mod para;
+mod picture;
+mod place;
+mod rule;
+mod shape;
+mod similar;
+mod sort;
+mod table;
+mod typing;
+mod weblink;
+
+use super::{
+    doc::{Block, Document, Format, Kind, Para, Shape},
+    graphemes,
+};
+pub use caret::Move;
+pub use case::Case;
+pub use correct::Spot;
+pub use font::Letters;
+use history::{Group, History};
+pub use para::Set;
+pub use place::{Columns, Pos, Selection};
+pub use shape::{Change, POINTS, Switch};
+pub use sort::Sorted;
+pub use table::TableChange;
+pub use weblink::LinkSpan;
+
+/// A document with its caret, its selection and its history.
+#[derive(Debug, Clone)]
+pub struct Editor {
+    doc: Document,
+    /// One number per block, new with every change of it: what the layout keeps by.
+    ids: Vec<u64>,
+    next_id: u64,
+    selection: Selection,
+    /// The format chosen for the next typed text (Ctrl+B with nothing chosen).
+    pending: Option<Format>,
+    history: History,
+    /// The bytes of the text.
+    size: usize,
+    /// How text looks that somebody writes on an empty line.
+    base: Format,
+    /// What Shift+F3 goes round on.
+    round: Option<case::Round>,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self::new(Document::default())
+    }
+}
+
+impl Editor {
+    /// `doc` with the caret at its start and an empty history.
+    #[must_use]
+    pub fn new(doc: Document) -> Self {
+        let count = doc.blocks.len();
+        Self {
+            ids: (0..count as u64).collect(),
+            next_id: count as u64,
+            size: doc.size(),
+            doc,
+            selection: Selection::default(),
+            pending: None,
+            history: History::default(),
+            base: Format::default(),
+            round: None,
+        }
+    }
+
+    /// How text looks that somebody writes on an empty line.
+    pub fn set_base(&mut self, base: Format) {
+        self.base = base;
+    }
+
+    /// What is written so far.
+    #[must_use]
+    pub fn document(&self) -> &Document {
+        &self.doc
+    }
+
+    /// The number of each block; another one after every change of the block.
+    #[must_use]
+    pub fn ids(&self) -> &[u64] {
+        &self.ids
+    }
+
+    /// What is chosen, and where the caret is.
+    #[must_use]
+    pub fn selection(&self) -> Selection {
+        self.selection
+    }
+
+    /// Whether the document differs from the one it was opened with, or last marked as kept;
+    /// undoing back to it counts as no change.
+    #[must_use]
+    pub fn is_changed(&self) -> bool {
+        self.history.is_changed()
+    }
+
+    /// The document as it is now counts as kept (a saved draft).
+    pub fn mark_kept(&mut self) {
+        self.history.mark_kept();
+    }
+
+    fn block(&self, at: usize) -> &Block {
+        &self.doc.blocks[at]
+    }
+
+    /// `pos` inside the document and between two graphemes.
+    #[must_use]
+    pub fn clamp(&self, pos: Pos) -> Pos {
+        let block = pos.block.min(self.doc.blocks.len() - 1);
+        // Under a merged cell there is no place of its own.
+        let block = self.doc.over(block);
+        Pos::new(block, graphemes::snap(self.block(block).text(), pos.offset))
+    }
+
+    /// Chooses from `anchor` to `caret`; typing after it is an operation of its own.
+    pub fn select(&mut self, anchor: Pos, caret: Pos) {
+        self.selection = Selection::of(self.clamp(anchor), self.clamp(caret));
+        self.pending = None;
+        self.history.close();
+    }
+
+    /// The selection of `blocks` from `start` to `end`, as blocks of their own.
+    fn between(&self, start: Pos, end: Pos) -> Vec<Block> {
+        (start.block..=end.block)
+            .map(|at| {
+                let block = self.block(at);
+                let from = if at == start.block { start.offset } else { 0 };
+                let to = if at == end.block {
+                    end.offset
+                } else {
+                    block.len()
+                };
+                block.slice(from..to)
+            })
+            .collect()
+    }
+
+    /// The chosen part; none when nothing is chosen.
+    #[must_use]
+    pub fn chosen(&self) -> Option<Document> {
+        if let Some(columns) = self.chosen_columns() {
+            return Some(columns);
+        }
+        let (start, end) = self.selection.ends();
+        (start != end || self.on_rule()).then(|| {
+            let mut blocks = self.between(start, end);
+            // Words out of an item are words, not a list.
+            if let [only] = &mut blocks[..]
+                && !only.is_rule()
+            {
+                // A paragraph copied whole is copied as it looks.
+                let whole = start.offset == 0 && end.offset == self.block(end.block).len();
+                let para = whole && only.shape.kind == Kind::Paragraph;
+                only.shape = Shape {
+                    para: if para {
+                        only.shape.para
+                    } else {
+                        Para::default()
+                    },
+                    ..Shape::default()
+                };
+            }
+            Document::new(self.whole_rows(blocks))
+        })
+    }
+}
+
+#[cfg(all(test, feature = "html"))]
+#[path = "edit_property_tests.rs"]
+mod property_tests;
+#[cfg(all(test, feature = "html"))]
+#[path = "edit_tests.rs"]
+mod tests;

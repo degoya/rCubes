@@ -74,6 +74,7 @@ fn months((month, has_more): &(&'static str, bool)) -> Element<'static, Message>
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
 | `.look(look::Button)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+| `.name(name)` | What a screen reader says where the words do not tell the button from others, such as "Play, left" for one of two that show "Play". Begin with the words that show. |
 | `.width(Length)` | As wide as its words without a call |
 | `.stop()` | The `Stop` round the `Button`, to give it an `id` or a description |
 

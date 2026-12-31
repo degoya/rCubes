@@ -17,6 +17,10 @@ mod bar;
 pub mod calendar;
 pub mod chips;
 mod clock;
+#[cfg(feature = "code")]
+pub mod code;
+#[cfg(feature = "compare")]
+pub mod compare;
 pub mod data;
 pub mod date;
 #[cfg(feature = "disc")]
@@ -24,6 +28,8 @@ pub mod disc;
 pub mod dock;
 pub mod drop;
 pub mod filter;
+#[cfg(any(feature = "code", feature = "rich"))]
+pub mod find;
 pub mod float;
 pub mod focus;
 pub mod icon;
@@ -52,10 +58,14 @@ pub mod pick;
 mod relay;
 #[cfg(feature = "ribbon")]
 pub mod ribbon;
+#[cfg(feature = "rich")]
+pub mod rich;
 pub mod search;
 pub mod sections;
 mod sheet;
 pub mod shortcut;
+#[cfg(any(feature = "code", feature = "compare", feature = "rich"))]
+mod side;
 pub mod split;
 pub mod status;
 pub mod table;

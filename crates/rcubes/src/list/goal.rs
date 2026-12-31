@@ -68,11 +68,80 @@ impl<Message, Renderer> Goal<'_, Message, Renderer> {
     }
 }
 
+/// Which place what is dragged is over, for whatever has one or more of them.
 #[derive(Default)]
-struct State {
-    over: bool,
+pub(crate) struct Aim {
+    pub over: Option<usize>,
     /// Escape was pressed, and the program has not emptied the hand yet.
     given_up: bool,
+}
+
+impl Aim {
+    /// Follows an event. `at` is the place below the cursor now, and `used` says that something else
+    /// had the event. Gives the place that gets what was in the hand.
+    pub fn follow(
+        &mut self,
+        event: &Event,
+        hand: &Hand,
+        at: Option<usize>,
+        used: bool,
+    ) -> Option<usize> {
+        self.given_up |= matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Escape),
+                ..
+            })
+        );
+        if self.given_up {
+            self.over = None;
+        } else if is_of(event, hand) {
+            // A menu or a dialog above it has it for itself.
+            self.over = at;
+        }
+        let released = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. })
+        );
+        if !hand.is_let_go(event) {
+            return None;
+        }
+        self.over.take().filter(|_| released && !used)
+    }
+}
+
+/// Whether the event asks for what was cut.
+pub(crate) fn is_paste(event: &Event) -> bool {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        return false;
+    };
+    matches!(key, Key::Character(key) if key.eq_ignore_ascii_case("v"))
+        && *modifiers == Modifiers::COMMAND
+}
+
+/// The edge round what would take it.
+pub(crate) fn edge<R: iced_core::Renderer>(
+    renderer: &mut R,
+    theme: &Theme,
+    bounds: Rectangle,
+    radius: f32,
+    tint: Option<Rgb>,
+) {
+    let colors = Colors::of(theme);
+    let grounds = [Role::Background, Role::Surface].map(|role| colors.get(role));
+    let own = tint.unwrap_or(colors.get(Role::Accent));
+    let edge = renderer::Quad {
+        bounds,
+        border: border::rounded(radius)
+            .width(EDGE_WIDTH)
+            .color(Color::from(own.readable(&grounds, EDGE))),
+        ..renderer::Quad::default()
+    };
+    // Above everything that the content draws.
+    renderer.with_layer(bounds, |renderer| {
+        renderer.fill_quad(edge, Color::TRANSPARENT);
+    });
 }
 
 impl<'a, Message, Renderer> From<Goal<'a, Message, Renderer>> for Element<'a, Message, Renderer>
@@ -116,16 +185,16 @@ where
     pass_on!(children, size, layout, operate, overlay);
 
     fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<State>()
+        tree::Tag::of::<Aim>()
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(State::default())
+        tree::State::new(Aim::default())
     }
 
     fn diff(&self, tree: &mut Tree) {
         if self.dragged().is_none() {
-            *tree.state.downcast_mut::<State>() = State::default();
+            *tree.state.downcast_mut::<Aim>() = Aim::default();
         }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -150,46 +219,21 @@ where
             return;
         };
         if hand.is_cut() {
-            if let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event
-                && matches!(key, Key::Character(key) if key.eq_ignore_ascii_case("v"))
-                && *modifiers == Modifiers::COMMAND
-                && !shell.is_event_captured()
-                && holds_focus(child)
-            {
+            if is_paste(event) && !shell.is_event_captured() && holds_focus(child) {
                 shell.publish(self.put.clone());
                 shell.capture_event();
             }
             return;
         }
-        let state = tree.state.downcast_mut::<State>();
-        let was = state.over;
-        state.given_up |= matches!(
-            event,
-            Event::Keyboard(keyboard::Event::KeyPressed {
-                key: Key::Named(Named::Escape),
-                ..
-            })
-        );
-        if state.given_up {
-            state.over = false;
-        } else if is_of(event, hand) {
-            // A menu or a dialog above it has it for itself.
-            state.over = cursor.is_over(layout.bounds());
+        let aim = tree.state.downcast_mut::<Aim>();
+        let was = aim.over;
+        let at = cursor.is_over(layout.bounds()).then_some(0);
+        let used = shell.is_event_captured();
+        if aim.follow(event, hand, at, used).is_some() {
+            shell.publish(self.put.clone());
+            shell.capture_event();
         }
-        let released = matches!(
-            event,
-            Event::Mouse(mouse::Event::ButtonReleased(Button::Left))
-                | Event::Touch(touch::Event::FingerLifted { .. })
-        );
-        if hand.is_let_go(event) {
-            let puts = released && state.over && !shell.is_event_captured();
-            state.over = false;
-            if puts {
-                shell.publish(self.put.clone());
-                shell.capture_event();
-            }
-        }
-        if state.over != was {
+        if aim.over != was {
             shell.request_redraw();
         }
     }
@@ -221,22 +265,9 @@ where
     ) {
         let (child, content) = (&tree.children[0], self.content.as_widget());
         content.draw(child, renderer, theme, style, layout, cursor, viewport);
-        if self.dragged().is_none() || !tree.state.downcast_ref::<State>().over {
+        if self.dragged().is_none() || tree.state.downcast_ref::<Aim>().over.is_none() {
             return;
         }
-        let colors = Colors::of(theme);
-        let grounds = [Role::Background, Role::Surface].map(|role| colors.get(role));
-        let own = self.tint.unwrap_or(colors.get(Role::Accent));
-        let edge = renderer::Quad {
-            bounds: layout.bounds(),
-            border: border::rounded(self.radius)
-                .width(EDGE_WIDTH)
-                .color(Color::from(own.readable(&grounds, EDGE))),
-            ..renderer::Quad::default()
-        };
-        // Above everything that the content draws.
-        renderer.with_layer(layout.bounds(), |renderer| {
-            renderer.fill_quad(edge, Color::TRANSPARENT);
-        });
+        edge(renderer, theme, layout.bounds(), self.radius, self.tint);
     }
 }

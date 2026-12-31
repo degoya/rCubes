@@ -9,7 +9,7 @@ A sound as a picture. A running one shows some seconds round the moment that pla
 It is drawn with the canvas of iced. A program that has no waveform need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.5", features = ["wave"] }
+rcubes = { version = "0.6", features = ["wave"] }
 ```
 
 ```rust
@@ -87,10 +87,14 @@ Both make a `Wave`.
 | `running(label, &peaks, at)` | Some seconds round the second `at` |
 | `whole(label, &peaks, at)` | All of it, what was played is paler |
 | `.words(words)` | What a screen reader says of the place |
-| `.height(points)` | 96 when it runs, 32 as a whole, without a call |
+| `.height(Length)` | 96 when it runs, 32 as a whole, without a call. `Length::Fill` takes all there is. |
 | `.marks(marks)` | Each `Mark` has a second, a colour and one to eight letters. A whole one shows no letters. |
 | `.span(Some(Span))` | A part that repeats. One that is off shows only its two ends. |
 | `.plain()` | One colour, not three |
+| `.bands([Rgb; 3])` | Your own colours for low, middle and high. Each is made lighter or darker where nobody could see it |
+| `.curve(function)` | How high a loudness is drawn, both from 0 to 1. With <code>&#124;loud&#124; loud * loud</code> quiet parts get lower and loud ones stay near the edge. |
+| `.pin(Some((second, Rgb)))` | One place with a small triangle at the lower edge, such as the one to go back to |
+| `.flags_below()` | The flags of the marks stand at the lower edge |
 | `.tint(Rgb)` | Another colour than the accent. It is made lighter or darker where nobody could see it |
 
 Only for a running one:

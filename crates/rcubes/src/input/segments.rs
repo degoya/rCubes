@@ -18,6 +18,7 @@ use crate::theme::{Colors, Density, RADIUS, Role as Colour};
 pub struct Segments<'a, T, Message> {
     label: String,
     options: Vec<(T, String)>,
+    names: Vec<String>,
     chosen: Option<T>,
     on_choose: Option<Box<dyn Fn(T) -> Message + 'a>>,
     id: Option<Id>,
@@ -42,6 +43,7 @@ pub fn segments<'a, T, Message>(
         options: options
             .map(|(value, words)| (value, words.into()))
             .collect(),
+        names: Vec::new(),
         chosen,
         on_choose: None,
         id: None,
@@ -56,6 +58,14 @@ impl<'a, T, Message> Segments<'a, T, Message> {
     #[must_use]
     pub fn on_choose(mut self, on_choose: impl Fn(T) -> Message + 'a) -> Self {
         self.on_choose = Some(Box::new(on_choose));
+        self
+    }
+
+    /// What a screen reader says of the options, in their order, where a sign or a short word shows,
+    /// such as "None" for a dot.
+    #[must_use]
+    pub fn names<W: Into<String>>(mut self, names: impl IntoIterator<Item = W>) -> Self {
+        self.names = names.into_iter().map(Into::into).collect();
         self
     }
 
@@ -99,6 +109,7 @@ where
         let Segments {
             label,
             options,
+            names,
             chosen,
             on_choose,
             id,
@@ -114,7 +125,7 @@ where
             .position(|value| Some(value) == chosen.as_ref());
         let (before, after) = neighbours(&values, chosen.as_ref());
         let (before, after) = (before.and_then(send), after.and_then(send));
-        let words = at.map(|at| options[at].1.clone());
+        let words = at.map(|at| names.get(at).unwrap_or(&options[at].1).clone());
         let part = if disabled {
             Part::InDots
         } else {

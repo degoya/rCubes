@@ -37,7 +37,7 @@ where
     R: Renderer<Font = Font> + 'a,
 {
     let told = button.told();
-    let (who, enabled) = (key(&told.label.text), told.enabled);
+    let (who, enabled) = (key(told.name), told.enabled);
     Element::new(Hold {
         content: button.into(),
         who,

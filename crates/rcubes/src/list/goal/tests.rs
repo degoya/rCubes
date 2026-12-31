@@ -2,14 +2,17 @@
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::mouse::Button;
+use iced_core::widget::operation::{Operation as _, Outcome, black_box};
 use iced_core::{Event as Input, Point, Theme, keyboard, mouse, touch};
 use iced_runtime::Task;
 use iced_widget::{Space, column, container, text};
 use rcubes_test::{Element, Rig};
 
+use crate::access;
 use crate::focus::Window;
 use crate::input::button;
 use crate::list::{Arrows, Chosen, Event, Hand, Keys, List, goal};
+use crate::tabs::{Tab, Tabs};
 use crate::theme::Rgb;
 
 const RED: Rgb = Rgb([240, 150, 150]);
@@ -57,7 +60,28 @@ fn view(app: &App) -> Element<'_, Message> {
     Window::new(column![list, gap(), place(0, first), gap(), place(1, second)].width(200)).into()
 }
 
+/// The same list above three tabs. The one in the middle takes nothing.
+fn with_tabs(app: &App) -> Element<'_, Message> {
+    let hand = app.hand.as_ref();
+    let row = |row: usize| text(KEYS[row]).into();
+    let name = |row: usize| KEYS[row].to_string();
+    let list = List::new("Songs", Keys::from(&KEYS[..]), &app.chosen, name, row)
+        .heights(20.0)
+        .gives(hand)
+        .on_event(Message::List)
+        .height(60);
+    let tabs = ["One", "Two", "Three"].into_iter().enumerate();
+    let tabs = tabs.map(|(at, title)| Tab::new(at, title)).collect();
+    let tabs = Tabs::new("Lists", tabs, 0, |_| Message::Press);
+    let tabs = tabs.goals(hand, |at| *at != 1, Message::Put);
+    Window::new(column![list, tabs].width(200)).into()
+}
+
 fn rig() -> Rig<App, Message> {
+    rig_of(view)
+}
+
+fn rig_of(view: fn(&App) -> Element<'_, Message>) -> Rig<App, Message> {
     let update = |app: &mut App, message| {
         match message {
             Message::List(event) => {
@@ -200,4 +224,53 @@ fn what_was_cut_is_put_where_the_keyboard_is() {
     rig.named(Named::Tab);
     rig.press(Key::Character("v".into()), Modifiers::COMMAND);
     assert_eq!(rig.app.put, [(0, vec![11])]);
+}
+
+fn tab(rig: &mut Rig<App, Message>, title: &str) -> Point {
+    let mut tree = access::tree();
+    rig.operate(&mut black_box(&mut tree));
+    let Outcome::Some(nodes) = tree.finish() else {
+        panic!("no nodes");
+    };
+    let node = nodes.iter().find(|node| node.info.label == title);
+    node.expect("the tab").bounds.center()
+}
+
+#[test]
+fn a_tab_takes_it_if_the_program_says_so() {
+    let mut rig = rig_of(with_tabs);
+    let (one, two, three) = (
+        tab(&mut rig, "One"),
+        tab(&mut rig, "Two"),
+        tab(&mut rig, "Three"),
+    );
+    drag(&mut rig, &[one, three]);
+    let with_edge = rig.picture(&Theme::Dark, 1.0).1;
+    rig.point(two);
+    let without = rig.picture(&Theme::Dark, 1.0).1;
+    assert_ne!(with_edge, without);
+    rig.let_go(Button::Left);
+    rig.frame();
+    assert!(rig.app.put.is_empty(), "this one takes nothing");
+    assert!(rig.app.let_go > 0 && rig.app.hand.is_none());
+    rig.app.let_go = 0;
+    drag(&mut rig, &[three]);
+    rig.let_go(Button::Left);
+    rig.frame();
+    assert_eq!(rig.app.put, [(2, vec![11])]);
+    assert_eq!((rig.app.let_go, rig.app.pressed), (0, 0), "nor chosen");
+    // With an empty hand a click chooses, as ever.
+    rig.click(three);
+    assert_eq!(rig.app.pressed, 1);
+}
+
+#[test]
+fn escape_over_a_tab_puts_it_back() {
+    let mut rig = rig_of(with_tabs);
+    let three = tab(&mut rig, "Three");
+    drag(&mut rig, &[three]);
+    rig.named(Named::Escape);
+    rig.let_go(Button::Left);
+    rig.frame();
+    assert!(rig.app.put.is_empty() && rig.app.hand.is_none());
 }

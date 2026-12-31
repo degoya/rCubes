@@ -76,6 +76,7 @@ The program says how loud it is, where the line of the last peak stands and whet
 | `.width(Length)` | How long the bars are when they lie, all the room without a call |
 | `.thick(points)` | How thick a bar is, 8 without a call |
 | `.words(words)` | What a screen reader says of the levels |
+| `.steps(points)` | A line of lamps so long in place of one area. Those that are not lit show faintly. |
 | `.on_reset(message)` | What a click sends while a lamp is on |
 
 ## Keyboard

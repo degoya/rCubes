@@ -36,7 +36,7 @@ pub(crate) enum Opening<'a, Message> {
 pub struct Field<'a, Message> {
     pub(crate) label: Marked,
     pub(crate) value: Cow<'a, str>,
-    placeholder: &'a str,
+    pub(crate) placeholder: Cow<'a, str>,
     pub(crate) on_input: Option<Rc<dyn Fn(String) -> Message + 'a>>,
     on_submit: Option<Message>,
     on_leave: Option<Message>,
@@ -76,7 +76,7 @@ pub fn field<'a, Message>(
     Field {
         label: label.into(),
         value: value.into(),
-        placeholder: "",
+        placeholder: Cow::Borrowed(""),
         on_input: None,
         on_submit: None,
         on_leave: None,
@@ -170,7 +170,7 @@ impl<'a, Message> Field<'a, Message> {
     /// the first letter.
     #[must_use]
     pub fn placeholder(mut self, example: &'a str) -> Self {
-        self.placeholder = example;
+        self.placeholder = example.into();
         self
     }
 
@@ -363,7 +363,7 @@ where
         // The line takes the whole height, whatever size the program chose for its text.
         let line = LineHeight::Absolute((density.control() - 4.0).into());
         // no-label: the stop below has it
-        let mut input = TextInput::new(placeholder, &value)
+        let mut input = TextInput::new(&placeholder, &value)
             .on_input_maybe(typed.map(|on_input| move |text| on_input(text)))
             // Never with on_leave, also when that is silent because the field is disabled.
             .on_submit_maybe(on_submit.filter(|_| on_leave.is_none()))

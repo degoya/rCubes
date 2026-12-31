@@ -9,6 +9,7 @@ use iced_core::{Font, text};
 use iced_widget::graphics::geometry;
 
 use crate::Element;
+use crate::look;
 use crate::theme::Rgb;
 
 /// Where a hand takes hold of a disc.
@@ -55,6 +56,7 @@ pub struct Disc<'a, Message, R = iced_widget::Renderer> {
     step: f64,
     mark: Option<f64>,
     tint: Option<Rgb>,
+    look: Option<look::Disc>,
     middle: Option<Element<'a, Message, R>>,
     on_turn: Option<Box<dyn Fn(Turn) -> Message + 'a>>,
 }
@@ -75,6 +77,7 @@ pub fn disc<'a, Message, R>(label: impl Into<String>, angle: f64) -> Disc<'a, Me
         step: 5.0,
         mark: None,
         tint: None,
+        look: None,
         middle: None,
         on_turn: None,
     }
@@ -117,6 +120,13 @@ impl<'a, Message, R> Disc<'a, Message, R> {
     #[must_use]
     pub fn tint(mut self, tint: Rgb) -> Self {
         self.tint = Some(tint);
+        self
+    }
+
+    /// Draws it as the program does, such as with grooves and a light on it.
+    #[must_use]
+    pub fn look(mut self, look: look::Disc) -> Self {
+        self.look = Some(look);
         self
     }
 

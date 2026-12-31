@@ -13,7 +13,9 @@ use super::fit::{Width, Wish, fit};
 use super::head::{Head, Title};
 use crate::Element;
 use crate::icon::Glyph;
-use crate::list::{self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle};
+use crate::list::{
+    self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle, Sight,
+};
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::Density;
 use crate::tree::{self, Level};
@@ -142,6 +144,7 @@ pub struct Table<'a, Key, Of, Message, Renderer = iced_widget::Renderer> {
     cell: Cell<'a, Of, Message, Renderer>,
     sorted: Option<(Of, bool)>,
     on_event: Option<Tell<'a, list::Event<Key>, Message>>,
+    on_sight: Option<Tell<'a, Sight, Message>>,
     on_columns: Option<Tell<'a, Event<Of>, Message>>,
     groups: Option<Groups<'a, Message, Renderer>>,
     heights: Option<Heights<'a>>,
@@ -188,6 +191,7 @@ where
             cell: Rc::new(cell),
             sorted: None,
             on_event: None,
+            on_sight: None,
             on_columns: None,
             groups: None,
             heights: None,
@@ -219,6 +223,13 @@ where
     #[must_use]
     pub fn on_event(mut self, on_event: impl Fn(list::Event<Key>) -> Message + 'a) -> Self {
         self.on_event = Some(Rc::new(on_event));
+        self
+    }
+
+    /// Tells which rows are built, as with [`List::on_sight`]: to load the pictures that they show.
+    #[must_use]
+    pub fn on_sight(mut self, on_sight: impl Fn(Sight) -> Message + 'a) -> Self {
+        self.on_sight = Some(Rc::new(on_sight));
         self
     }
 
@@ -552,6 +563,9 @@ where
         }
         if let Some(on_event) = self.on_event.clone() {
             list = list.on_event(move |event| on_event(event));
+        }
+        if let Some(on_sight) = self.on_sight.clone() {
+            list = list.on_sight(move |sight| on_sight(sight));
         }
         if let Some((groups, heading)) = self.groups.clone() {
             list = list.groups(groups, move |at| heading(at));

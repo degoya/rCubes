@@ -21,6 +21,7 @@ use crate::access::{self, Info, Role};
 use crate::float::{Entry, Item, Listed, Open, Shape, Tooltip, paint};
 use crate::focus::Held;
 use crate::icon::{Icon, icon};
+use crate::list::{Aim, Hand, edge, is_paste};
 use crate::look::{self, Focus, TabStatus, TabStyle};
 use crate::text::shortened;
 use crate::theme::{self, Colors};
@@ -77,6 +78,7 @@ struct State<Key> {
     pointer: Point,
     list: Listed,
     laid: Laid,
+    aim: Aim,
 }
 
 impl<Key> State<Key> {
@@ -89,6 +91,7 @@ impl<Key> State<Key> {
             pointer: Point::ORIGIN,
             list: Listed::default(),
             laid: Laid::default(),
+            aim: Aim::default(),
         }
     }
 }
@@ -202,6 +205,25 @@ where
     /// The place of a cross among the parts.
     fn cross_at(&self, at: usize) -> usize {
         self.count() + at
+    }
+
+    /// What the mouse or a finger holds now, for the tabs.
+    fn dragged(&self) -> Option<&Hand> {
+        let hand = self.tabs.goals.as_ref()?.hand;
+        hand.filter(|hand| !hand.is_cut())
+    }
+
+    /// Whether this tab takes what is in the hand.
+    fn takes(&self, at: usize) -> bool {
+        let goals = self.tabs.goals.as_ref();
+        goals.is_some_and(|goals| (goals.takes)(&self.tabs.tabs[at].key))
+    }
+
+    fn give(&self, at: usize, shell: &mut Shell<'_, Message>) {
+        if let Some(goals) = &self.tabs.goals {
+            shell.publish((goals.put)(self.tabs.tabs[at].key.clone()));
+            shell.capture_event();
+        }
     }
 
     fn takes_keys(&self) -> bool {
@@ -809,6 +831,9 @@ where
             *state = State::new(&self.tabs.label);
         }
         state.focused &= self.takes_keys();
+        if self.dragged().is_none() {
+            state.aim = Aim::default();
+        }
         // A tab that is gone is held no more.
         let gone = |press: &mut Press<Key>| {
             let key = press.key.as_ref();
@@ -1023,6 +1048,28 @@ where
             state.over = over;
             shell.request_redraw();
         }
+        if let Some(hand) = self.dragged() {
+            let at = match over {
+                Some(Part::Tab(at) | Part::Cross(at)) if self.takes(at) => Some(at),
+                _ => None,
+            };
+            let was = state.aim.over;
+            let used = shell.is_event_captured();
+            if let Some(at) = state.aim.follow(event, hand, at, used) {
+                self.give(at, shell);
+            }
+            if state.aim.over != was {
+                shell.request_redraw();
+            }
+        } else if is_paste(event)
+            && state.focused
+            && !shell.is_event_captured()
+            && let Some(goals) = &self.tabs.goals
+            && goals.hand.is_some_and(Hand::is_cut)
+            && let Some(at) = self.chosen().filter(|at| self.takes(*at))
+        {
+            self.give(at, shell);
+        }
         if shell.is_event_captured() {
             return;
         }
@@ -1112,6 +1159,9 @@ where
     ) -> mouse::Interaction {
         let state = tree.state.downcast_ref::<State<Key>>();
         if state.press.as_ref().is_some_and(|press| press.moves) {
+            return mouse::Interaction::Grabbing;
+        }
+        if self.dragged().is_some() && cursor.is_over(layout.bounds()) {
             return mouse::Interaction::Grabbing;
         }
         let at = cursor.position().filter(|at| viewport.contains(*at));
@@ -1237,6 +1287,12 @@ where
             && target(from, gap).is_some()
         {
             fill(renderer, mark, Border::default(), row.place.into());
+        }
+        if self.dragged().is_some()
+            && let Some(at) = state.aim.over.filter(|at| state.laid.shown.contains(at))
+        {
+            let place = self.ground(state.laid.tabs[at] + moved);
+            edge(renderer, theme, place, theme::RADIUS, None);
         }
         if is_cut {
             renderer.end_layer();

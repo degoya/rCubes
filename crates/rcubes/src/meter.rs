@@ -24,6 +24,10 @@ const LAMP: f32 = 5.0;
 const APART: f32 = 2.0;
 /// Between the parts of a channel, so that nobody needs the colours.
 const GAP: f32 = 2.0;
+/// Between two lamps of a bar in steps.
+const LAMP_GAP: f32 = 1.0;
+/// How much of its colour a lamp has that is not lit, in percent.
+const FAINT: u16 = 25;
 const PEAK: f32 = 2.0;
 const USUAL: f32 = 8.0;
 
@@ -59,6 +63,7 @@ pub struct Meter<Message> {
     upright: bool,
     length: Length,
     thick: f32,
+    cells: Option<f32>,
     on_reset: Option<Message>,
 }
 
@@ -85,6 +90,7 @@ pub fn meter<Message>(
         upright: false,
         length: Length::Fill,
         thick: USUAL,
+        cells: None,
         on_reset: None,
     }
 }
@@ -149,6 +155,14 @@ impl<Message> Meter<Message> {
         self
     }
 
+    /// Each bar is a line of lamps so long, with small gaps, instead of one area. Those that are not
+    /// lit show faintly in their colour. A lamp is lit as soon as the level reaches into it.
+    #[must_use]
+    pub fn steps(mut self, points: f32) -> Self {
+        self.cells = Some(points.max(1.0));
+        self
+    }
+
     /// What a click sends while a lamp is on, to put it out. Then the meter also takes the focus,
     /// and Space and Enter do the same.
     #[must_use]
@@ -174,6 +188,7 @@ where
             upright,
             length,
             thick,
+            cells,
             on_reset,
         } = meter;
         let over = levels.iter().any(|level| level.over);
@@ -184,6 +199,7 @@ where
             upright,
             length,
             thick,
+            cells,
         });
         let bars = match on_reset {
             Some(on_reset) => {
@@ -220,6 +236,7 @@ struct Bars {
     upright: bool,
     length: Length,
     thick: f32,
+    cells: Option<f32>,
 }
 
 impl Bars {
@@ -293,12 +310,33 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Bars {
         let edge = Color::from(colors.field_border());
         for (number, level) in self.levels.iter().enumerate() {
             let y = bounds.y + number as f32 * (self.thick + APART);
-            fill(start, end - LAMP - GAP, y, Some(edge), ground.into());
+            // The lamps of one in steps say by themselves how far it goes.
+            let frame = self.cells.is_none().then_some(edge);
+            fill(start, end - LAMP - GAP, y, frame, ground.into());
             let [now, peak] =
                 [level.now, level.peak].map(|value| self.steps.part(f64::from(value)) as f32);
             let ends = [self.limits[0], self.limits[1], 1.0];
             let mut from = start;
-            for (nth, (end, shade)) in ends.into_iter().zip(shades).enumerate() {
+            // So many whole lamps, from the low end on.
+            let count = self.cells.map_or(0, |long| {
+                ((at(1.0) - start + LAMP_GAP) / (long + LAMP_GAP)) as usize
+            });
+            let long = self.cells.unwrap_or_default();
+            for nth in 0..count {
+                let from = start + nth as f32 * (long + LAMP_GAP);
+                let shade = if from < at(ends[0]) {
+                    shades[0]
+                } else if from < at(ends[1]) {
+                    shades[1]
+                } else {
+                    shades[2]
+                };
+                let lit = now > 0.0 && from < at(now);
+                let shade = if lit { shade } else { ground.mix(shade, FAINT) };
+                fill(from, from + long, y, None, shade.into());
+            }
+            let areas = ends.into_iter().zip(shades).enumerate();
+            for (nth, (end, shade)) in areas.filter(|_| count == 0) {
                 // The gaps stay at their places, however loud it is.
                 let last = nth + 1 == ends.len();
                 let stop = if last { at(1.0) } else { at(end) - GAP };

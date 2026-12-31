@@ -1,0 +1,66 @@
+//! Text from outside that is made to take all the time or all the memory.
+
+use std::time::{Duration, Instant};
+
+use super::doc::html_in::{from_html, with_pictures};
+use super::doc::markdown::from_markdown;
+use super::doc::{MAX_BLOCK, MAX_TEXT};
+use super::{Action, Rich};
+
+/// Runs `work`, which takes a moment, also on a slow computer.
+fn quick<T>(work: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let done = work();
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    done
+}
+
+#[test]
+fn a_cell_with_a_picture_is_measured_once() {
+    let cell = format!("<img src=cid:a>{}", "<b>x</b><br>".repeat(1_500));
+    let rows = "<tr>".repeat(2_000);
+    let html = format!("<table border=1><tr><td rowspan=65534>{cell}{rows}</table>");
+    quick(|| with_pictures(&html, &|_| Some((10, 10))));
+}
+
+#[test]
+fn a_link_counts_for_each_paragraph_it_goes_over() {
+    let target = format!("https://x.test/{}", "a".repeat(8_000));
+    let html = format!("<a href='{target}'>{}", "<div>a</div>".repeat(2_000));
+    let (doc, cut) = from_html(&html);
+    assert!(cut);
+    assert_eq!(doc.blocks().len(), 2_000, "the words stay");
+    let long = doc.to_html().len();
+    assert!(long < 2 * 1024 * 1024, "{long}");
+}
+
+#[test]
+fn one_long_text_is_cut_and_says_so() {
+    for html in [
+        "x ".repeat(MAX_TEXT),
+        format!("<table border=1><tr><td>{}</table>", "x ".repeat(MAX_TEXT)),
+        format!("<pre>{}", "\t".repeat(MAX_TEXT)),
+    ] {
+        let (doc, cut) = from_html(&html);
+        assert!(cut && doc.size() <= MAX_TEXT + MAX_BLOCK, "{}", doc.size());
+    }
+}
+
+#[test]
+fn many_addresses_become_links_at_once() {
+    let mut rich = Rich::default();
+    quick(|| rich.act(Action::PasteText("a@b.test ".repeat(50_000))));
+    let links = |rich: &Rich| -> usize {
+        let blocks = rich.document().blocks().iter();
+        blocks.map(|block| super::doc::links(block).len()).sum()
+    };
+    assert_eq!(links(&rich), 50_000);
+    quick(|| rich.act(Action::Undo));
+    assert_eq!(links(&rich), 0);
+}
+
+#[test]
+fn a_mark_without_an_end_is_not_looked_for_again_and_again() {
+    quick(|| from_markdown(&"<".repeat(500_000)));
+}

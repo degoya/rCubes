@@ -78,11 +78,13 @@ Without a message they are disabled. Then they have no fill, pale words and a do
 | `Check` | `On`, `Off` or `Mixed`, for a checkbox that stands for several of which only some are on |
 | `radio(label, options, chosen)` | A group below its label. Each option is a value and its words. `None` as `chosen`: nothing is chosen yet. |
 | `.on_choose(message)` | For a `Radio`: what is sent with the new value. Without it the group is disabled. |
+| `.bare()` | For a `Radio`: leaves the label out, because your program shows it elsewhere. A screen reader still says it. |
+| `.beside(spacing)` | For a `Radio`: the options stand beside each other |
 | `.id(Id)` | For a `Radio`: the name for `focus` of iced |
 | `.stop()` | For a `Tick`, which is what `checkbox` and `switch` make: the `Stop` round it, to give it an `id` or a description |
 | `.name(name)` | For a `Tick` without words, such as one in a row of a list: its name for a screen reader. Nobody sees it. |
 | `.width(width)` | For a `Tick`: how wide it is, else as its words. With `Fill` a click counts on the whole row. |
-| `.look(look::Tick)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+| `.look(look::Tick)`, `.look(look::Radio)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.density(Density)` | The height of each line, see [Distances and density](Distances-and-density.md) |
 
 ## Keyboard

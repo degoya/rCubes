@@ -10,11 +10,14 @@ use iced_widget::{Column, Row, Space, Text, container};
 use crate::Element;
 use crate::focus::{Stop, key};
 use crate::input::{Hold, dotted_if, in_tools};
+use crate::look::{self, PadStatus};
 use crate::text::Size;
 use crate::theme::{Colors, EDGE, RADIUS, Rgb, Role, space};
 
 /// A pad is never less high.
 const LEAST: f32 = 36.0;
+/// The same for one with its number alone.
+const LOW: f32 = 28.0;
 /// Above and below the words.
 const PAD: f32 = 4.0;
 
@@ -79,6 +82,7 @@ pub struct Pads<'a, Message> {
     columns: usize,
     pads: Vec<Pad>,
     height: f32,
+    look: Option<look::Pads>,
     long: bool,
     on_hold: Option<Box<dyn Fn(usize, bool) -> Message + 'a>>,
     on_other: Option<Box<dyn Fn(usize) -> Message + 'a>>,
@@ -98,6 +102,7 @@ pub fn pads<'a, Message>(
         columns: columns.max(1),
         pads: pads.into_iter().collect(),
         height: 56.0,
+        look: None,
         long: false,
         on_hold: None,
         on_other: None,
@@ -105,10 +110,18 @@ pub fn pads<'a, Message>(
 }
 
 impl<'a, Message> Pads<'a, Message> {
-    /// How high a key is, else 56, and never below 36.
+    /// How high a key is, else 56, and never below 36, or 28 when only its
+    /// [number](look::Pads::number) shows.
     #[must_use]
     pub fn height(mut self, height: f32) -> Self {
-        self.height = height.max(LEAST);
+        self.height = height;
+        self
+    }
+
+    /// Draws them as the program does.
+    #[must_use]
+    pub fn look(mut self, look: look::Pads) -> Self {
+        self.look = Some(look);
         self
     }
 
@@ -148,10 +161,13 @@ where
             columns,
             pads,
             height,
+            look,
             long,
             on_hold,
             on_other,
         } = pads;
+        let large = look.as_ref().and_then(|look| look.number);
+        let height = height.max(if large.is_some() { LOW } else { LEAST });
         let (on_hold, on_other) = (
             on_hold.map(std::rc::Rc::new),
             on_other.map(std::rc::Rc::new),
@@ -173,13 +189,22 @@ where
                 None => number.clone(),
             };
             let filled = name.is_some();
-            let mut stop = Stop::button(face(number, name, height), &said, enabled.then_some(()));
+            let face = match large {
+                Some(size) => alone(number, size, height),
+                None => face(number, name, height),
+            };
+            let mut stop = Stop::button(face, &said, enabled.then_some(()));
+            if let Some(look) = &look {
+                stop = stop.look(look.focus);
+            }
             if on {
                 stop = stop.checked(true);
             }
             if !words.is_empty() {
                 stop = stop.value(words);
             }
+            let own = look.as_ref().map(|look| look.paint.clone());
+            let usual = own.is_none();
             let key = Element::new(Hold {
                 content: stop.into(),
                 who: key((nth, &said)),
@@ -194,16 +219,21 @@ where
                 }),
                 long,
                 frame: Some(Box::new(move |theme, held, over| {
-                    let shown = Shown {
+                    let status = PadStatus {
                         color,
                         filled,
                         on,
-                        enabled,
+                        held,
+                        hovered: over,
+                        disabled: !enabled,
                     };
-                    shown.style(&Colors::of(theme), held, over)
+                    match &own {
+                        Some(own) => own.style(theme, status),
+                        None => usually(&Colors::of(theme), status),
+                    }
                 })),
             });
-            dotted_if(!enabled, RADIUS, key)
+            dotted_if(!enabled && usual, RADIUS, key)
         });
         // The last line has as many places as the others.
         let rest = (0..missing).map(|_| Space::new().width(Length::Fill).into());
@@ -237,42 +267,53 @@ where
         .into()
 }
 
-/// What the look of a pad depends on.
-#[derive(Clone, Copy)]
-struct Shown {
-    color: Option<Rgb>,
-    filled: bool,
-    on: bool,
-    enabled: bool,
+/// The number alone, in the middle.
+fn alone<'a, R>(number: String, size: f32, height: f32) -> Element<'a, (), R>
+where
+    R: text::Renderer<Font = Font> + 'a,
+{
+    let number = Text::new(number).size(size).wrapping(Wrapping::None);
+    container(number)
+        .center_x(Length::Fill)
+        .center_y(height)
+        .clip(true)
+        .into()
 }
 
-impl Shown {
-    fn style(self, colors: &Colors, held: bool, over: bool) -> container::Style {
-        let ground = colors.get(Role::Background);
-        let own = self.color.unwrap_or(colors.get(Role::Accent));
-        let own = own.readable(&[ground, colors.get(Role::Surface)], EDGE);
-        let text = colors.get(Role::Text);
-        let (back, ink) = if !self.enabled {
-            return container::Style::default().color(Color::from(colors.get(Role::TextMuted)));
-        } else if self.on {
-            (own, own.on())
-        } else if held {
-            (colors.get(Role::Selection), text)
-        } else if self.filled {
-            (colors.get(Role::Surface), text)
-        } else {
-            (ground, text)
-        };
-        let edge = match (held, over) {
-            (true, _) => text,
-            (false, true) => colors.accent_text(),
-            _ if self.filled => own,
-            _ => colors.field_border(),
-        };
-        let wide = if held || self.filled { 2.0 } else { 1.0 };
-        let edge = border::rounded(RADIUS).width(wide).color(Color::from(edge));
-        container::background(Color::from(back))
-            .color(Color::from(ink))
-            .border(edge)
-    }
+/// How `rcubes` paints a pad.
+fn usually(colors: &Colors, status: PadStatus) -> container::Style {
+    let PadStatus {
+        color,
+        filled,
+        on,
+        held,
+        hovered,
+        disabled,
+    } = status;
+    let ground = colors.get(Role::Background);
+    let own = color.unwrap_or(colors.get(Role::Accent));
+    let own = own.readable(&[ground, colors.get(Role::Surface)], EDGE);
+    let text = colors.get(Role::Text);
+    let (back, ink) = if disabled {
+        return container::Style::default().color(Color::from(colors.get(Role::TextMuted)));
+    } else if on {
+        (own, own.on())
+    } else if held {
+        (colors.get(Role::Selection), text)
+    } else if filled {
+        (colors.get(Role::Surface), text)
+    } else {
+        (ground, text)
+    };
+    let edge = match (held, hovered) {
+        (true, _) => text,
+        (false, true) => colors.accent_text(),
+        _ if filled => own,
+        _ => colors.field_border(),
+    };
+    let wide = if held || filled { 2.0 } else { 1.0 };
+    let edge = border::rounded(RADIUS).width(wide).color(Color::from(edge));
+    container::background(Color::from(back))
+        .color(Color::from(ink))
+        .border(edge)
 }

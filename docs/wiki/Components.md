@@ -13,6 +13,9 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Checkbox, radio buttons, switch](Checkbox-radio-switch.md)**<br>on or off, or one of a few | [![Checkboxes, radio buttons and a switch](pictures/checkbox-radio-switch-light.png)](Checkbox-radio-switch.md) |
 | **[Text field](Text-field.md)**<br>one line of text with its label | [![Two text fields](pictures/text-field-light.png)](Text-field.md) |
 | **[Text area](Text-area.md)**<br>several lines of text | [![A field with a note](pictures/text-area-light.png)](Text-area.md) |
+| **[Text editor](Text-editor.md)**<br>text with formats, lists, tables and links | [![A letter with a list below a bar of formats](pictures/rich-light.png)](Text-editor.md) |
+| **[Code editor](Code-editor.md)**<br>source code with numbers, colours and steps to undo | [![A text with numbers beside its lines](pictures/code-light.png)](Code-editor.md) |
+| **[Find bar](Find-bar.md)**<br>to find and replace in a text | [![A bar with two fields above a text](pictures/find-light.png)](Find-bar.md) |
 | **[Search field](Search-field.md)**<br>with a cross to empty it | [![A field with a magnifier and a cross](pictures/search-field-light.png)](Search-field.md) |
 | **[Number field](Number-field.md)**<br>a number with its steps and its unit | [![A number field with two arrows](pictures/number-field-light.png)](Number-field.md) |
 | **[Date](Date.md)**<br>a day, typed or chosen in a month | [![A field for a day and a month](pictures/date-light.png)](Date.md) |
@@ -57,6 +60,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Cells](Cells.md)**<br>choose, copy and edit single cells of a table | [![Two chosen cells in a table](pictures/cells-light.png)](Cells.md) |
 | **[Tree with columns](Tree-with-columns.md)**<br>a table whose rows stand in each other | [![Work on a house, in each other, with its days](pictures/nested-light.png)](Tree-with-columns.md) |
 | **[Data tree](Data-tree.md)**<br>JSON and the like, to look at, to search and to change | [![Names and values in a tree](pictures/data-light.png)](Data-tree.md) |
+| **[Comparison](Comparison.md)**<br>two versions of a text beside each other | [![Two versions of a list, with the lines and the words that differ marked](pictures/compare-light.png)](Comparison.md) |
 | **[Properties](Properties.md)**<br>what a thing is like, to change where it stands | [![The properties of a circle](pictures/properties-light.png)](Properties.md) |
 | **[Names and values](Names-and-values.md)**<br>pairs that somebody adds, switches off and moves | [![The heads of a request](pictures/pairs-light.png)](Names-and-values.md) |
 | **[Tiles](Tiles.md)**<br>pictures beside and below each other | [![Pictures in three columns](pictures/tiles-light.png)](Tiles.md) |

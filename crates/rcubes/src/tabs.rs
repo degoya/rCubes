@@ -17,6 +17,7 @@ use iced_core::{Font, Length, Theme, text::Renderer};
 
 use crate::Element;
 use crate::icon::Glyph;
+use crate::list::Hand;
 use crate::look::{self, TabStatus, TabStyle};
 use crate::theme::Density;
 
@@ -114,6 +115,13 @@ impl<'a, Key, Message, R> Tab<'a, Key, Message, R> {
 
 type Send<'a, Of, Message> = Box<dyn Fn(Of) -> Message + 'a>;
 
+/// What tabs do with what is dragged out of a list.
+struct Goals<'a, Key, Message> {
+    hand: Option<&'a Hand>,
+    takes: Box<dyn Fn(&Key) -> bool + 'a>,
+    put: Send<'a, Key, Message>,
+}
+
 /// How tabs are closed.
 struct Closing<'a, Key, Message> {
     send: Send<'a, Key, Message>,
@@ -137,6 +145,7 @@ pub struct Tabs<'a, Key, Message, R = iced_widget::Renderer> {
     on_close: Option<Closing<'a, Key, Message>>,
     on_move: Option<Send<'a, (Key, usize), Message>>,
     on_menu: Option<Send<'a, Key, Message>>,
+    goals: Option<Goals<'a, Key, Message>>,
     more: Option<More<Message>>,
     /// All stay in one line, and those without room end at the edge.
     ends: bool,
@@ -161,6 +170,7 @@ impl<'a, Key, Message, R> Tabs<'a, Key, Message, R> {
             on_close: None,
             on_move: None,
             on_menu: None,
+            goals: None,
             more: None,
             ends: false,
             width: Length::Fill,
@@ -206,6 +216,27 @@ impl<'a, Key, Message, R> Tabs<'a, Key, Message, R> {
     #[must_use]
     pub fn on_menu(mut self, on_menu: impl Fn(Key) -> Message + 'a) -> Self {
         self.on_menu = Some(Box::new(on_menu));
+        self
+    }
+
+    /// Tabs take what is dragged out of a list that [gives](crate::list::List::gives), as a
+    /// [`goal`](crate::list::goal) does. `takes` says for each tab whether it can take what is in the
+    /// hand now, and `put` comes with the tab that gets it. The program empties the hand then.
+    ///
+    /// While it is over such a tab, that has an edge. Ctrl+V puts what was cut into the chosen tab,
+    /// while the tabs have the keyboard.
+    #[must_use]
+    pub fn goals(
+        mut self,
+        hand: Option<&'a Hand>,
+        takes: impl Fn(&Key) -> bool + 'a,
+        put: impl Fn(Key) -> Message + 'a,
+    ) -> Self {
+        self.goals = Some(Goals {
+            hand,
+            takes: Box::new(takes),
+            put: Box::new(put),
+        });
         self
     }
 

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use iced_core::keyboard::{Modifiers, key::Named};
 use iced_core::mouse::Button;
+use iced_core::widget::operation::{Operation as _, Outcome, black_box};
 use iced_core::{Event as Input, Point, Theme, Vector, keyboard, touch, window};
 use iced_runtime::Task;
 use iced_widget::container;
@@ -10,6 +11,7 @@ use rcubes_test::{Element, Rig};
 use super::{empty, pad, pads};
 use crate::access;
 use crate::focus::Window;
+use crate::look;
 use crate::theme::{Colors, Rgb, Role};
 
 const RED: Rgb = Rgb([240, 150, 150]);
@@ -196,4 +198,36 @@ fn they_say_and_show_what_they_are() {
 #[test]
 fn at_rest_nothing_is_painted() {
     assert_eq!(rig(true).restless(), None);
+}
+
+#[test]
+fn a_look_of_the_program_has_the_number_alone() {
+    let view = |(): &()| -> Element<'_, Message> {
+        let look = look::Pads::new(|_, status| {
+            let ground = status.color.unwrap_or(Rgb([0, 0, 0]));
+            container::background(iced_core::Color::from(ground))
+        });
+        let keys = [pad("1", "Intro").color(RED), empty("2", "Empty")];
+        let all = pads("Places", 2, keys).height(20.0);
+        let all = all.look(look.number(18.0)).on_hold(Hold);
+        container(all).width(200).into()
+    };
+    let mut rig = Rig::new((), view, |(), _| Task::none(), (200.0, 60.0));
+    let texts = rig.texts();
+    let words: Vec<_> = texts.iter().map(|(words, _)| words.as_str()).collect();
+    assert_eq!(words, ["1", "2"], "no name");
+    let mut tree = access::tree();
+    rig.operate(&mut black_box(&mut tree));
+    let Outcome::Some(nodes) = tree.finish() else {
+        panic!("no nodes");
+    };
+    assert!(nodes.iter().any(|node| node.info.label == "1 Intro"));
+    // All of the first one has its colour though it is not on, and it is 28 high.
+    let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+    let at = |x: usize, y: usize| {
+        let at = (y * size.width as usize + x) * 4;
+        Rgb([dots[at], dots[at + 1], dots[at + 2]])
+    };
+    assert_eq!([at(1, 1), at(90, 26)], [RED; 2]);
+    assert_ne!(at(1, 30), RED);
 }

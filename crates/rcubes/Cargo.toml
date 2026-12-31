@@ -14,13 +14,22 @@ categories = ["gui", "accessibility"]
 publish = ["crates-io"]
 
 [features]
+# The editor for source code. It needs nothing more, but it is much code for a program without one.
+code = []
+# Two versions of a text beside each other. It needs one small package more, to find the differences.
+compare = ["dep:similar"]
 # The disc. What turns on it is drawn with the canvas of iced.
 disc = ["iced_widget/canvas"]
+# To read and to write the text of the editor as HTML. It needs one small package more, which reads
+# the tags.
+html = ["rich", "dep:html5gum"]
 image = ["iced_widget/image"]
 # The knob. It is drawn with the canvas of iced, which a program without one need not build.
 knob = ["iced_widget/canvas"]
 # The ring that shows a share, and the spinner. They are drawn with the canvas, too.
 ring = ["iced_widget/canvas"]
+# The editor for text with formats. It needs nothing more, but it is much code for a program without one.
+rich = []
 # The ribbon. It needs nothing more, but it is much code for a program without one.
 ribbon = []
 # The timeline. It keeps what it has painted, and only the canvas can do that.
@@ -35,6 +44,8 @@ all-features = true
 iced_core.workspace = true
 iced_runtime.workspace = true
 iced_widget.workspace = true
+html5gum = { workspace = true, optional = true }
+similar = { workspace = true, optional = true }
 unicode-segmentation.workspace = true
 
 [dev-dependencies]

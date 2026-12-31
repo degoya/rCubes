@@ -1,14 +1,15 @@
 //! What stands beside each other to mix sound: upright sliders, meters, a button to hold.
 
 use iced::Element;
-use iced::widget::{column, row, text};
+use iced::widget::{column, container, row, text};
 use rcubes::disc::{Turn, disc};
 use rcubes::focus::{Marked, assign};
 use rcubes::input;
+use rcubes::look::{self, DiscStyle};
 use rcubes::meter::{Level, meter};
 use rcubes::pads::{empty, pad, pads};
 use rcubes::text::{heading, muted};
-use rcubes::theme::{Rgb, space};
+use rcubes::theme::{Colors, EDGE, RADIUS, Rgb, Role, space};
 use rcubes::wave::{self, Beats, Hold, Mark, Peaks, Span};
 
 use crate::app::{App, Texts};
@@ -54,6 +55,12 @@ const FILL: Texts = [
     "Una tecla vacía toma un sonido, el botón derecho la vacía.",
 ];
 const RECORD: Texts = ["Record", "Platte", "Disque", "Disco"];
+const OWN: Texts = [
+    "Own look",
+    "Eigenes Aussehen",
+    "Apparence propre",
+    "Aspecto propio",
+];
 const LOCKED: Texts = ["Disabled", "Gesperrt", "Désactivé", "Desactivado"];
 
 const MARKS: [(f64, &str); 5] = [
@@ -189,6 +196,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
         heading(app.say(SOUNDS), body),
         keys(app),
         text(app.say(FILL)).style(muted),
+        heading(app.say(OWN), body),
+        own(app),
     ]
     .spacing(space::LARGE)
     .max_width(400)
@@ -225,6 +234,90 @@ fn keys(app: &App) -> Element<'_, Message> {
         .on_hold(Message::Pad)
         .on_other(Message::Clear)
         .into()
+}
+
+/// The same with a look that a program could give them.
+fn own(app: &App) -> Element<'_, Message> {
+    let state = &app.pages.mixer;
+    // fixed-colour: a record is black in every look
+    let (black, grey) = (Rgb([18, 18, 20]), Rgb([44, 44, 48]));
+    // fixed-colour: each key has its own
+    let colors = [
+        [200, 90, 20],
+        [20, 140, 110],
+        [90, 110, 220],
+        [180, 60, 120],
+    ]
+    .map(Rgb);
+    let record = look::Disc::new(move |theme, status| DiscStyle {
+        rim: grey.into(),
+        face: black.into(),
+        // fixed-colour: on black in every look
+        edge: Rgb([140, 140, 146]).into(),
+        // fixed-colour: as the edge
+        notches: Rgb([140, 140, 146]).into(),
+        grooves: Some(grey.into()),
+        // fixed-colour: as the edge
+        shine: Some(iced::Color::from_rgba8(255, 255, 255, 0.35)),
+        pointer: colors[0].readable(&[black], EDGE).into(),
+        ..DiscStyle::of(theme, status)
+    });
+    let full = look::Pads::new(|theme, status| {
+        let colors = Colors::of(theme);
+        let own = status.color.unwrap_or(colors.get(Role::Surface));
+        let edge = if status.held || status.hovered {
+            colors.get(Role::Text)
+        } else {
+            colors.field_border()
+        };
+        let edge = iced::border::rounded(RADIUS).width(1).color(edge);
+        container::background(iced::Color::from(own))
+            .color(own.on())
+            .border(edge)
+    });
+    let keys = colors.iter().enumerate().map(|(nth, color)| {
+        let name = format!("{} {}", app.say(OWN), nth + 1);
+        pad((nth + 1).to_string(), name).color(*color)
+    });
+    let level = Level {
+        now: -8.0,
+        peak: -5.0,
+        over: false,
+    };
+    let mark = Mark {
+        at: 12.0,
+        color: colors[1],
+        words: "1".into(),
+    };
+    column![
+        wave::running(
+            format!("{}, {}", app.say(OWN), app.say(SOUND)),
+            &state.peaks,
+            state.at
+        )
+        .height(72)
+        .bands([colors[0], colors[1], colors[2]])
+        .curve(|loud| loud * loud)
+        .marks([mark])
+        .flags_below()
+        .pin(Some((16.0, colors[0]))),
+        meter(app.say(LEVEL), [level, level])
+            .steps(4.0)
+            .words("\u{2212}8\u{a0}dB"),
+        disc(
+            format!("{}, {}", app.say(OWN), app.say(RECORD)),
+            state.angle
+        )
+        .size(160.0)
+        .look(record)
+        .on_turn(Message::Turn),
+        pads(app.say(OWN), 4, keys)
+            .height(32.0)
+            .look(full.number(18.0))
+            .on_hold(|_, _| Message::Talk(false)),
+    ]
+    .spacing(space::MEDIUM)
+    .into()
 }
 
 fn sound(app: &App) -> Element<'_, Message> {
@@ -326,6 +419,9 @@ mod tests {
                 .filter(|node| !node.info.state.disabled)
                 // The running sound has no keys, the whole one below it does the same.
                 .filter(|node| node.info.label != *sound)
+                .filter(|node| node.info.label != format!("{}, {sound}", OWN[language]))
+                // A meter without a lamp to put out only shows.
+                .filter(|node| node.info.role != access::Role::Progress)
                 // The grid of keys has a name and is one stop, the first key.
                 .filter(|node| node.info.role != access::Role::Group)
                 .filter(|node| {

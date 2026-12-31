@@ -87,6 +87,7 @@ A tab is dragged to its new place. A bar shows where it will go:
 | `.on_close(words, message)` | Lets tabs be closed. The words explain the cross. |
 | `.on_close_without_cross(message)` | The same with the middle button and Delete alone |
 | `.on_move(message)` | Lets tabs be moved. The message gets the key and the number that the tab has then. |
+| `.goals(hand, takes, message)` | Tabs take rows that are dragged out of a list, see [Moving rows](Moving-rows.md). `takes` says for each key whether it can take what is in the hand now. |
 | `.on_menu(message)` | A right click on a tab, and the menu key. Show your own [Menu](Menu.md) then. |
 | `.more(words)` | One line, with a list of all tabs when not all have room |
 | `.on_more(words, message)` | The same, but your program shows the list |

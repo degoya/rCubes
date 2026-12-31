@@ -10,7 +10,7 @@ use rcubes_test::{Element, Rig};
 use super::{Column, Event, Table, Width};
 use crate::access::{self, Node, Role};
 use crate::focus::Window;
-use crate::list::{Arrows, Chosen, Event as RowEvent, Keys, Place};
+use crate::list::{Arrows, Chosen, Event as RowEvent, Keys, Place, Sight};
 use crate::theme::Density;
 
 struct App {
@@ -512,3 +512,34 @@ fn wants_escape(rig: &mut Rig<App, Message>) -> bool {
 }
 
 mod nested;
+
+#[test]
+fn it_tells_which_rows_are_in_sight() {
+    struct Many {
+        chosen: Chosen<usize>,
+        sight: Vec<Sight>,
+    }
+    fn view(app: &Many) -> Element<'_, Sight> {
+        let columns = vec![Column::new("Name", "Name", Width::REST)];
+        let name = |row: usize| row.to_string();
+        let cell = |row: usize, _: &&str| text(row.to_string()).into();
+        let keys = Keys::new(1000, |row| row);
+        let table = Table::new("Songs", keys, &app.chosen, columns, name, cell);
+        table.heights(20.0).on_sight(|sight| sight).into()
+    }
+    let update = |app: &mut Many, sight| {
+        app.sight.push(sight);
+        Task::none()
+    };
+    let app = Many {
+        chosen: Chosen::default(),
+        sight: Vec::new(),
+    };
+    let mut rig = Rig::new(app, view, update, (200.0, 200.0));
+    rig.frame();
+    assert!(!rig.app.sight.is_empty());
+    let before = rig.app.sight.len();
+    rig.wheel(Point::new(50.0, 100.0), -30.0);
+    rig.frame();
+    assert!(rig.app.sight.len() > before);
+}

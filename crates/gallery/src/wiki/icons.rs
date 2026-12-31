@@ -50,7 +50,7 @@ use super::{Shoot, framed};
 const ALL: [Icon; COUNT as usize] = {
     use Icon::*;
     [
-Add, Assistant, Attach, Back, Calendar, Close, Collapse, Confirm, Copy, Cut, Delete, Download, Edit, Error, Expand, Export, File, Filter, Fit, Folder, FolderAdd, Forward, Help, Hide, History, Import, Info, Key, Keyboard, Language, Less, Link, Lock, Menu, More, MoveDown, MoveUp, Notification, Open, OpenExternal, Paste, Pause, Picture, Play, Plugin, Print, Quit, Redo, Refresh, Rename, Reset, Save, Search, Send, Settings, Share, Show, Sort, Stop, Success, Sync, Theme, Turn, Undo, Unfold, Unlock, Upload, User, Warning,
+Add, AlignCenter, AlignEnd, AlignStart, Assistant, Attach, Back, Bold, Borders, Bullets, Calendar, ClearFormat, Close, Collapse, ColumnAfter, ColumnBefore, ColumnDelete, Confirm, Copy, Cut, Delete, Download, Edit, Error, Expand, Export, File, Filter, Fit, Folder, FolderAdd, Forward, Help, Hide, History, Import, Indent, Info, Italic, Justify, Key, Keyboard, Language, Less, Link, Lock, Menu, More, MoveDown, MoveUp, Notification, Numbers, Open, OpenExternal, Outdent, PaintFormat, Paste, Pause, Picture, Play, Plugin, Print, Quit, Quote, Redo, Refresh, Rename, Reset, RowAbove, RowBelow, RowDelete, Save, Search, Send, Settings, Share, Show, Sort, SortDown, SortUp, Stop, Strike, Subscript, Success, Superscript, Sync, Table, TableAdd, TableDelete, Theme, Turn, Underline, Undo, Unfold, Unlock, Upload, User, Warning,
     ]
 };
 const COLUMNS: usize = 4;
@@ -86,7 +86,7 @@ fn example(_: &Vec<Message>) -> Element<'_, Message> {
 
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("icons", || open(example, (310.0, 172.0)));
-    shoot.take("icons-all", || open(|_| framed(every()), (480.0, 536.0)));
+    shoot.take("icons-all", || open(|_| framed(every()), (480.0, 740.0)));
 }
 
 #[test]

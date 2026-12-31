@@ -1,6 +1,6 @@
 use iced_core::keyboard::key::Named;
 use iced_core::mouse::Button;
-use iced_core::{Event as Input, Point as At, Theme, touch, window};
+use iced_core::{Event as Input, Length, Point as At, Theme, touch, window};
 use iced_runtime::Task;
 use iced_widget::{column, container};
 use rcubes_test::{Element, Rig};
@@ -418,4 +418,67 @@ fn many_run_at_once() {
         "with a picture by the processor: {:?}",
         start.elapsed() / 60
     );
+}
+
+type Look = fn(super::Wave<'static, ()>) -> super::Wave<'static, ()>;
+
+/// The colours along a column at the second 2 of a sound that is always the same.
+fn heights(look: Look) -> Vec<Rgb> {
+    fn view((peaks, look): &(&'static Peaks, Look)) -> Element<'static, ()> {
+        container(look(running("Near", peaks, 4.0))).into()
+    }
+    let peaks = Peaks::new(100.0, (0..800).map(|_| [128, 128, 60, 30]));
+    let app = (&*Box::leak(Box::new(peaks)), look);
+    let mut rig = Rig::new(app, view, |_, ()| Task::none(), (400.0, 200.0));
+    let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+    let at = |y: usize| (y * size.width as usize + 100) * 4;
+    (0..200)
+        .map(|y| Rgb([dots[at(y)], dots[at(y) + 1], dots[at(y) + 2]]))
+        .collect()
+}
+
+#[test]
+fn it_is_as_high_as_the_program_says() {
+    let sound = |column: &[Rgb]| column.iter().filter(|dot| **dot != ground()).count();
+    let usual = heights(|wave| wave.height(200.0));
+    let filled = heights(|wave| wave.height(Length::Fill));
+    assert_eq!(usual, filled);
+    assert!((98..=102).contains(&sound(&usual)), "{}", sound(&usual));
+    // Half as loud is a quarter as high.
+    let curved = heights(|wave| wave.height(200.0).curve(|loud| loud * loud));
+    assert!((48..=52).contains(&sound(&curved)), "{}", sound(&curved));
+}
+
+#[test]
+fn each_band_can_have_its_colour() {
+    const BANDS: [Rgb; 3] = [
+        Rgb([250, 130, 130]),
+        Rgb([60, 200, 90]),
+        Rgb([240, 240, 120]),
+    ];
+    let column = heights(|wave| wave.height(200.0).bands(BANDS));
+    for band in BANDS {
+        assert!(column.contains(&band), "{band:?}");
+    }
+}
+
+#[test]
+fn a_pin_and_the_flags_stand_at_the_lower_edge() {
+    let mut plain = heights(|wave| wave.height(200.0));
+    let pinned = heights(|wave| wave.height(200.0).pin(Some((2.0, RED))));
+    assert_eq!(plain[..190], pinned[..190]);
+    assert_ne!(plain[199], pinned[199]);
+    fn mark() -> Mark {
+        Mark {
+            at: 1.9,
+            color: RED,
+            words: "1".into(),
+        }
+    }
+    let above = heights(|wave| wave.height(200.0).marks([mark()]));
+    let below = heights(|wave| wave.height(200.0).marks([mark()]).flags_below());
+    plain.truncate(5);
+    assert_ne!(above[..5], plain[..]);
+    assert_eq!(below[..5], plain[..]);
+    assert_ne!(below[195], ground());
 }

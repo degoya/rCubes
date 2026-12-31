@@ -20,8 +20,8 @@ use crate::access;
 use crate::clock::now;
 use crate::focus::{Stop, has_focus};
 use crate::input::{Held, Next, dots, quietly};
-use crate::look::{Focus, Ring};
-use crate::theme::{Colors, EDGE, Role};
+use crate::look::{self, DiscStatus, Focus, Ring};
+use crate::theme::{Colors, EDGE, Role, rgb};
 
 /// Where parts are, from the middle at 0 to the edge at 1.
 const FACE: f32 = 0.82;
@@ -32,11 +32,17 @@ const MIDDLE: f32 = 0.45;
 /// Nearer to the middle than this an angle says nothing.
 const BLIND: f32 = 0.08;
 const NOTCHES: u8 = 48;
+/// Between which circles the grooves are.
+const GROOVES: [f32; 2] = [0.3, FACE];
+/// The middles of the two beams of light, and how far each layer of them goes to its sides.
+const BEAMS: [f64; 2] = [-45.0, 135.0];
+const SHINE: [f64; 10] = [28.0, 25.0, 22.0, 19.0, 16.0, 13.0, 10.0, 7.5, 5.0, 2.5];
 /// A touch pad gives points where a wheel gives steps.
 const POINTS: f32 = 20.0;
 
 pub(super) struct Plate<'a, Message, R> {
     disc: Disc<'a, Message, R>,
+    look: look::Disc,
     /// It has the focus and draws the ring.
     stop: Element<'a, (), R>,
     middle: Element<'a, Message, R>,
@@ -83,6 +89,7 @@ where
     R: text::Renderer<Font = Font> + geometry::Renderer + 'a,
 {
     pub fn new(mut disc: Disc<'a, Message, R>) -> Self {
+        let look = disc.look.clone().unwrap_or_else(look::Disc::usual);
         let usual = Ring::default();
         let ring = Ring {
             radius: disc.size / 2.0 + usual.gap + usual.width,
@@ -93,10 +100,11 @@ where
             .role(access::Role::Slider)
             .value(&disc.words)
             .enabled(disc.on_turn.is_some())
-            .look(Focus::Ring(ring));
+            .look(look.focus.unwrap_or(Focus::Ring(ring)));
         let middle = disc.middle.take();
         Self {
             disc,
+            look,
             stop: stop.into(),
             middle: middle.unwrap_or_else(|| Space::new().into()),
         }
@@ -322,31 +330,36 @@ where
         }
         let colors = Colors::of(theme);
         let state = tree.state.downcast_ref::<State>();
-        let held = state.held.as_ref().map(|held| held.zone);
         let enabled = self.disc.on_turn.is_some();
+        let usual = self.disc.look.is_none();
+        let status = DiscStatus {
+            held: state.held.as_ref().map(|held| held.zone),
+            disabled: !enabled,
+        };
+        let look = self.look.paint.style(theme, status);
         let all = self.disc.size / 2.0;
-        let edge = Color::from(colors.field_border());
-        for (zone, far) in [(Zone::Rim, 1.0), (Zone::Face, FACE)] {
-            let ground = if held == Some(zone) {
-                Role::Selection
-            } else if zone == Zone::Rim {
-                Role::Surface
-            } else {
-                Role::Background
-            };
+        let mut circle = |far: f32, ground: Color, edge: Option<Color>| {
+            let border = border::rounded(all * far);
             let circle = renderer::Quad {
                 bounds: bounds.shrink(all * (1.0 - far)),
-                border: border::rounded(all * far)
-                    .width(if enabled || zone == Zone::Face {
-                        1.0
-                    } else {
-                        0.0
-                    })
-                    .color(edge),
+                border: match edge {
+                    Some(edge) => border.width(1.0).color(edge),
+                    None => border,
+                },
                 snap: false,
                 ..renderer::Quad::default()
             };
-            renderer.fill_quad(circle, Color::from(colors.get(ground)));
+            renderer.fill_quad(circle, ground);
+        };
+        circle(1.0, look.rim, enabled.then_some(look.edge));
+        circle(FACE, look.face, Some(look.edge));
+        if let Some(groove) = look.grooves {
+            let count = f32::from(self.look.grooves);
+            for nth in 0..self.look.grooves {
+                let part = (f32::from(nth) + 1.0) / (count + 1.0);
+                let far = GROOVES[0] + (GROOVES[1] - GROOVES[0]) * part;
+                circle(far, Color::TRANSPARENT, Some(groove));
+            }
         }
         let mut frame = Frame::new(renderer, bounds.size());
         let on = |degrees: f64, far: f32| {
@@ -358,6 +371,27 @@ where
             let stroke = Stroke::default().with_color(color).with_width(width);
             stroke.with_line_cap(LineCap::Round)
         };
+        if let Some(shine) = look.shine {
+            // One over the other, so that the middle, where all of them are, has the colour itself.
+            let through = (1.0 - shine.a).max(0.0).powf(1.0 / SHINE.len() as f32);
+            let color = Color {
+                a: 1.0 - through,
+                ..shine
+            };
+            for half in SHINE {
+                for middle in BEAMS {
+                    let beam = Path::new(|path| {
+                        path.move_to(Point::new(all, all));
+                        for step in 0..=8 {
+                            let turned = f64::from(step) / 4.0 - 1.0;
+                            path.line_to(on(middle + half * turned, FACE - 0.01));
+                        }
+                        path.close();
+                    });
+                    frame.fill(&beam, color);
+                }
+            }
+        }
         if enabled {
             let notches = Path::new(|path| {
                 for notch in 0..NOTCHES {
@@ -366,30 +400,33 @@ where
                     path.line_to(on(at, NOTCH[1]));
                 }
             });
-            frame.stroke(&notches, line(edge, 1.5));
+            frame.stroke(&notches, line(look.notches, 1.5));
         }
-        let grounds = [Role::Background, Role::Selection].map(|role| colors.get(role));
         let pointer = match self.disc.tint {
-            _ if !enabled => colors.get(Role::TextMuted),
-            tint => {
-                let color = tint.unwrap_or(colors.get(Role::Accent));
-                color.readable(&grounds, EDGE)
+            Some(tint) if enabled => {
+                let grounds = if usual {
+                    [Role::Background, Role::Selection].map(|role| colors.get(role))
+                } else {
+                    [rgb(look.face); 2]
+                };
+                tint.readable(&grounds, EDGE).into()
             }
+            _ => look.pointer,
         };
         let to = POINTER.map(|far| on(self.disc.angle, far));
         let width = (self.disc.size * 0.025).max(3.0);
         let path = Path::line(to[0], to[1]);
-        frame.stroke(&path, line(Color::from(pointer), width));
+        frame.stroke(&path, line(pointer, width));
         if let Some(mark) = self.disc.mark {
             let path = Path::line(on(mark, FACE + 0.03), on(mark, 0.97));
-            frame.stroke(&path, line(colors.get(Role::Text).into(), width + 1.0));
+            frame.stroke(&path, line(look.mark, width + 1.0));
         }
         let painted = frame.into_geometry();
         let to = bounds.position() - Point::ORIGIN;
         renderer.with_layer(bounds, |renderer| {
             renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
         });
-        if !enabled {
+        if !enabled && self.look.dots {
             dots::draw(renderer, &colors, bounds, all);
         }
         renderer.with_layer(bounds, |renderer| {

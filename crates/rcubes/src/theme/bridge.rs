@@ -15,7 +15,7 @@ impl From<Rgb> for Color {
     }
 }
 
-fn rgb(color: Color) -> Rgb {
+pub(crate) fn rgb(color: Color) -> Rgb {
     let [red, green, blue, _] = color.into_rgba8();
     // fixed-colour: the one that the theme of iced has
     Rgb([red, green, blue])

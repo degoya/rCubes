@@ -4,6 +4,24 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+### Added
+
+- `code::editor`: an editor for source code with numbers beside the lines, colours from any highlighter of iced, steps to undo, brackets that belong together, and lines that go in and out. A hundred thousand lines are as quick as ten. `code::Code` is the text, which a program can also change without the editor. It is behind the feature `code`. `look::Code` draws it as a program does.
+- `rich::editor`: an editor for text with formats: fonts, sizes, colours, lists, quotes, tables, pictures, links and horizontal lines, with steps to undo, a format painter and a zoom. The lines between columns and the corner of a picture are pulled with the mouse. Paragraphs and the rows of a table are sorted by what your program reads in them. `rich::Rich` is the text, which a program can also change without the editor. `rich::tools` and `rich::table_tools` give the tools for a toolbar. It is behind the feature `rich`. `look::Rich` draws it as a program does.
+- `rich::doc`: such a text as a document that is read from Markdown and plain text and written as both. With the feature `html` also from HTML, of which only a safe part is taken: nothing in it runs or is fetched. That feature needs the small package `html5gum`.
+- 29 icons for formats and tables.
+- `find::find_bar`: a bar to find and replace, with `find::Find` for what is looked for.
+- `compare::compare`: two versions of a text beside each other or in one column, with the lines and the words that differ. It goes from difference to difference, can ignore spaces, case and line endings, and writes the differences as `diff -u` does. It is behind the feature `compare`, because it needs the small package `similar`. `look::Compare` draws it as a program does.
+- `Table::on_sight`: which rows are in sight, as a list says it.
+- `Meter::steps`: a bar as a line of lamps.
+- `Wave::bands`, `Wave::curve`, `Wave::pin` and `Wave::flags_below`: own colours for low, middle and high, another height for each loudness, one place with a triangle, and flags at the lower edge. `Wave::height` takes a `Length`.
+- `Tabs::goals`: tabs take rows that are dragged out of a list.
+- `Button::name` and `Segments::names`: what a screen reader says where the words that show are the same twice or only a sign.
+- `look::Pads`, `look::Disc` and `look::Radio`: own looks for pads, discs and radio buttons.
+- `Radio::bare` and `Radio::beside`: without the label, and the options beside each other.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

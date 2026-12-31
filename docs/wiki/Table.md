@@ -128,6 +128,7 @@ Where the window is narrow, the columns first get narrower. Then those go that c
 | `Table::new(label, keys, chosen, columns, name, cell)` | As a [List](List.md), with columns. `cell` builds what a row has in a column. |
 | `.sorted(id, ascending)` | Shows the arrow at this column |
 | `.on_event(message)` | What is sent about the rows, see [List](List.md) |
+| `.on_sight(message)` | Tells which rows are built, to load what they show |
 | `.on_columns(message)` | What is sent about the columns. Without it the head only shows. |
 | `.empty(content)` | Builds what stands there while there are no rows |
 | `.around((before, behind), row)` | Puts the cells of a row into something: a mark before them, a line of text below them. The numbers say how much of the width that takes. |

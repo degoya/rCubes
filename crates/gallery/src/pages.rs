@@ -11,7 +11,9 @@ mod calendar;
 mod cards;
 mod cells;
 mod chips;
+mod code;
 mod colours;
+mod compare;
 mod compose;
 mod data;
 mod date;
@@ -36,6 +38,7 @@ mod path;
 mod pick;
 mod properties;
 mod ribbon;
+mod rich;
 mod sections;
 pub mod seen;
 mod settings;
@@ -73,6 +76,9 @@ pub enum Page {
     Cells,
     Nested,
     Data,
+    Compare,
+    Code,
+    Rich,
     Properties,
     Sections,
     Path,
@@ -117,6 +123,9 @@ pub struct State {
     cells: cells::State,
     nested: nested::State,
     data: data::State,
+    compare: compare::State,
+    code: code::State,
+    rich: rich::State,
     properties: properties::State,
     sections: sections::State,
     path: path::State,
@@ -160,6 +169,9 @@ pub enum Message {
     Cells(cells::Message),
     Nested(nested::Message),
     Data(data::Message),
+    Compare(compare::Message),
+    Code(code::Message),
+    Rich(rich::Message),
     Properties(properties::Message),
     Sections(sections::Message),
     Path(path::Message),
@@ -204,6 +216,9 @@ impl State {
             Message::Cells(message) => self.cells.update(message),
             Message::Nested(message) => self.nested.update(message),
             Message::Data(message) => self.data.update(message),
+            Message::Compare(message) => self.compare.update(message),
+            Message::Code(message) => self.code.update(message),
+            Message::Rich(message) => return self.rich.update(message).map(Message::Rich),
             Message::Properties(message) => self.properties.update(message),
             Message::Sections(message) => self.sections.update(message),
             Message::Path(message) => return self.path.update(message).map(Message::Path),
@@ -231,7 +246,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 44] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -256,6 +271,9 @@ impl Page {
         Self::Cells,
         Self::Nested,
         Self::Data,
+        Self::Compare,
+        Self::Code,
+        Self::Rich,
         Self::Properties,
         Self::Sections,
         Self::Path,
@@ -353,6 +371,14 @@ impl Page {
                 "Baum mit Spalten",
                 "Arbre à colonnes",
                 "Árbol con columnas",
+            ],
+            Self::Compare => ["Compare", "Vergleich", "Comparaison", "Comparación"],
+            Self::Code => ["Source code", "Quelltext", "Code source", "Código"],
+            Self::Rich => [
+                "Text editor",
+                "Texteditor",
+                "Éditeur de texte",
+                "Editor de texto",
             ],
             Self::Data => [
                 "Data tree",
@@ -463,6 +489,9 @@ impl Page {
             Self::Cells => cells::view(app).map(Message::Cells),
             Self::Nested => nested::view(app).map(Message::Nested),
             Self::Data => data::view(app).map(Message::Data),
+            Self::Compare => compare::view(app).map(Message::Compare),
+            Self::Code => code::view(app).map(Message::Code),
+            Self::Rich => rich::view(app).map(Message::Rich),
             Self::Properties => properties::view(app).map(Message::Properties),
             Self::Sections => sections::view(app).map(Message::Sections),
             Self::Path => path::view(app).map(Message::Path),

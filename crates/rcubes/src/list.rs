@@ -59,6 +59,7 @@ pub(crate) use block::{Pressed, Restyle, Tiled};
 pub(crate) use cells::{CellMode, Did};
 pub use chosen::{Arrows, Chosen, Keys};
 pub use event::{Event, Scrolled, Sight};
+pub(crate) use goal::{Aim, edge, is_paste};
 pub use goal::{Goal, goal};
 pub use place::Place;
 pub use plan::{Group, Heights, count_tall};

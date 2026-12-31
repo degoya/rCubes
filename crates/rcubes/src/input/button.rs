@@ -50,6 +50,7 @@ pub(super) enum Part {
 /// What a button says of itself, for what stands in its place.
 pub(crate) struct Told<'b> {
     pub label: &'b Marked,
+    pub name: &'b str,
     pub alone: bool,
     pub icon: Option<Glyph>,
     pub shows: Option<&'b (Rgb, String)>,
@@ -61,6 +62,8 @@ pub(crate) struct Told<'b> {
 #[derive(Debug, Clone)]
 pub struct Button<Message> {
     pub(crate) label: Marked,
+    /// What it is called for whoever cannot see it, where its words do not tell it from others.
+    name: Option<String>,
     icon: Option<Glyph>,
     /// The icon alone, without the words.
     pub(super) alone: bool,
@@ -99,6 +102,7 @@ pub(crate) struct InBar {
 pub fn button<Message>(words: impl Into<Marked>, on_press: Option<Message>) -> Button<Message> {
     Button {
         label: words.into(),
+        name: None,
         icon: None,
         alone: false,
         shows: None,
@@ -171,6 +175,15 @@ impl<Message> Button<Message> {
         self
     }
 
+    /// What a screen reader says instead of the words, where these alone do not tell it from others,
+    /// such as "Play, left" for one of two that show "Play". Begin with the words that show, so that
+    /// somebody who speaks to the computer finds it by them.
+    #[must_use]
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
     /// Draws it as the program does, instead of its [`kind`](Self::kind) and its
     /// [`density`](Self::density).
     #[must_use]
@@ -197,6 +210,7 @@ impl<Message> Button<Message> {
         R: Renderer<Font = Font> + 'a,
     {
         let (name, letter) = (self.label.text.clone(), self.label.letter);
+        let own = self.name.clone();
         let on_press = self.on_press.clone();
         let focus = match &self.look {
             Some(look) => look.focus,
@@ -205,11 +219,12 @@ impl<Message> Button<Message> {
         };
         let on = self.on;
         if let Some((_, label)) = self.shows.clone() {
+            let label = own.unwrap_or(label);
             return Stop::button(self.face(), label, on_press)
                 .value(name)
                 .look(focus);
         }
-        let stop = Stop::button(self.face(), name, on_press)
+        let stop = Stop::button(self.face(), own.unwrap_or(name), on_press)
             .letter(letter)
             .look(focus);
         match on {
@@ -223,6 +238,7 @@ impl<Message> Button<Message> {
         Button {
             on_press: self.on_press.map(to),
             label: self.label,
+            name: self.name,
             icon: self.icon,
             alone: self.alone,
             shows: self.shows,
@@ -268,6 +284,7 @@ impl<Message> Button<Message> {
     pub(crate) fn told(&self) -> Told<'_> {
         Told {
             label: &self.label,
+            name: self.name.as_deref().unwrap_or(&self.label.text),
             alone: self.alone,
             icon: self.icon,
             shows: self.shows.as_ref(),
@@ -294,6 +311,7 @@ impl<Message> Button<Message> {
     {
         let Self {
             label,
+            name: _,
             icon,
             alone,
             shows,

@@ -5,7 +5,7 @@ use iced_runtime::Task;
 use iced_widget::{Space, column, scrollable};
 use rcubes_test::{Element, Rig};
 
-use super::super::{button, hold};
+use super::super::{button, hold, segments};
 use super::nodes;
 use crate::focus::HELD;
 use crate::focus::{Marked, Window};
@@ -162,4 +162,24 @@ fn a_disabled_one_says_nothing() {
     rig.named(Named::Tab);
     rig.named(Named::Space);
     assert!(said(&mut rig).is_empty());
+}
+
+#[test]
+fn a_name_tells_two_with_the_same_word_apart() {
+    let view = |(): &()| -> Element<'_, ()> {
+        let one = |name: &str| hold(button("Play", Some(())).name(name), |_| ());
+        let choice = segments("Side", [(0, "\u{b7}"), (1, "L")], Some(0))
+            .names(["None", "Left"])
+            .on_choose(|_| ());
+        let both = column![one("Play, left"), one("Play, right"), choice];
+        Window::new(both).into()
+    };
+    let mut rig = Rig::new((), view, |(), ()| Task::none(), (200.0, 200.0));
+    let nodes = nodes(&mut rig);
+    let labels: Vec<_> = nodes.iter().map(|node| node.info.label.as_str()).collect();
+    assert_eq!(labels, ["Play, left", "Play, right", "Side"]);
+    assert_eq!(nodes[2].info.state.value.as_deref(), Some("None"));
+    // What shows stays.
+    let texts = rig.texts();
+    assert_eq!(texts.iter().filter(|(words, _)| words == "Play").count(), 2);
 }

@@ -13,7 +13,7 @@ use iced_core::{
     Clipboard, Color, Event, Font, Layout, Length, Pixels, Point as At, Rectangle, Shell, Size,
     Theme, Vector, Widget, border, renderer, touch,
 };
-use iced_widget::canvas::{Cache, Frame};
+use iced_widget::canvas::{Cache, Frame, Path};
 use iced_widget::graphics::geometry;
 use iced_widget::{Space, Text};
 
@@ -34,6 +34,8 @@ const CLOSE: f64 = 8.0;
 const BEAT: f32 = 6.0;
 /// Around the words of a flag.
 const PAD: f32 = 4.0;
+/// How wide and how high the triangle of a pin is.
+const PIN: (f32, f32) = (12.0, 8.0);
 /// The mark of a whole one.
 const SPOT: f32 = 6.0;
 /// So many turns of the wheel show half as much, or twice.
@@ -58,6 +60,7 @@ struct Seen {
     height: f32,
     colors: [Rgb; 4],
     plain: bool,
+    curve: Option<[u8; 256]>,
 }
 
 /// Each painted tile with its number.
@@ -145,7 +148,10 @@ where
 
     /// The flag of a mark, with its words.
     fn flag(&self, plan: Plan, number: usize, words: Size) -> Rectangle {
-        let corner = At::new(plan.x(self.wave.marks[number].at), plan.bounds.y);
+        let mut corner = At::new(plan.x(self.wave.marks[number].at), plan.bounds.y);
+        if self.wave.below {
+            corner.y += plan.bounds.height - words.height;
+        }
         Rectangle::new(corner, words.expand(Size::new(2.0 * PAD, 0.0)))
     }
 
@@ -207,6 +213,7 @@ where
             height: plan.bounds.height,
             colors,
             plain: self.wave.plain,
+            curve: self.wave.curve,
         };
         let (seen, tiles) = &mut *state.tiles.borrow_mut();
         if *seen != Some(now) {
@@ -322,7 +329,8 @@ where
             let x = plan.x(mark.at);
             fill(x, top, 2.0, height, color);
             if self.wave.form == Form::Whole {
-                fill(x, top, SPOT, SPOT, color);
+                let y = if self.wave.below { height - SPOT } else { 0.0 };
+                fill(x, top + y, SPOT, SPOT, color);
             }
         }
         // Its own ground on both sides, so it can be seen on every sound.
@@ -337,8 +345,12 @@ fn seen(color: Rgb, theme: &Theme) -> Rgb {
 }
 
 /// The colours of the peak, and of what is low, middle and high.
-fn shades(colors: &Colors, tint: Option<Rgb>) -> [Rgb; 4] {
+fn shades(colors: &Colors, tint: Option<Rgb>, bands: Option<[Rgb; 3]>) -> [Rgb; 4] {
     let ground = colors.get(Role::Surface);
+    if let Some(bands) = bands {
+        let [low, middle, high] = bands.map(|band| band.readable(&[ground], EDGE));
+        return [ground.mix(low, 45), low, middle, high];
+    }
     let (low, high) = (
         tint.unwrap_or(colors.get(Role::Accent))
             .readable(&[ground], EDGE),
@@ -357,6 +369,11 @@ fn paint<R: geometry::Renderer>(frame: &mut Frame<R>, peaks: &Peaks, from: f64, 
         let mut bands: [(u8, usize); 4] = std::array::from_fn(|band| (point[band], band));
         if seen.plain {
             bands = [(point[0], 1), (0, 0), (0, 0), (0, 0)];
+        }
+        if let Some(curve) = &seen.curve {
+            for (loud, _) in &mut bands {
+                *loud = curve[usize::from(*loud)];
+            }
         }
         // The longest behind, so that each one shows.
         bands.sort_by_key(|(loud, _)| Reverse(*loud));
@@ -398,7 +415,7 @@ where
     }
 
     fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Fixed(self.wave.height))
+        Size::new(Length::Fill, self.wave.height)
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &Limits) -> Node {
@@ -590,11 +607,35 @@ where
                 };
                 renderer.fill_quad(part, Color::from(colors.get(Role::Selection)));
             }
-            self.sound(state, plan, shades(&colors, self.wave.tint), renderer);
+            self.sound(
+                state,
+                plan,
+                shades(&colors, self.wave.tint, self.wave.bands),
+                renderer,
+            );
         });
         renderer.with_layer(shown, |renderer| {
             self.front(plan, &colors, theme, renderer);
         });
+        if let Some((at, color)) = self.wave.pin {
+            let x = plan.x(at);
+            let (wide, high) = PIN;
+            if x > bounds.x - wide && x < bounds.x + bounds.width + wide {
+                let mut frame = Frame::new(renderer, Size::new(wide, high));
+                let triangle = Path::new(|path| {
+                    path.move_to(At::new(0.0, high));
+                    path.line_to(At::new(wide / 2.0, 0.0));
+                    path.line_to(At::new(wide, high));
+                    path.close();
+                });
+                frame.fill(&triangle, Color::from(seen(color, theme)));
+                let painted = frame.into_geometry();
+                let to = Vector::new(x - wide / 2.0, bounds.y + bounds.height - high);
+                renderer.with_layer(shown, |renderer| {
+                    renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
+                });
+            }
+        }
         let mut parts = layout.children();
         let place = parts.next().expect("the place");
         if !self.flags.is_empty() {

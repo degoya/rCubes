@@ -136,3 +136,29 @@ fn at_rest_nothing_is_painted() {
     let mut rig = rig(vec![at(-3.0, 0.0, true)], true);
     assert_eq!(rig.restless(), None);
 }
+
+#[test]
+fn in_steps_it_is_a_line_of_lamps() {
+    let view = |_: &()| -> Element<'_, ()> {
+        let bar = meter("Main", [at(-20.0, f32::NEG_INFINITY, false)]);
+        container(bar.steps(4.0).width(216)).into()
+    };
+    let mut rig = Rig::new((), view, |(), ()| Task::none(), (216.0, 40.0));
+    let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+    let along: Vec<_> = (0..200)
+        .map(|x| {
+            let at = (4 * size.width as usize + x) * 4;
+            Rgb([dots[at], dots[at + 1], dots[at + 2]])
+        })
+        .collect();
+    let ground = Colors::of(&Theme::Dark).get(Role::Surface);
+    // Four points and a gap, whatever is lit.
+    for (x, color) in along.iter().enumerate().skip(1) {
+        assert_eq!(*color == ground, x % 5 == 4, "{x}");
+    }
+    let lit = along.iter().filter(|color| **color == along[1]).count();
+    // Half of the way, -20 of -48 to +6.
+    assert!((80..=100).contains(&lit), "{lit}");
+    let kinds: std::collections::BTreeSet<_> = along.iter().map(|color| color.0).collect();
+    assert_eq!(kinds.len(), 5, "lit, three faint ones and the gap");
+}

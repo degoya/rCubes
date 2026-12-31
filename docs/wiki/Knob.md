@@ -9,7 +9,7 @@ A knob sets a value of which the size counts more than the digits, as a [slider]
 It is drawn with the canvas of iced. A program that has no knob need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.5", features = ["knob"] }
+rcubes = { version = "0.6", features = ["knob"] }
 ```
 
 ```rust

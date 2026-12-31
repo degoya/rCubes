@@ -11,8 +11,8 @@ mod widget;
 
 use std::ops::RangeInclusive;
 
-use iced_core::Font;
 use iced_core::text;
+use iced_core::{Font, Length};
 use iced_widget::graphics::geometry;
 
 use crate::Element;
@@ -90,7 +90,12 @@ pub struct Wave<'a, Message> {
     span: Option<Span>,
     plain: bool,
     tint: Option<Rgb>,
-    height: f32,
+    bands: Option<[Rgb; 3]>,
+    /// How high each loudness is.
+    curve: Option<[u8; 256]>,
+    pin: Option<(f64, Rgb)>,
+    below: bool,
+    height: Length,
     views: RangeInclusive<f64>,
     on_hold: Send<'a, Hold, Message>,
     on_view: Send<'a, f64, Message>,
@@ -116,7 +121,11 @@ fn wave<'a, Message>(
         span: None,
         plain: false,
         tint: None,
-        height,
+        bands: None,
+        curve: None,
+        pin: None,
+        below: false,
+        height: height.into(),
         views: 2.0..=32.0,
         on_hold: None,
         on_view: None,
@@ -157,10 +166,11 @@ impl<'a, Message> Wave<'a, Message> {
         self
     }
 
-    /// How high it is, else 96 when it runs and 32 as a whole.
+    /// How high it is, else 96 when it runs and 32 as a whole. With [`Length::Fill`] it takes what
+    /// there is.
     #[must_use]
-    pub fn height(mut self, height: f32) -> Self {
-        self.height = height.max(1.0);
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
         self
     }
 
@@ -217,6 +227,39 @@ impl<'a, Message> Wave<'a, Message> {
     #[must_use]
     pub fn tint(mut self, tint: Rgb) -> Self {
         self.tint = Some(tint);
+        self
+    }
+
+    /// The colours of what is low, middle and high, instead of those made from the accent or the
+    /// [`tint`](Self::tint). Each is moved towards black or white until it can be seen.
+    #[must_use]
+    pub fn bands(mut self, bands: [Rgb; 3]) -> Self {
+        self.bands = Some(bands);
+        self
+    }
+
+    /// How high a loudness is drawn, both from 0 to 1, else as it is. With `|loud| loud * loud` what
+    /// is quiet gets lower and what is loud stays near the edge. What makes no sound has no height.
+    #[must_use]
+    pub fn curve(mut self, curve: impl Fn(f32) -> f32) -> Self {
+        let high = |loud: usize| (curve(loud as f32 / 255.0).clamp(0.0, 1.0) * 255.0).round() as u8;
+        let mut table = std::array::from_fn(high);
+        table[0] = 0;
+        self.curve = Some(table);
+        self
+    }
+
+    /// One place with a small triangle at the lower edge, such as the one to go back to.
+    #[must_use]
+    pub fn pin(mut self, pin: Option<(f64, Rgb)>) -> Self {
+        self.pin = pin.filter(|(at, _)| at.is_finite());
+        self
+    }
+
+    /// The flags of the marks stand at the lower edge instead of the upper one.
+    #[must_use]
+    pub fn flags_below(mut self) -> Self {
+        self.below = true;
         self
     }
 

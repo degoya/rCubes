@@ -157,7 +157,7 @@ pub struct List {
 }
 
 /// The rows of `rcubes`.
-pub(super) fn usual_row(theme: &Theme, status: RowStatus) -> RowStyle {
+pub(crate) fn usual_row(theme: &Theme, status: RowStatus) -> RowStyle {
     let colors = Colors::of(theme);
     let color = |role| Color::from(colors.get(role));
     let ground = if status.chosen {
