@@ -9,6 +9,7 @@ use iced_core::{Font, text};
 use iced_widget::graphics::geometry;
 
 use crate::Element;
+use crate::input::Grip;
 use crate::look;
 use crate::theme::Rgb;
 
@@ -50,15 +51,18 @@ pub enum Turn {
 /// A disc, made by [`disc`].
 pub struct Disc<'a, Message, R = iced_widget::Renderer> {
     label: String,
+    key: u64,
     words: String,
     angle: f64,
     size: f32,
     step: f64,
     mark: Option<f64>,
+    rim: bool,
     tint: Option<Rgb>,
     look: Option<look::Disc>,
     middle: Option<Element<'a, Message, R>>,
     on_turn: Option<Box<dyn Fn(Turn) -> Message + 'a>>,
+    on_hand: Option<Box<dyn Fn(Grip, Turn) -> Message + 'a>>,
 }
 
 /// A disc that stands at `angle`, in degrees to the right from the top. It has no clock and does not
@@ -71,15 +75,18 @@ pub struct Disc<'a, Message, R = iced_widget::Renderer> {
 pub fn disc<'a, Message, R>(label: impl Into<String>, angle: f64) -> Disc<'a, Message, R> {
     Disc {
         label: label.into(),
+        key: 0,
         words: String::new(),
         angle: if angle.is_finite() { angle } else { 0.0 },
         size: 200.0,
         step: 5.0,
         mark: None,
+        rim: true,
         tint: None,
         look: None,
         middle: None,
         on_turn: None,
+        on_hand: None,
     }
 }
 
@@ -88,6 +95,22 @@ impl<'a, Message, R> Disc<'a, Message, R> {
     #[must_use]
     pub fn words(mut self, words: impl Into<String>) -> Self {
         self.words = words.into();
+        self
+    }
+
+    /// Which disc it is, when another one can come to the same place in the view. What a hand holds
+    /// ends then, and [`on_hand`](Self::on_hand) says it with the key of the one that was held.
+    #[must_use]
+    pub fn key(mut self, key: u64) -> Self {
+        self.key = key;
+        self
+    }
+
+    /// Leaves the rim out, where both parts would do the same. All of it is the [`Zone::Face`] then,
+    /// and the wheel turns it everywhere.
+    #[must_use]
+    pub fn no_rim(mut self) -> Self {
+        self.rim = false;
         self
     }
 
@@ -142,6 +165,15 @@ impl<'a, Message, R> Disc<'a, Message, R> {
     #[must_use]
     pub fn on_turn(mut self, on_turn: impl Fn(Turn) -> Message + 'a) -> Self {
         self.on_turn = Some(Box::new(on_turn));
+        self
+    }
+
+    /// The same for all that a hand does, with whose hand it is and what it holds: for a program in
+    /// which two hands turn two discs. [`on_turn`](Self::on_turn) hears only the [`Turn::Step`]s then.
+    /// See also [`Hand::lets_go`](crate::input::Hand::lets_go).
+    #[must_use]
+    pub fn on_hand(mut self, on_hand: impl Fn(Grip, Turn) -> Message + 'a) -> Self {
+        self.on_hand = Some(Box::new(on_hand));
         self
     }
 }

@@ -319,6 +319,15 @@ impl State {
         if survey.has_keys {
             return false;
         }
+        if let Some((zone, seen)) = survey.focused().filter(|(_, seen)| seen.passes) {
+            let same = |stop: &&Seen| !stop.passes && stop.who == seen.who;
+            if let Some(to) = zone.stops.iter().find(same) {
+                // The areas come next, once the focus is where it belongs.
+                self.stale = true;
+                walk::give(Some(to.at), false, run);
+                return true;
+            }
+        }
         let areas: Vec<_> = survey.areas().iter().filter_map(|area| area.key).collect();
         let was = self.open.last().map(|open| open.key);
         let mut back = None;

@@ -93,6 +93,7 @@ A password with its button, a unit, and a field that is disabled:
 | `.unit(words)` | Stands behind the field |
 | `.clear(name, message)` | A cross in the field while there is something in it. The program empties the text and gives the focus back. |
 | `.secret()` | Dots instead of the text |
+| `.untold()` | A screen reader does not get the text, though it can be seen: for a password that your program shows itself |
 | `.reveal(name)` | The same with a button in the field that shows the text, for example `.reveal("Show the password")` |
 | `.icon(Icon)` | A sign before the text. For a search take a [search field](Search-field.md). |
 | `.id(Id)` | The name for `focus` of iced |

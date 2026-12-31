@@ -73,12 +73,29 @@ impl<'a> Heights<'a> {
         }
     }
 
+    /// The same with one row more of the usual height, which gets this number.
+    pub(super) fn with_row(&self, at: usize) -> Self {
+        let mut tall = self.tall.all().to_vec();
+        if at < tall.len() {
+            tall.insert(at, at.checked_sub(1).map_or(0, |above| tall[above]));
+        }
+        Self {
+            tall: Tall::Shared(tall.into()),
+            ..*self
+        }
+    }
+
     /// The height of the first `rows` rows together.
     fn above(&self, rows: usize) -> f64 {
         let all = self.tall.all();
         let last = rows.min(all.len()).checked_sub(1);
         let tall = last.map_or(0, |at| all[at]);
         rows as f64 * self.row + f64::from(tall) * self.more
+    }
+
+    /// The height of a row that is not higher than the others.
+    pub(crate) fn usual(&self) -> f64 {
+        self.row
     }
 
     /// The height of row `at`.
@@ -132,7 +149,7 @@ pub(crate) struct Plan<'a> {
 }
 
 /// The first number below `count` for which `is` holds, and then for every later one, else `count`.
-fn first_where(count: usize, is: impl Fn(usize) -> bool) -> usize {
+pub(super) fn first_where(count: usize, is: impl Fn(usize) -> bool) -> usize {
     let mut range = 0..count;
     while !range.is_empty() {
         let middle = range.start + range.len() / 2;

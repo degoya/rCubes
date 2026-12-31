@@ -96,6 +96,7 @@ pub struct TitleBar<'a, Message, Renderer = iced_widget::Renderer> {
     right: Vec<Control>,
     room: f32,
     maximized: bool,
+    twice: Option<Control>,
     look: Option<look::TitleBar>,
 }
 
@@ -126,11 +127,21 @@ pub fn title_bar<'a, Message, Renderer>(
         },
         room: if crate::MAC { 78.0 } else { 0.0 },
         maximized: false,
+        twice: Some(Control::Maximize),
         look: None,
     }
 }
 
 impl<'a, Message, Renderer> TitleBar<'a, Message, Renderer> {
+    /// What a double click on the bar does, else it maximizes the window. On a Mac somebody may have
+    /// chosen in the system that it goes into the dock, or that nothing happens; the system does not
+    /// tell it here.
+    #[must_use]
+    pub fn double_click(mut self, control: Option<Control>) -> Self {
+        self.twice = control;
+        self
+    }
+
     /// A sign before the title.
     #[must_use]
     pub fn icon(mut self, icon: impl Into<Glyph>) -> Self {
@@ -288,6 +299,7 @@ where
             on_event,
             paint: look.paint,
             maximized,
+            twice: bar.twice,
         })
     }
 }

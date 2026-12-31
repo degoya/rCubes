@@ -62,6 +62,9 @@ The face and the rim are two `Zone`s, and the program can do something else for 
 | --- | --- |
 | `disc(label, angle)` | A `Disc` that stands at so many degrees to the right from the top. Any number of whole turns is fine. |
 | `.on_turn(message)` | `Turn::Start`, `Turn::By`, `Turn::End` and `Turn::Step`. Without it, the disc is disabled. |
+| `.on_hand(message)` | The same for all that a hand does, with a `Grip`: whether it is the mouse or which finger, and the key of the disc. `.on_turn(message)` hears only the steps then |
+| `.key(number)` | Which disc it is, when another one can come to its place. A hand that holds the old one lets go then |
+| `.no_rim()` | Leaves the rim out, where both parts would do the same |
 | `.words(words)` | What a screen reader says of the place |
 | `.size(points)` | How wide it is, 200 without a call |
 | `.step(degrees)` | A step of the wheel and the arrows, 5 without a call |
@@ -83,3 +86,4 @@ The face and the rim are two `Zone`s, and the program can do something else for 
 - It has no clock and does not turn on its own. Give it another angle for each picture, for instance with `iced::window::frames`.
 - `Turn::Start`, `By` and `End` say when they happened, so the program can work out how fast the hand was.
 - Steps come without a start and an end.
+- A disc that leaves the view cannot say that a hand let go. If that can happen while it is held, ask `Hand::lets_go` for each event of the window.

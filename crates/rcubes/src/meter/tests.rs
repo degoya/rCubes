@@ -162,3 +162,32 @@ fn in_steps_it_is_a_line_of_lamps() {
     let kinds: std::collections::BTreeSet<_> = along.iter().map(|color| color.0).collect();
     assert_eq!(kinds.len(), 5, "lit, three faint ones and the gap");
 }
+
+#[test]
+fn a_program_has_its_own_colours_and_leaves_the_lamp_out() {
+    const OWN: [Rgb; 3] = [
+        Rgb([90, 200, 250]),
+        Rgb([250, 120, 220]),
+        Rgb([250, 250, 250]),
+    ];
+    let view = |_: &()| -> Element<'_, ()> {
+        let bar = meter("Main", [at(6.0, f32::NEG_INFINITY, true)]);
+        container(bar.colors(OWN).no_lamp().width(216)).into()
+    };
+    let mut rig = Rig::new((), view, |(), ()| Task::none(), (216.0, 40.0));
+    let ground = {
+        let (_, dots) = rig.picture(&Theme::Dark, 1.0);
+        Rgb([
+            dots[30 * 216 * 4],
+            dots[30 * 216 * 4 + 1],
+            dots[30 * 216 * 4 + 2],
+        ])
+    };
+    let (_, dots) = rig.picture(&Theme::Dark, 1.0);
+    let of = |x: usize| {
+        let at = (4 * 216 + x) * 4;
+        Rgb([dots[at], dots[at + 1], dots[at + 2]])
+    };
+    assert_eq!([of(60), of(160), of(200)], OWN);
+    assert_eq!([of(209), of(213)], [ground; 2], "neither a bar nor a lamp");
+}

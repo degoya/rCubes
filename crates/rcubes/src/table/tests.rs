@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};
-use iced_core::mouse::Button;
+use iced_core::mouse::{self, Button};
 use iced_core::{Point, Rectangle, Theme};
 use iced_runtime::Task;
 use iced_widget::text;
@@ -11,6 +11,7 @@ use super::{Column, Event, Table, Width};
 use crate::access::{self, Node, Role};
 use crate::focus::Window;
 use crate::list::{Arrows, Chosen, Event as RowEvent, Keys, Place, Sight};
+use crate::look;
 use crate::theme::Density;
 
 struct App {
@@ -22,6 +23,10 @@ struct App {
     moved: Vec<RowEvent<usize>>,
     /// The columns can not be changed now.
     fixed: bool,
+    /// The program has the keys, and wants to hear more.
+    more: bool,
+    /// The order stays, and the width of one.
+    stays: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -57,7 +62,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     let to = before.and_then(|id| app.columns.iter().position(|one| one.0 == id));
                     app.columns.insert(to.unwrap_or(app.columns.len()), one);
                 }
-                Event::Menu { .. } => {}
+                Event::Menu { .. } | Event::Held(_) | Event::Beside { .. } => {}
             }
             app.heard.push(event);
         }
@@ -73,6 +78,9 @@ fn table(app: &App) -> Element<'_, Message> {
     let columns = app.columns.iter().map(|(id, width)| match *id {
         "Name" => Column::new(*id, *id, Width::REST),
         "Size" => Column::new(*id, *id, Width::fixed(*width)).right(),
+        "Kind" if app.stays => Column::new(*id, *id, Width::fixed(*width))
+            .fixed_width()
+            .tip("It takes a plugin"),
         _ => Column::new(*id, *id, Width::fixed(*width)),
     });
     let name = |row| format!("File {row}");
@@ -84,6 +92,17 @@ fn table(app: &App) -> Element<'_, Message> {
         .sorted(app.sorted.0, app.sorted.1)
         .on_event(Message::Rows)
         .sortable();
+    let table = if app.more {
+        let head = look::Head::usual(Density::default()).keyless();
+        table.tells_more().head(head)
+    } else {
+        table
+    };
+    let table = if app.stays {
+        table.fixed_order()
+    } else {
+        table
+    };
     if app.fixed {
         table.into()
     } else {
@@ -105,6 +124,8 @@ fn rig(size: (f32, f32)) -> Rig<App, Message> {
         heard: Vec::new(),
         moved: Vec::new(),
         fixed: false,
+        more: false,
+        stays: false,
     };
     Rig::new(app, view, update, size)
 }
@@ -166,6 +187,102 @@ fn a_border_follows_the_pointer_and_a_double_click_puts_it_back() {
     crate::clock::pass(Duration::from_millis(300));
     rig.click(border);
     assert_eq!(place(&mut rig, "Kind"), kind);
+}
+
+#[test]
+fn a_width_that_is_let_go_and_a_click_beside_the_titles_are_told_on_wish() {
+    for more in [false, true] {
+        let mut rig = rig(WIDE);
+        rig.app.more = more;
+        rig.carry_out(Vec::new());
+        let kind = place(&mut rig, "Kind");
+        let border = Point::new(kind.x - 4.0, kind.center_y());
+        rig.click(border);
+        assert!(rig.app.heard.is_empty(), "nothing was dragged");
+        crate::clock::pass(Duration::from_secs(1));
+        drag(&mut rig, border, border - iced_core::Vector::new(40.0, 0.0));
+        let last = rig.app.heard.last().cloned();
+        assert_eq!(
+            last == Some(Event::Held("Kind")),
+            more,
+            "{:?}",
+            rig.app.heard
+        );
+        rig.app.heard.clear();
+        let at = Point::new(599.0, kind.center_y());
+        rig.hold(at, Button::Right);
+        rig.let_go(Button::Right);
+        let beside = Event::Beside { at };
+        assert_eq!(rig.app.heard, if more { vec![beside] } else { vec![] });
+        // Tab leads to the head only where it has keys.
+        let mut rig = self::rig(WIDE);
+        rig.app.more = more;
+        rig.carry_out(Vec::new());
+        rig.named(Named::Tab);
+        let has_it = titles(&mut rig).into_iter().any(|node| node.focused);
+        assert_eq!(has_it, !more);
+    }
+}
+
+#[test]
+fn columns_that_stay_are_not_moved_but_still_sort() {
+    let mut rig = rig(WIDE);
+    rig.app.stays = true;
+    rig.carry_out(Vec::new());
+    let (date, kind) = (place(&mut rig, "Date"), place(&mut rig, "Kind"));
+    let far = Point::new(date.x + date.width - 2.0, date.center_y());
+    drag(&mut rig, Point::new(date.x + 2.0, date.center_y()), far);
+    assert_eq!(
+        rig.app.heard,
+        [Event::Sort("Date")],
+        "let go on the same one"
+    );
+    rig.app.heard.clear();
+    drag(&mut rig, date.center(), kind.center());
+    // The width of Kind is fixed, that of Size is not.
+    let grip = |place: Rectangle| Point::new(place.x - 4.0, place.center_y());
+    rig.point(grip(kind));
+    assert_ne!(rig.interaction(), mouse::Interaction::ResizingHorizontally);
+    drag(
+        &mut rig,
+        grip(kind),
+        Point::new(kind.x - 60.0, kind.center_y()),
+    );
+    rig.named(Named::Tab);
+    for (key, held) in [
+        (Named::ArrowRight, Modifiers::empty()),
+        (Named::ArrowRight, Modifiers::SHIFT),
+        (Named::Delete, Modifiers::empty()),
+        (Named::ArrowRight, Modifiers::COMMAND),
+    ] {
+        rig.press(Key::Named(key), held);
+    }
+    assert!(rig.app.heard.is_empty(), "{:?}", rig.app.heard);
+    let size = place(&mut rig, "Size");
+    rig.point(grip(size));
+    assert_eq!(rig.interaction(), mouse::Interaction::ResizingHorizontally);
+}
+
+#[test]
+fn a_title_has_a_hint_of_its_own() {
+    let mut rig = rig(WIDE);
+    rig.app.stays = true;
+    rig.carry_out(Vec::new());
+    let nodes = titles(&mut rig);
+    let kind = nodes.iter().find(|node| node.info.label == "Kind");
+    let kind = kind.expect("a title");
+    assert_eq!(kind.info.description.as_deref(), Some("It takes a plugin"));
+    let at = Point::new(kind.bounds.x + 4.0, kind.bounds.center_y());
+    rig.point(at);
+    rig.frame();
+    rig.now += Duration::from_secs(2);
+    rig.frame();
+    let nodes = rig.result(access::tree()).expect("a tree");
+    let is_hint = |node: &Node| node.info.role == Role::Tooltip;
+    let shown = nodes
+        .iter()
+        .any(|node| is_hint(node) && node.info.label == "It takes a plugin");
+    assert!(shown);
 }
 
 #[test]

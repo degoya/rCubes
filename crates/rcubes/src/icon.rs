@@ -2,8 +2,10 @@
 //! makes the font. A program shows icons of its own with a font of its own.
 
 mod names;
+mod pictures;
 
 pub use names::{COUNT, Icon};
+pub use pictures::Pictures;
 
 use iced_core::{Alignment, Element, Font, Pixels, text as core};
 use iced_widget::{Row, Text};

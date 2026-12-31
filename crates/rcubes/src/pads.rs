@@ -84,6 +84,7 @@ pub struct Pads<'a, Message> {
     height: f32,
     look: Option<look::Pads>,
     long: bool,
+    shift: bool,
     on_hold: Option<Box<dyn Fn(usize, bool) -> Message + 'a>>,
     on_other: Option<Box<dyn Fn(usize) -> Message + 'a>>,
 }
@@ -104,6 +105,7 @@ pub fn pads<'a, Message>(
         height: 56.0,
         look: None,
         long: false,
+        shift: true,
         on_hold: None,
         on_other: None,
     }
@@ -141,6 +143,14 @@ impl<'a, Message> Pads<'a, Message> {
         self
     }
 
+    /// Shift and a click hold a key like a click alone, and do not send the message of
+    /// [`Pads::on_other`]. The other ways to it stay.
+    #[must_use]
+    pub fn shift_holds(mut self) -> Self {
+        self.shift = false;
+        self
+    }
+
     /// To hold a key for more than half a second sends the message of [`Pads::on_other`], too, for
     /// screens to touch. The key is down meanwhile, so only where a long hold means nothing else.
     #[must_use]
@@ -163,9 +173,12 @@ where
             height,
             look,
             long,
+            shift,
             on_hold,
             on_other,
         } = pads;
+        let font = look.as_ref().and_then(|look| look.font);
+        let spacing = look.as_ref().map_or(space::SMALL, |look| look.spacing);
         let large = look.as_ref().and_then(|look| look.number);
         let height = height.max(if large.is_some() { LOW } else { LEAST });
         let (on_hold, on_other) = (
@@ -190,8 +203,8 @@ where
             };
             let filled = name.is_some();
             let face = match large {
-                Some(size) => alone(number, size, height),
-                None => face(number, name, height),
+                Some(size) => alone(number, size, font, height),
+                None => face(number, name, font, height),
             };
             let mut stop = Stop::button(face, &said, enabled.then_some(()));
             if let Some(look) = &look {
@@ -218,6 +231,7 @@ where
                     other
                 }),
                 long,
+                shift,
                 frame: Some(Box::new(move |theme, held, over| {
                     let status = PadStatus {
                         color,
@@ -238,26 +252,32 @@ where
         // The last line has as many places as the others.
         let rest = (0..missing).map(|_| Space::new().width(Length::Fill).into());
         let mut keys = keys.chain(rest);
-        let mut lines = Column::new().spacing(space::SMALL);
+        let mut lines = Column::new().spacing(spacing);
         loop {
             let line: Vec<_> = keys.by_ref().take(columns).collect();
             if line.is_empty() {
                 break;
             }
-            lines = lines.push(Row::with_children(line).spacing(space::SMALL));
+            lines = lines.push(Row::with_children(line).spacing(spacing));
         }
         in_tools(lines, label)
     }
 }
 
-fn face<'a, R>(number: String, name: Option<String>, height: f32) -> Element<'a, (), R>
+fn face<'a, R>(
+    number: String,
+    name: Option<String>,
+    font: Option<Font>,
+    height: f32,
+) -> Element<'a, (), R>
 where
     R: text::Renderer<Font = Font> + 'a,
 {
     let number = Text::new(number)
         .size(Size::Note.of(iced_core::Pixels(16.0)))
+        .font_maybe(font)
         .wrapping(Wrapping::None);
-    let name = name.map(|name| Text::new(name).wrapping(Wrapping::None));
+    let name = name.map(|name| Text::new(name).font_maybe(font).wrapping(Wrapping::None));
     container(Column::new().push(number).push(name))
         .padding([PAD, space::SMALL])
         .align_y(Alignment::Center)
@@ -268,11 +288,14 @@ where
 }
 
 /// The number alone, in the middle.
-fn alone<'a, R>(number: String, size: f32, height: f32) -> Element<'a, (), R>
+fn alone<'a, R>(number: String, size: f32, font: Option<Font>, height: f32) -> Element<'a, (), R>
 where
     R: text::Renderer<Font = Font> + 'a,
 {
-    let number = Text::new(number).size(size).wrapping(Wrapping::None);
+    let number = Text::new(number)
+        .size(size)
+        .font_maybe(font)
+        .wrapping(Wrapping::None);
     container(number)
         .center_x(Length::Fill)
         .center_y(height)

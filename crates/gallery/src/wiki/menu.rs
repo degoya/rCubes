@@ -10,6 +10,7 @@ enum Message {
     Copy,
     Move(&'static str),
     Hidden(bool),
+    CloseTab(&'static str),
 }
 
 fn items(hidden: bool) -> Vec<Item<Message>> {
@@ -41,6 +42,22 @@ fn row_of_a_list(open: bool, hidden: bool) -> Element<'static, Message> {
     Menu::context(row, "Edit", items, Message::Open, Message::Close).into()
 }
 
+/// All tabs of a program. Delete closes the one that the keyboard is on.
+fn all_tabs(open: bool, tabs: &[(&'static str, &'static str, usize)]) -> Element<'static, Message> {
+    let entry = |&(name, folder, steps): &(&'static str, &'static str, usize)| {
+        let entry = Entry::new(name, Some(Message::Move(name)));
+        let entry = entry.detail(folder).inward(steps);
+        match "Delete".parse() {
+            Ok(delete) => entry.on_key(delete, Message::CloseTab(name)),
+            Err(_) => entry,
+        }
+        .into()
+    };
+    let items = open.then(|| tabs.iter().map(entry).collect());
+    let button = input::button("Tabs", Some(Message::Open)).stop().expanded(open);
+    Menu::new(button, "All tabs", items, Message::Close).into()
+}
+
 // Below: only for the picture and the test.
 
 use iced::keyboard::key::Named;
@@ -55,10 +72,14 @@ struct App {
     open: bool,
     hidden: bool,
     sent: Vec<Message>,
+    /// When there are some, their menu is what shows.
+    tabs: Vec<(&'static str, &'static str, usize)>,
 }
 
 fn view(app: &App) -> Element<'_, Message> {
-    framed(if app.is_context {
+    framed(if !app.tabs.is_empty() {
+        all_tabs(app.open, &app.tabs)
+    } else if app.is_context {
         row_of_a_list(app.open, app.hidden)
     } else {
         edit(app.open, app.hidden)
@@ -70,6 +91,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Open => app.open = true,
         Message::Close => app.open = false,
         Message::Hidden(on) => app.hidden = on,
+        Message::CloseTab(name) => app.tabs.retain(|tab| tab.0 != name),
         Message::Copy | Message::Move(_) => {}
     }
     app.sent.push(message);
@@ -82,6 +104,7 @@ fn open(is_context: bool, size: (f32, f32)) -> Rig<App, Message> {
         open: false,
         hidden: true,
         sent: Vec::new(),
+        tabs: Vec::new(),
     };
     let mut rig = Rig::new(app, view, update, size);
     if is_context {
@@ -91,6 +114,22 @@ fn open(is_context: bool, size: (f32, f32)) -> Rig<App, Message> {
         rig.named(Named::Tab);
         rig.named(Named::Enter);
     }
+    rig
+}
+
+fn tabs() -> Rig<App, Message> {
+    let mut rig = open(false, (400.0, 200.0));
+    rig.named(Named::Escape);
+    rig.app.tabs = vec![
+        ("Letters", "/work", 0),
+        ("Minutes.docx", "/work/letters", 1),
+        ("Offer.docx", "/work/letters", 1),
+        ("Pictures", "/home", 0),
+    ];
+    rig.frame();
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    rig.named(Named::ArrowDown);
     rig
 }
 
@@ -107,6 +146,17 @@ pub fn pictures(shoot: &mut Shoot) {
         rig.point(copy);
         rig
     });
+    shoot.take("menu-tabs", tabs);
+}
+
+#[test]
+fn delete_closes_the_tab_and_the_menu_stays() {
+    let mut rig = tabs();
+    rig.named(Named::Delete);
+    assert_eq!(rig.app.sent.last(), Some(&Message::CloseTab("Minutes.docx")));
+    assert!(rig.app.open);
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.sent.last(), Some(&Message::Move("Offer.docx")));
 }
 
 #[test]

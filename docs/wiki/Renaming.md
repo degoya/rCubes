@@ -117,6 +117,7 @@ The field is there as long as your program gives a `Rename` to the list. It gets
 | `.after(width)` | So much of the row stays in sight before the field, such as an icon with its gap |
 | `.width(width)` | How wide the field is at most |
 | `.marks(letters)` | Only so many letters are marked at the beginning, else all. `stem(name)` counts those before the ending of a file. |
+| `.error(Option<words>)` | Why the row cannot have this name. It stands below the field. Call it with `None` while all is well. |
 | `.look(look::Field)` | Your own style, see [Look of your program](Look-of-your-program.md) |
 
 | `Naming` | When it comes |
@@ -144,4 +145,4 @@ A key such as F2 belongs to your program: listen for it, and rename the row of `
 - After `Naming::Gone` you still have what was typed. Take it, drop it, or do nothing: then the field is there again when the row comes back into sight.
 - Two slow clicks are two clicks on the only chosen row, more than half a second apart. Another half second passes before the event, because a double click opens the row.
 - The field is as high as the row allows. In low rows give it a look with little padding.
-- Whether a name is free is for your program to find out. Say it where somebody sees it, a row has no room for words below the field.
+- Whether a name is free is for your program to find out. Say it with `.error`.

@@ -9,7 +9,7 @@ use super::button::Part;
 use super::{Button, Kind, button};
 use crate::Element;
 use crate::float::Tooltip;
-use crate::icon::Icon;
+use crate::icon::{Icon, Pictures};
 use crate::layout::Placed;
 use crate::look;
 use crate::theme::{Colors, Role, space};
@@ -77,13 +77,23 @@ where
     R: Renderer<Font = Font> + 'a,
 {
     fn from(split: SplitButton<Message>) -> Self {
+        split.shown(None)
+    }
+}
+
+impl<Message> SplitButton<Message> {
+    pub(crate) fn shown<'a, R>(self, pictures: Option<&Pictures<'a, R>>) -> Element<'a, Message, R>
+    where
+        Message: Clone + 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
         let SplitButton {
             button: mut acts,
             more,
             on_open,
             open,
             look,
-        } = split;
+        } = self;
         let (kind, width) = (acts.kind, acts.width);
         let (on, both) = (
             acts.on == Some(true),
@@ -128,7 +138,7 @@ where
             .style(move |theme: &Theme| container::background(color(theme, paint.as_ref(), kind)));
         opens.width = Length::Fill;
         let hint = |stop, words: String| Tooltip::new(stop, words).look(tip.clone());
-        let acts = acts.stop().opens(on_open.clone());
+        let acts = acts.stop_with(pictures).opens(on_open.clone());
         let acts = match name {
             Some(name) => hint(acts, name).into(),
             None => acts.into(),

@@ -285,3 +285,5 @@ fn measure() {
         println!("{count:>9} rows: {:?} a turn", start.elapsed() / 200);
     }
 }
+
+mod moving;

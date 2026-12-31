@@ -51,6 +51,7 @@ pub struct Field<'a, Message> {
     clear: Option<(String, Message)>,
     secret: bool,
     reveal: Option<String>,
+    untold: bool,
     icon: Option<Glyph>,
     /// The name of the cross of a [`search`](super::search).
     pub(super) empties: Option<String>,
@@ -89,6 +90,7 @@ pub fn field<'a, Message>(
         clear: None,
         secret: false,
         reveal: None,
+        untold: false,
         icon: None,
         empties: None,
         numbers: None,
@@ -169,7 +171,7 @@ impl<'a, Message> Field<'a, Message> {
     /// An example while the field is empty. Nothing that somebody must know, because it goes with
     /// the first letter.
     #[must_use]
-    pub fn placeholder(mut self, example: &'a str) -> Self {
+    pub fn placeholder(mut self, example: impl Into<Cow<'a, str>>) -> Self {
         self.placeholder = example.into();
         self
     }
@@ -217,6 +219,14 @@ impl<'a, Message> Field<'a, Message> {
     pub fn reveal(mut self, name: impl Into<String>) -> Self {
         self.reveal = Some(name.into());
         self.secret()
+    }
+
+    /// `access` does not tell the text, though it can be seen: for a password that the program shows
+    /// just now. So there is no copy of it for a screen reader.
+    #[must_use]
+    pub fn untold(mut self) -> Self {
+        self.untold = true;
+        self
     }
 
     /// A picture before the text, in the colour of explanations.
@@ -298,6 +308,7 @@ where
             clear,
             secret,
             reveal,
+            untold,
             icon,
             empties,
             numbers,
@@ -443,7 +454,7 @@ where
         if let Some(steps) = steps {
             stop = stop.steps(steps);
         }
-        if !secret {
+        if !secret && !untold {
             stop = stop.value(&*value);
         }
         let more = [&unit, &error, &help, &about].map(|words| words.as_deref());

@@ -9,7 +9,10 @@ use iced_core::{Element as Any, Length, Padding, Theme};
 
 use super::plan::Plan;
 use super::rename::Renamed;
-use super::{CellMode, Chosen, Event, Group, Hand, Heights, Keys, Moves, Place, Scrolled, Sight};
+use super::{
+    CellMode, Chosen, Drafted, Event, Group, Hand, Heights, Keys, Moves, Place, Room, Scrolled,
+    Sight, Top, Ways,
+};
 use crate::Element;
 use crate::focus::key;
 use crate::look::{self, RowStatus, RowStyle};
@@ -36,6 +39,9 @@ pub(crate) struct Tiled {
     pub gap: f32,
     /// The room above the first line.
     pub lead: f32,
+    /// The lines stand beside each other, each from top to bottom, and it scrolls to the side. `width` is
+    /// how high a row is then.
+    pub across: bool,
 }
 
 /// The style of the row of this number.
@@ -100,9 +106,14 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(crate) on_step: Option<OnStep<'a, Message>>,
     pub(crate) cells: Option<CellMode<'a, Key, Message>>,
     pub(crate) renamed: Option<Renamed<'a, Key, Message, Renderer>>,
+    /// A row that does not exist yet, whose name is being typed.
+    pub(crate) draft: Option<Drafted<'a, Message, Renderer>>,
     pub(crate) slow_clicks: bool,
     /// Space is no click but [`Event::Toggle`], for rows that have a box.
     pub(crate) space_toggles: bool,
+    /// It follows the cursor also when the list gets lower.
+    pub(super) keeps_in_sight: bool,
+    pub(crate) ways: Ways<'a, Message>,
     /// What stands in the view now, in the order of the state's slots.
     pub(super) built: Vec<Element<'a, Message, Renderer>>,
 }
@@ -157,8 +168,11 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             on_step: None,
             cells: None,
             renamed: None,
+            draft: None,
             slow_clicks: false,
             space_toggles: false,
+            keeps_in_sight: false,
+            ways: Ways::default(),
             built: Vec::new(),
         }
     }
@@ -190,6 +204,62 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn stays(mut self) -> Self {
         self.stays = true;
+        self
+    }
+
+    /// The program keeps which row stands first and gives it here. The list then scrolls only by whole
+    /// rows, and only tells which one is to be the first: after the wheel, the scroll bar and a finger, and
+    /// when there is no longer enough below that one. It stands where the next view says. A row that is cut
+    /// off stays in sight below, and at the end the last one is whole.
+    ///
+    /// With tiles it shows the line that the given one is in, and does not ask for its first one only
+    /// because the width is another. Where the field of [`rename`](Self::rename) is out of sight, it asks for
+    /// a row that shows it.
+    ///
+    /// It does not go where the cursor goes either: [`Room::top_to_show`] says what to give then. The wheel
+    /// with Ctrl is left to the program. Nothing here looks at more rows than are in sight.
+    #[must_use]
+    pub fn top(mut self, row: usize, on_top: impl Fn(usize) -> Message + 'a) -> Self {
+        self.ways.top = Some(Top::new(row, on_top));
+        self
+    }
+
+    /// Tells how many whole rows there is room for and how wide they are, first when the list is there
+    /// and whenever that is something else.
+    #[must_use]
+    pub fn on_room(mut self, on_room: impl Fn(Room) -> Message + 'a) -> Self {
+        self.ways.on_room = Some(Rc::new(on_room));
+        self
+    }
+
+    /// Whether the row of this number is chosen, asked only for rows in sight, instead of what is marked in
+    /// [`Chosen`]. That still has the cursor. For a program that keeps the marks in its own way, with
+    /// a million rows. What is dragged or moved by the list is still what [`Chosen`] has, and
+    /// so is what [`slow_clicks`](Self::slow_clicks) look at.
+    #[must_use]
+    pub fn chosen_by(mut self, is_chosen: impl Fn(usize) -> bool + 'a) -> Self {
+        self.ways.is_chosen = Some(Rc::new(is_chosen));
+        self
+    }
+
+    /// A right click chooses nothing. It sends only [`Event::Menu`], and the program decides.
+    #[must_use]
+    pub fn keeps_choice(mut self) -> Self {
+        self.ways.keeps_choice = true;
+        self
+    }
+
+    /// A click beside the rows is told, as [`Event::Beside`].
+    #[must_use]
+    pub fn tells_beside(mut self) -> Self {
+        self.ways.tells_beside = true;
+        self
+    }
+
+    /// A cursor that is in sight stays so when the list gets another height.
+    #[must_use]
+    pub fn keeps_in_sight(mut self) -> Self {
+        self.keeps_in_sight = true;
         self
     }
 
@@ -375,7 +445,8 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     /// wide it is if that is less than all, and what is free below it.
     pub(super) fn spot(&self, row: usize) -> (f32, Option<f32>, f32) {
         self.tiles.map_or((0.0, None, 0.0), |tiles| {
-            let left = (row % tiles.columns) as f32 * (tiles.width + tiles.gap);
+            let gap = if tiles.across { 0.0 } else { tiles.gap };
+            let left = (row % tiles.columns) as f32 * (tiles.width + gap);
             (left, Some(tiles.width), tiles.gap)
         })
     }

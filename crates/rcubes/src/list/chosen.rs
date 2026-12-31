@@ -6,8 +6,10 @@ use std::rc::Rc;
 /// The rows of a list in their order, as far as a choice needs them: how many there are, and the key of
 /// each. A key is what a row keeps when others come or go, such as an id, never its number.
 pub struct Keys<'a, Key> {
-    len: usize,
-    key: Rc<dyn Fn(usize) -> Key + 'a>,
+    pub(super) len: usize,
+    pub(super) key: Rc<dyn Fn(usize) -> Key + 'a>,
+    /// A row that does not exist yet, and so has no key.
+    pub(super) draft: Option<usize>,
 }
 
 impl<Key> Clone for Keys<'_, Key> {
@@ -15,6 +17,7 @@ impl<Key> Clone for Keys<'_, Key> {
         Self {
             len: self.len,
             key: Rc::clone(&self.key),
+            draft: self.draft,
         }
     }
 }
@@ -25,6 +28,7 @@ impl<'a, Key> Keys<'a, Key> {
         Self {
             len,
             key: Rc::new(key),
+            draft: None,
         }
     }
 
@@ -40,11 +44,11 @@ impl<'a, Key> Keys<'a, Key> {
 
     /// The key of a row.
     pub fn get(&self, row: usize) -> Option<Key> {
-        (row < self.len).then(|| (self.key)(row))
+        (row < self.len && self.draft != Some(row)).then(|| (self.key)(row))
     }
 
     fn iter(&self) -> impl Iterator<Item = Key> {
-        (0..self.len).map(|row| (self.key)(row))
+        (0..self.len).filter_map(|row| self.get(row))
     }
 }
 
@@ -52,7 +56,7 @@ impl<Key: PartialEq> Keys<'_, Key> {
     /// The row of a key. It looks at one after the other, so ask only when something happens and not
     /// for every picture.
     pub fn find(&self, key: &Key) -> Option<usize> {
-        self.iter().position(|other| other == *key)
+        (0..self.len).find(|row| self.get(*row).as_ref() == Some(key))
     }
 }
 

@@ -50,6 +50,7 @@ pub struct Head {
     pub(crate) inset: f32,
     pub(crate) tip: Option<Tooltip>,
     pub(crate) ring: Ring,
+    pub(crate) keyless: bool,
 }
 
 /// The title of a column.
@@ -93,6 +94,7 @@ impl Head {
             inset: 0.0,
             tip: None,
             ring: Ring::default(),
+            keyless: false,
         }
     }
 
@@ -171,6 +173,14 @@ impl Head {
     #[must_use]
     pub fn tip(mut self, look: Tooltip) -> Self {
         self.tip = Some(look);
+        self
+    }
+
+    /// The keys belong to the program: Tab passes the head by. The program has keys of its own then for
+    /// what the pointer does here.
+    #[must_use]
+    pub fn keyless(mut self) -> Self {
+        self.keyless = true;
         self
     }
 

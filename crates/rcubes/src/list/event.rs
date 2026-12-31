@@ -5,6 +5,7 @@ use std::ops::Range;
 use iced_core::Point;
 
 use super::{Arrows, Chosen, Hand, Keys, Place};
+use crate::tree::Spot;
 
 /// What somebody did in a list. [`Chosen::follow`] does what Windows does with the first four; a
 /// program with ways of its own looks at them itself.
@@ -62,6 +63,15 @@ pub enum Event<Key> {
         /// Where they go.
         place: Place<Key>,
     },
+    /// Rows of a [tree](crate::tree) go to another place in it, see
+    /// [`Tree::sortable`](crate::tree::Tree::sortable). [`Spot::bring`] does it. Never sent when nothing
+    /// would change.
+    Nest {
+        /// The rows in their order. What is in them goes along and is not named.
+        keys: Vec<Key>,
+        /// Where they go.
+        spot: Spot<Key>,
+    },
     /// Rows are in the hand now, see [`List::gives`](super::List::gives).
     Take {
         /// The rows in their order.
@@ -71,6 +81,13 @@ pub enum Event<Key> {
     },
     /// What is in the hand comes to this place, see [`List::takes`](super::List::takes).
     Put(Place<Key>),
+    /// A click where no row is, see [`List::tells_beside`](super::List::tells_beside).
+    Beside {
+        /// Where it was, in the window.
+        at: Point,
+        /// It was a right click.
+        right: bool,
+    },
     /// What was in the hand goes nowhere. Each list that hears of it says so, it may come twice.
     LetGo,
 }
@@ -115,8 +132,10 @@ impl<Key: Ord + Clone> Chosen<Key> {
             | Event::Turn { .. }
             | Event::Fold(_)
             | Event::Move { .. }
+            | Event::Nest { .. }
             | Event::Take { .. }
             | Event::Put(_)
+            | Event::Beside { .. }
             | Event::LetGo => {}
         }
     }

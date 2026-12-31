@@ -17,6 +17,8 @@ mod drag;
 mod ends;
 mod field;
 #[cfg(any(feature = "disc", feature = "wave"))]
+mod hand;
+#[cfg(any(feature = "disc", feature = "wave"))]
 mod held;
 mod hold;
 #[cfg(feature = "knob")]
@@ -51,6 +53,8 @@ pub use field::{Field, field, number};
 pub(crate) use field::{Opening, opening_field};
 pub(crate) use field::{around, usual_field};
 pub(crate) use field::{problem, style as field_style};
+#[cfg(any(feature = "disc", feature = "wave"))]
+pub use hand::{Grip, Hand};
 #[cfg(any(feature = "disc", feature = "wave"))]
 pub(crate) use held::{Held, Next};
 pub(crate) use hold::Hold;

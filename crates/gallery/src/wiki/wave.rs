@@ -1,7 +1,7 @@
 use iced::widget::column;
 use rcubes::Element;
 use rcubes::theme::{Rgb, space};
-use rcubes::wave::{self, Beats, Hold, Mark, Peaks, Span};
+use rcubes::wave::{self, Beats, Hold, Mark, Part, Peaks, Pin, Span};
 
 struct Song {
     peaks: Peaks,
@@ -46,6 +46,26 @@ fn view(song: &Song) -> Element<'_, Message> {
     column![near, all].spacing(space::SMALL).into()
 }
 
+/// Loops that are stored, one of them held just now, and the place where the sound goes on after it.
+fn stored(song: &Song) -> Element<'_, Message> {
+    let part = |from, to, color, held| Part { from, to, color, held };
+    let parts = song.marks.windows(2).enumerate().map(|(at, two)| {
+        part(two[0].at, two[0].at + 2.0, two[0].color, at == 0)
+    });
+    let pins = song.marks.iter().map(|mark| Pin {
+        at: mark.at,
+        color: mark.color,
+        above: false,
+    });
+    wave::running("Sound", &song.peaks, song.at)
+        .mixed()
+        .parts(parts)
+        .pins(pins)
+        .also_at(Some(song.at + 1.5))
+        .on_hand(|_grip, hold| Message::Hold(hold))
+        .into()
+}
+
 fn update(song: &mut Song, message: Message) {
     match message {
         // The sound stops as long as it is held.
@@ -69,6 +89,10 @@ use super::{Shoot, framed};
 use crate::pages::mixer::invented;
 
 fn open() -> Rig<Song, Message> {
+    rig(|song| framed(view(song)), 160.0)
+}
+
+fn rig(view: fn(&Song) -> Element<'_, Message>, height: f32) -> Rig<Song, Message> {
     let mark = |at, color, words: &str| Mark {
         at,
         color,
@@ -82,17 +106,19 @@ fn open() -> Rig<Song, Message> {
         marks: vec![
             mark(28.0, Rgb([200, 90, 20]), "Verse"), // fixed-colour: a mark has its own
             mark(34.0, Rgb([20, 140, 110]), "2"), // fixed-colour: a mark has its own
+            mark(60.0, Rgb([90, 60, 200]), "3"), // fixed-colour: a mark has its own
         ],
     };
     let update = |song: &mut Song, message| {
         update(song, message);
         Task::none()
     };
-    Rig::new(song, |song| framed(view(song)), update, (640.0, 160.0))
+    Rig::new(song, view, update, (640.0, height))
 }
 
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("wave", open);
+    shoot.take("wave-parts", || rig(|song| framed(stored(song)), 128.0));
 }
 
 #[test]

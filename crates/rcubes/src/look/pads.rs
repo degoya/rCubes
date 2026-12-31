@@ -1,10 +1,10 @@
 //! The look of a grid of pads.
 
-use iced_core::Theme;
+use iced_core::{Font, Theme};
 use iced_widget::container;
 
 use super::{Focus, Paint};
-use crate::theme::Rgb;
+use crate::theme::{Rgb, space};
 
 /// What is with a pad.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -28,6 +28,8 @@ pub struct PadStatus {
 pub struct Pads {
     pub(crate) paint: Paint<PadStatus, container::Style>,
     pub(crate) number: Option<f32>,
+    pub(crate) font: Option<Font>,
+    pub(crate) spacing: f32,
     pub(crate) focus: Focus,
 }
 
@@ -37,6 +39,8 @@ impl Pads {
         Self {
             paint: Paint::new(style),
             number: None,
+            font: None,
+            spacing: space::SMALL,
             focus: Focus::default(),
         }
     }
@@ -46,6 +50,20 @@ impl Pads {
     #[must_use]
     pub fn number(mut self, size: f32) -> Self {
         self.number = Some(size);
+        self
+    }
+
+    /// The font of the number and the name, else that of the program.
+    #[must_use]
+    pub fn font(mut self, font: Font) -> Self {
+        self.font = Some(font);
+        self
+    }
+
+    /// Between one pad and the next, to the side and below, else 8.
+    #[must_use]
+    pub fn spacing(mut self, spacing: f32) -> Self {
+        self.spacing = spacing.max(0.0);
         self
     }
 

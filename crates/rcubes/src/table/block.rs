@@ -14,7 +14,8 @@ use super::head::{Head, Title};
 use crate::Element;
 use crate::icon::Glyph;
 use crate::list::{
-    self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle, Sight,
+    self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle, Room, Scrolled,
+    Sight, Top, Ways,
 };
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::Density;
@@ -30,6 +31,8 @@ pub struct Column<Id> {
     pub(super) sorts: bool,
     pub(super) leaves: Option<i32>,
     pub(super) sign: Option<(Glyph, f32)>,
+    pub(super) drags: bool,
+    pub(super) tip: Option<String>,
 }
 
 impl<Id> Column<Id> {
@@ -47,6 +50,8 @@ impl<Id> Column<Id> {
             sorts: true,
             leaves,
             sign: None,
+            drags: true,
+            tip: None,
         }
     }
 
@@ -61,6 +66,20 @@ impl<Id> Column<Id> {
     #[must_use]
     pub fn unsorted(mut self) -> Self {
         self.sorts = false;
+        self
+    }
+
+    /// Nobody can drag its width or change it with a key. It still gives way in a narrow window.
+    #[must_use]
+    pub fn fixed_width(mut self) -> Self {
+        self.drags = false;
+        self
+    }
+
+    /// Words over the title while the pointer rests there: why the column is empty.
+    #[must_use]
+    pub fn tip(mut self, words: impl Into<String>) -> Self {
+        self.tip = Some(words.into());
         self
     }
 
@@ -88,6 +107,9 @@ pub enum Event<Id> {
     Sort(Id),
     /// It gets this width, while it is dragged again and again. `None` is its usual one.
     Width(Id, Option<f32>),
+    /// Its width was dragged and is let go now: the time to keep it. Only with
+    /// [`Table::tells_more`].
+    Held(Id),
     /// It goes to the place before the other one, or to the end.
     Move {
         /// The column.
@@ -100,6 +122,11 @@ pub enum Event<Id> {
     Menu {
         /// The column.
         id: Id,
+        /// Where the menu belongs, in the window.
+        at: Point,
+    },
+    /// A right click in the head where no title is. Only with [`Table::tells_more`].
+    Beside {
         /// Where the menu belongs, in the window.
         at: Point,
     },
@@ -146,6 +173,11 @@ pub struct Table<'a, Key, Of, Message, Renderer = iced_widget::Renderer> {
     on_event: Option<Tell<'a, list::Event<Key>, Message>>,
     on_sight: Option<Tell<'a, Sight, Message>>,
     on_columns: Option<Tell<'a, Event<Of>, Message>>,
+    on_scroll: Option<Tell<'a, Scrolled, Message>>,
+    stays: bool,
+    tells_more: bool,
+    fixed_order: bool,
+    ways: Ways<'a, Message>,
     groups: Option<Groups<'a, Message, Renderer>>,
     heights: Option<Heights<'a>>,
     empty: Option<Part<'a, (), Message, Renderer>>,
@@ -193,6 +225,11 @@ where
             on_event: None,
             on_sight: None,
             on_columns: None,
+            on_scroll: None,
+            stays: false,
+            tells_more: false,
+            fixed_order: false,
+            ways: Ways::default(),
             groups: None,
             heights: None,
             empty: None,
@@ -227,9 +264,77 @@ where
     }
 
     /// Tells which rows are built, as with [`List::on_sight`]: to load the pictures that they show.
+    ///
+    /// It speaks up when other keys are in sight. Where the keys are only the numbers of the rows, they
+    /// are the same after sorting, though other things stand there: then the program asks again itself.
     #[must_use]
     pub fn on_sight(mut self, on_sight: impl Fn(Sight) -> Message + 'a) -> Self {
         self.on_sight = Some(Rc::new(on_sight));
+        self
+    }
+
+    /// The first row belongs to the program, as with [`List::top`].
+    #[must_use]
+    pub fn top(mut self, row: usize, on_top: impl Fn(usize) -> Message + 'a) -> Self {
+        self.ways.top = Some(Top::new(row, on_top));
+        self
+    }
+
+    /// As [`List::on_room`].
+    #[must_use]
+    pub fn on_room(mut self, on_room: impl Fn(Room) -> Message + 'a) -> Self {
+        self.ways.on_room = Some(Rc::new(on_room));
+        self
+    }
+
+    /// As [`List::chosen_by`].
+    #[must_use]
+    pub fn chosen_by(mut self, is_chosen: impl Fn(usize) -> bool + 'a) -> Self {
+        self.ways.is_chosen = Some(Rc::new(is_chosen));
+        self
+    }
+
+    /// As [`List::keeps_choice`].
+    #[must_use]
+    pub fn keeps_choice(mut self) -> Self {
+        self.ways.keeps_choice = true;
+        self
+    }
+
+    /// As [`List::tells_beside`].
+    #[must_use]
+    pub fn tells_beside(mut self) -> Self {
+        self.ways.tells_beside = true;
+        self
+    }
+
+    /// As [`List::on_scroll`].
+    #[must_use]
+    pub fn on_scroll(mut self, on_scroll: impl Fn(Scrolled) -> Message + 'a) -> Self {
+        self.on_scroll = Some(Rc::new(on_scroll));
+        self
+    }
+
+    /// As [`List::stays`].
+    #[must_use]
+    pub fn stays(mut self) -> Self {
+        self.stays = true;
+        self
+    }
+
+    /// The columns keep their order: a title that is dragged goes nowhere, and one that is let go where it
+    /// was pressed sorts, however far the pointer went meanwhile.
+    #[must_use]
+    pub fn fixed_order(mut self) -> Self {
+        self.fixed_order = true;
+        self
+    }
+
+    /// The head tells also when a width is let go, [`Event::Held`], and of a right click beside the
+    /// titles, [`Event::Beside`].
+    #[must_use]
+    pub fn tells_more(mut self) -> Self {
+        self.tells_more = true;
         self
     }
 
@@ -478,7 +583,8 @@ where
             (column.id.clone(), column.title.clone(), left, *width)
         });
         let stands: Stands<Of> = stands.collect();
-        let head = Head::new(titles, left, self.head.clone(), self.on_columns.clone());
+        let mut head = Head::new(titles, left, self.head.clone(), self.on_columns.clone());
+        (head.tells_more, head.fixed_order) = (self.tells_more, self.fixed_order);
 
         let (cell, gap) = (Rc::clone(&self.cell), self.head.gap);
         let around = self.around.clone();
@@ -548,6 +654,13 @@ where
         list.row_style = self.row_style.clone();
         list.moves = self.moves.clone();
         list.slow_clicks = self.slow_clicks;
+        list.ways = self.ways.clone();
+        if self.stays {
+            list = list.stays();
+        }
+        if let Some(on_scroll) = self.on_scroll.clone() {
+            list = list.on_scroll(move |to| on_scroll(to));
+        }
         if let Some((rename, place)) = rename {
             list = rename(list, place, &named);
         }

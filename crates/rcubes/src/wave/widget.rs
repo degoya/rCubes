@@ -17,11 +17,11 @@ use iced_widget::canvas::{Cache, Frame, Path};
 use iced_widget::graphics::geometry;
 use iced_widget::{Space, Text};
 
-use super::{Beats, Form, Hold, Peaks, Wave};
+use super::{Beats, Form, Hold, Peaks, Pin, Point, Wave};
 use crate::Element;
 use crate::access;
 use crate::focus::{Stop, has_focus};
-use crate::input::{Held, Next, quietly};
+use crate::input::{Grip, Held, Next, quietly};
 use crate::notice::said;
 use crate::text::Size as TextSize;
 use crate::theme::{Colors, EDGE, Rgb, Role};
@@ -36,6 +36,10 @@ const BEAT: f32 = 6.0;
 const PAD: f32 = 4.0;
 /// How wide and how high the triangle of a pin is.
 const PIN: (f32, f32) = (12.0, 8.0);
+/// How high the bar of a part is.
+const PART: f32 = 5.0;
+/// How long a dash is, and the gap after it.
+const DASH: (f32, f32) = (5.0, 3.0);
 /// The mark of a whole one.
 const SPOT: f32 = 6.0;
 /// So many turns of the wheel show half as much, or twice.
@@ -60,6 +64,7 @@ struct Seen {
     height: f32,
     colors: [Rgb; 4],
     plain: bool,
+    mixed: bool,
     curve: Option<[u8; 256]>,
 }
 
@@ -68,8 +73,16 @@ type Tiles<R> = Vec<(i64, Cache<R>)>;
 
 struct State<R: geometry::Renderer> {
     tiles: RefCell<(Option<Seen>, Tiles<R>)>,
-    /// Who holds it, and where that was last.
-    held: Option<(Held, At)>,
+    held: Option<Taken>,
+}
+
+/// What a hand holds.
+#[derive(Clone, Copy)]
+struct Taken {
+    by: Held,
+    /// Where that was last.
+    last: At,
+    key: u64,
 }
 
 /// How seconds and points go together.
@@ -167,7 +180,7 @@ where
     fn uses_hand(&self) -> bool {
         match self.wave.form {
             Form::Whole => self.wave.on_seek.is_some(),
-            Form::Running(..) => self.wave.on_hold.is_some(),
+            Form::Running(..) => self.wave.on_hold.is_some() || self.wave.on_hand.is_some(),
         }
     }
 
@@ -178,10 +191,13 @@ where
         }
     }
 
-    fn hold(&self, hold: Hold, shell: &mut Shell<'_, Message>) {
-        if let Some(on_hold) = &self.wave.on_hold
-            && self.wave.form != Form::Whole
-        {
+    fn hold(&self, taken: Taken, hold: Hold, shell: &mut Shell<'_, Message>) {
+        if self.wave.form == Form::Whole {
+            return;
+        }
+        if let Some(on_hand) = &self.wave.on_hand {
+            shell.publish(on_hand((Grip::new(taken.by, taken.key), hold)));
+        } else if let Some(on_hold) = &self.wave.on_hold {
             shell.publish(on_hold(hold));
         }
     }
@@ -213,6 +229,7 @@ where
             height: plan.bounds.height,
             colors,
             plain: self.wave.plain,
+            mixed: self.wave.mixed,
             curve: self.wave.curve,
         };
         let (seen, tiles) = &mut *state.tiles.borrow_mut();
@@ -248,7 +265,9 @@ where
     fn lines(&self, plan: Plan) -> Vec<(f64, bool)> {
         let right = plan.second(plan.bounds.x + plan.bounds.width);
         let close = CLOSE * plan.column;
-        match self.wave.beats {
+        let given = self.wave.grid.as_ref().map(|grid| grid(plan.left..=right));
+        let beats = given.as_deref().map(Beats::Each).or(self.wave.beats);
+        match beats {
             Some(Beats::Even { first, long, bar })
                 if long > 0.0 && long.is_finite() && first.is_finite() =>
             {
@@ -319,9 +338,25 @@ where
             }
         }
         if let Some(span) = self.wave.span {
-            let color = Color::from(colors.accent_text());
+            let color = match self.wave.span_color {
+                Some(own) => seen(own, theme),
+                None => colors.accent_text(),
+            };
+            let color = Color::from(color);
             for x in [plan.x(span.from), plan.x(span.to) - 2.0] {
                 fill(x, top, 2.0, height, color);
+            }
+        }
+        for part in &self.wave.parts {
+            let (from, to) = (
+                plan.x(part.from).max(left),
+                plan.x(part.to).min(left + width),
+            );
+            // One point stays free between two of them.
+            let long = to - from - 1.0;
+            if long > 0.0 {
+                let high = if part.held { 2.0 * PART } else { PART };
+                fill(from, top, long, high, Color::from(seen(part.color, theme)));
             }
         }
         for mark in &self.wave.marks {
@@ -331,6 +366,17 @@ where
             if self.wave.form == Form::Whole {
                 let y = if self.wave.below { height - SPOT } else { 0.0 };
                 fill(x, top + y, SPOT, SPOT, color);
+            }
+        }
+        if let Some(also) = self.wave.also {
+            let x = plan.x(also);
+            let (dash, gap) = DASH;
+            let mut y = 0.0;
+            while y < height {
+                let long = dash.min(height - y);
+                fill(x - 2.0, top + y, 4.0, long, ground);
+                fill(x - 1.0, top + y, 2.0, long, text);
+                y += dash + gap;
             }
         }
         // Its own ground on both sides, so it can be seen on every sound.
@@ -359,6 +405,22 @@ fn shades(colors: &Colors, tint: Option<Rgb>, bands: Option<[Rgb; 3]>) -> [Rgb; 
     [ground.mix(low, 45), low, low.mix(high, 50), high]
 }
 
+/// The colours of what is low, middle and high, each with as much weight as it is loud.
+fn mixed([_, low, middle, high]: [Rgb; 4], [_, much @ ..]: Point) -> Rgb {
+    let all: u32 = much.iter().map(|loud| u32::from(*loud)).sum();
+    if all == 0 {
+        return low;
+    }
+    // fixed-colour: it is mixed from the three that the theme or the program gives
+    Rgb(std::array::from_fn(|part| {
+        let parts = [low, middle, high].into_iter().zip(much);
+        let sum: u32 = parts
+            .map(|(color, loud)| u32::from(color.0[part]) * u32::from(loud))
+            .sum();
+        ((sum + all / 2) / all) as u8
+    }))
+}
+
 /// One tile, from this column on. One shape for each colour instead of so many rectangles takes a
 /// processor without a graphics card twice as long.
 fn paint<R: geometry::Renderer>(frame: &mut Frame<R>, peaks: &Peaks, from: f64, seen: &Seen) {
@@ -367,8 +429,12 @@ fn paint<R: geometry::Renderer>(frame: &mut Frame<R>, peaks: &Peaks, from: f64, 
         let at = (from + f64::from(column)) * seen.column;
         let point = peaks.between(at, at + seen.column);
         let mut bands: [(u8, usize); 4] = std::array::from_fn(|band| (point[band], band));
-        if seen.plain {
+        let mut own = seen.colors;
+        if seen.plain || seen.mixed {
             bands = [(point[0], 1), (0, 0), (0, 0), (0, 0)];
+        }
+        if seen.mixed && !seen.plain {
+            own[1] = mixed(seen.colors, point);
         }
         if let Some(curve) = &seen.curve {
             for (loud, _) in &mut bands {
@@ -382,7 +448,7 @@ fn paint<R: geometry::Renderer>(frame: &mut Frame<R>, peaks: &Peaks, from: f64, 
             if loud > 0 && !covered {
                 let half = (f32::from(loud) / 255.0 * middle).max(0.5);
                 let corner = At::new(column as f32, middle - half);
-                let color = Color::from(seen.colors[band]);
+                let color = Color::from(own[band]);
                 frame.fill_rectangle(corner, Size::new(1.0, 2.0 * half), color);
             }
         }
@@ -471,24 +537,28 @@ where
         });
         let used = shell.is_event_captured();
         let state = tree.state.downcast_mut::<State<R>>();
-        if let Some((held, last)) = state.held {
-            match held.next(event, cursor) {
-                _ if !self.uses_hand() => {
+        if let Some(taken) = state.held {
+            let other = taken.key != self.wave.key;
+            match taken.by.next(event, cursor) {
+                _ if other || !self.uses_hand() => {
                     state.held = None;
-                    self.hold(Hold::End, shell);
+                    self.hold(taken, Hold::End, shell);
                 }
                 Next::Moved(at) => {
-                    self.drag(plan, last, at, shell);
-                    state.held = Some((held, at));
+                    self.drag(plan, taken, at, shell);
+                    state.held = Some(Taken { last: at, ..taken });
                     shell.capture_event();
                 }
                 Next::Gone => {
                     state.held = None;
-                    self.hold(Hold::End, shell);
+                    self.hold(taken, Hold::End, shell);
                 }
                 Next::Other => {}
             }
-            return;
+            // Another hand may take the new one with this very event.
+            if !other {
+                return;
+            }
         }
         if used {
             return;
@@ -505,11 +575,16 @@ where
                     shell.publish(on_mark(number));
                     shell.capture_event();
                 } else if self.uses_hand() {
-                    state.held = Held::from(event, at).map(|held| (held, at));
+                    let taken = Held::from(event, at).map(|by| Taken {
+                        by,
+                        last: at,
+                        key: self.wave.key,
+                    });
+                    state.held = taken;
                     if self.wave.form == Form::Whole {
                         self.seek(plan.second(at.x), shell);
-                    } else {
-                        self.hold(Hold::Start, shell);
+                    } else if let Some(taken) = taken {
+                        self.hold(taken, Hold::Start, shell);
                     }
                     shell.capture_event();
                 }
@@ -605,7 +680,11 @@ where
                     bounds: part,
                     ..renderer::Quad::default()
                 };
-                renderer.fill_quad(part, Color::from(colors.get(Role::Selection)));
+                let color = match self.wave.span_color {
+                    Some(own) => colors.get(Role::Surface).mix(seen(own, theme), 25),
+                    None => colors.get(Role::Selection),
+                };
+                renderer.fill_quad(part, Color::from(color));
             }
             self.sound(
                 state,
@@ -617,20 +696,27 @@ where
         renderer.with_layer(shown, |renderer| {
             self.front(plan, &colors, theme, renderer);
         });
-        if let Some((at, color)) = self.wave.pin {
+        let pin = self.wave.pin.map(|(at, color)| Pin {
+            at,
+            color,
+            above: false,
+        });
+        for Pin { at, color, above } in self.wave.pins.iter().copied().chain(pin) {
             let x = plan.x(at);
             let (wide, high) = PIN;
             if x > bounds.x - wide && x < bounds.x + bounds.width + wide {
                 let mut frame = Frame::new(renderer, Size::new(wide, high));
                 let triangle = Path::new(|path| {
-                    path.move_to(At::new(0.0, high));
-                    path.line_to(At::new(wide / 2.0, 0.0));
-                    path.line_to(At::new(wide, high));
+                    let (foot, tip) = if above { (0.0, high) } else { (high, 0.0) };
+                    path.move_to(At::new(0.0, foot));
+                    path.line_to(At::new(wide / 2.0, tip));
+                    path.line_to(At::new(wide, foot));
                     path.close();
                 });
                 frame.fill(&triangle, Color::from(seen(color, theme)));
                 let painted = frame.into_geometry();
-                let to = Vector::new(x - wide / 2.0, bounds.y + bounds.height - high);
+                let down = if above { 0.0 } else { bounds.height - high };
+                let to = Vector::new(x - wide / 2.0, bounds.y + down);
                 renderer.with_layer(shown, |renderer| {
                     renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
                 });
@@ -685,7 +771,8 @@ impl<Message, R> Picture<'_, Message, R>
 where
     R: text::Renderer<Font = Font> + geometry::Renderer + 'static,
 {
-    fn drag(&self, plan: Plan, last: At, at: At, shell: &mut Shell<'_, Message>) {
+    fn drag(&self, plan: Plan, taken: Taken, at: At, shell: &mut Shell<'_, Message>) {
+        let last = taken.last;
         if at.x == last.x {
             return;
         }
@@ -693,7 +780,8 @@ where
             self.seek(plan.second(at.x), shell);
         } else {
             // The sound goes along with the hand, so to the right comes what was before.
-            self.hold(Hold::By(f64::from(last.x - at.x) * plan.column), shell);
+            let by = f64::from(last.x - at.x) * plan.column;
+            self.hold(taken, Hold::By(by), shell);
         }
     }
 }

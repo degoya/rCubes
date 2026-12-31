@@ -58,7 +58,10 @@ fn rig(long: bool) -> Tested {
         long,
         ..App::default()
     };
-    Rig::new(app, view, update, (400.0, 130.0))
+    let mut rig = Rig::new(app, view, update, (400.0, 130.0));
+    // One clock for both, however busy the machine is.
+    rig.now = crate::clock::now();
+    rig
 }
 
 fn at(nth: usize) -> Point {

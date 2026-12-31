@@ -23,10 +23,11 @@ use super::place::{self, GAP, Side, beside};
 use super::state::{Drag, State, rows};
 use super::{Entry, Item, REACH, is_press, paint};
 use crate::access::{self, Info, Role};
+use crate::icon::Pictures;
 use crate::list::{Extent, Hit};
 use crate::look::{self, Bar, BarStatus, ICED_NOTCH, Letters, Paint};
 use crate::search::Query;
-use crate::shortcut::caps;
+use crate::shortcut::{Chord, caps};
 use crate::text::Size as TextSize;
 
 /// Opens a submenu. A sign of the text, because the icons have no arrow of this kind.
@@ -91,7 +92,9 @@ type Told<Message> = (usize, usize, [Message; 2]);
 fn lead<M>(items: &[Item<M>], icon: f32) -> f32 {
     let signs = items.iter().map(|item| match item {
         Item::Entry(entry) => {
-            let picture = entry.icon.is_some() || entry.more().swatch.is_some();
+            let picture = entry.icon.is_some()
+                || entry.more().swatch.is_some()
+                || entry.more().picture.is_some();
             u8::from(entry.checked.is_some() || entry.more().acts) + u8::from(picture)
         }
         _ => 0,
@@ -198,7 +201,44 @@ impl<Message: Clone> Open<'_, Message> {
 
     /// How far the words of an entry are moved in that stands in a submenu which opened in place.
     fn indent<R: text::Renderer<Font = Font>>(entry: &Entry<Message>, words: Set<Font>) -> f32 {
-        paint::width::<R>(&"\u{2003}".repeat(entry.more().depth), words)
+        paint::width::<R>(
+            &"\u{2003}".repeat(entry.more().depth + entry.more().inward),
+            words,
+        )
+    }
+
+    /// How wide the paler words behind an entry are, with the gap before them.
+    fn detail<R: text::Renderer<Font = Font>>(
+        &self,
+        entry: &Entry<Message>,
+        words: Set<Font>,
+    ) -> f32 {
+        match &*entry.more().detail {
+            "" => 0.0,
+            detail => self.shape.look.icon.1 + paint::width::<R>(detail, words),
+        }
+    }
+
+    /// What a key does with the entry that the keyboard is on, when the program has given it one.
+    fn own_key(&self, event: &Event) -> Option<(u64, Message)> {
+        let Event::Keyboard(event) = event else {
+            return None;
+        };
+        let last = self.state.levels.len() - 1;
+        let row = self.state.levels[last].cursor?;
+        let entry = self.rows(last).get(row)?.entry()?;
+        if entry.keys.is_empty() {
+            return None;
+        }
+        let chord = Chord::of(event)?;
+        // Not by its place on the keyboard: a program writes the chord as a text.
+        let same = |own: &Chord| {
+            (own.key(), own.ctrl, own.shift, own.alt)
+                == (chord.key(), chord.ctrl, chord.shift, chord.alt)
+        };
+        let mut keys = entry.keys.iter();
+        let found = keys.find(|(own, _)| same(own));
+        found.map(|(_, message)| (entry.who(), message.clone()))
     }
 
     /// How high a row with words of this size is.
@@ -728,6 +768,11 @@ impl<Message: Clone> Open<'_, Message> {
                 // The caret of the field goes there, or its arrow closes this.
                 return;
             }
+        } else if let Some((who, message)) = self.own_key(event).filter(|_| look.keyboard) {
+            self.state.keyed = Some(who);
+            shell.publish(message);
+            shell.capture_event();
+            return;
         } else if let Some(step) = step(self.rows(last), level.cursor, event, initials)
             && look.keyboard
         {
@@ -920,7 +965,9 @@ where
                     Item::Entry(entry) => {
                         let set = Self::own(entry, words);
                         let label = paint::width::<Renderer>(&entry.label.text, set);
-                        let label = label + Self::indent::<Renderer>(entry, words);
+                        let label = label
+                            + Self::indent::<Renderer>(entry, words)
+                            + self.detail::<Renderer>(entry, words);
                         (label, self.behind::<Renderer>(entry, words))
                     }
                     Item::Heading(text) => (paint::width::<Renderer>(text, heading), 0.0),
@@ -1024,7 +1071,14 @@ where
                             role: self.shape.roles.1,
                             label: entry.label.text.clone(),
                             // The reason says more than the keys, which have a place of their own.
-                            description: why.or(keys.map(String::as_str)).map(str::to_owned),
+                            description: match &*entry.more().detail {
+                                "" => why.or(keys.map(String::as_str)).map(str::to_owned),
+                                detail => {
+                                    let more = why.or(keys.map(String::as_str));
+                                    let all = [Some(detail), more].into_iter().flatten();
+                                    Some(all.collect::<Vec<_>>().join("\n"))
+                                }
+                            },
                             state: access::State {
                                 checked: entry.checked,
                                 expanded: match entry.fold() {
@@ -1104,11 +1158,77 @@ where
         layout: Layout<'_>,
         _: mouse::Cursor,
     ) {
+        self.draw_all(renderer, theme, layout, None);
+    }
+}
+
+impl<Message: Clone> Open<'_, Message> {
+    fn draw_all<'p, Renderer: text::Renderer<Font = Font> + 'p>(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        layout: Layout<'_>,
+        pictures: Option<&Pictures<'p, Renderer>>,
+    ) {
         for (at, menu) in layout.children().enumerate() {
             // Each in a layer of its own, because texts lie above all areas of one.
             renderer.with_layer(layout.bounds(), |renderer| {
-                self.draw_level(renderer, theme, at, menu.bounds());
+                self.draw_level(renderer, theme, (at, menu.bounds()), pictures);
             });
         }
+    }
+}
+
+/// An open menu with the pictures of the program.
+pub(super) struct Pictured<'b, 'a, Message, Renderer> {
+    pub open: Open<'b, Message>,
+    pub pictures: &'b Pictures<'a, Renderer>,
+}
+
+impl<'a, Message, Renderer> Overlay<Message, Theme, Renderer>
+    for Pictured<'_, 'a, Message, Renderer>
+where
+    Message: Clone,
+    Renderer: text::Renderer<Font = Font> + 'a,
+{
+    fn layout(&mut self, renderer: &Renderer, window: Size) -> layout::Node {
+        self.open.layout(renderer, window)
+    }
+
+    fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
+        self.open.operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _: &Renderer,
+        _: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        self.open.listen(event, layout, cursor, shell);
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.open.mouse_interaction(layout, cursor, renderer)
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        _: &renderer::Style,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+    ) {
+        self.open
+            .draw_all(renderer, theme, layout, Some(self.pictures));
     }
 }

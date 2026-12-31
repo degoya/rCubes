@@ -16,7 +16,7 @@ rcubes = { version = "0.7", features = ["wave"] }
 use iced::widget::column;
 use rcubes::Element;
 use rcubes::theme::{Rgb, space};
-use rcubes::wave::{self, Beats, Hold, Mark, Peaks, Span};
+use rcubes::wave::{self, Beats, Hold, Mark, Part, Peaks, Pin, Span};
 
 struct Song {
     peaks: Peaks,
@@ -61,6 +61,26 @@ fn view(song: &Song) -> Element<'_, Message> {
     column![near, all].spacing(space::SMALL).into()
 }
 
+/// Loops that are stored, one of them held just now, and the place where the sound goes on after it.
+fn stored(song: &Song) -> Element<'_, Message> {
+    let part = |from, to, color, held| Part { from, to, color, held };
+    let parts = song.marks.windows(2).enumerate().map(|(at, two)| {
+        part(two[0].at, two[0].at + 2.0, two[0].color, at == 0)
+    });
+    let pins = song.marks.iter().map(|mark| Pin {
+        at: mark.at,
+        color: mark.color,
+        above: false,
+    });
+    wave::running("Sound", &song.peaks, song.at)
+        .mixed()
+        .parts(parts)
+        .pins(pins)
+        .also_at(Some(song.at + 1.5))
+        .on_hand(|_grip, hold| Message::Hold(hold))
+        .into()
+}
+
 fn update(song: &mut Song, message: Message) {
     match message {
         // The sound stops as long as it is held.
@@ -73,6 +93,12 @@ fn update(song: &mut Song, message: Message) {
     }
 }
 ```
+
+`stored` in the example shows parts, pins, a second place and one colour for each place:
+
+| Light | Dark |
+| --- | --- |
+| ![A waveform in mixed colours with two bars at its upper edge, small triangles and a dashed line](pictures/wave-parts-light.png) | ![The same in dark colours](pictures/wave-parts-dark.png) |
 
 ## The sound
 
@@ -90,10 +116,15 @@ Both make a `Wave`.
 | `.height(Length)` | 96 when it runs, 32 as a whole, without a call. `Length::Fill` takes all there is. |
 | `.marks(marks)` | Each `Mark` has a second, a colour and one to eight letters. A whole one shows no letters. |
 | `.span(Some(Span))` | A part that repeats. One that is off shows only its two ends. |
+| `.span_color(Rgb)` | Another colour for that part than the one of a warning |
+| `.parts(parts)` | Any number of `Part`s, each a thin bar with its own colour at the upper edge, such as loops that are stored. One that is `held` is twice as high. |
 | `.plain()` | One colour, not three |
+| `.mixed()` | One colour for each place, mixed from the three by how loud each is there |
 | `.bands([Rgb; 3])` | Your own colours for low, middle and high. Each is made lighter or darker where nobody could see it |
 | `.curve(function)` | How high a loudness is drawn, both from 0 to 1. With <code>&#124;loud&#124; loud * loud</code> quiet parts get lower and loud ones stay near the edge. |
 | `.pin(Some((second, Rgb)))` | One place with a small triangle at the lower edge, such as the one to go back to |
+| `.pins(pins)` | More such places, each a `Pin` with a second, a colour and whether it stands at the upper edge |
+| `.also_at(Some(second))` | A second place, with a dashed line, such as where the sound goes on after a loop |
 | `.flags_below()` | The flags of the marks stand at the lower edge |
 | `.tint(Rgb)` | Another colour than the accent. It is made lighter or darker where nobody could see it |
 
@@ -104,7 +135,10 @@ Only for a running one:
 | `.view(seconds)` | How much is in view, 8 without a call |
 | `.place(part)` | Where the line stands, from 0 at the left to 1, in the middle without a call |
 | `.beats(Beats)` | Lines at the beats, `Even` or `Each` at its own time. Where they are too close, only bars show, then only some of them. |
+| `.beats_from(function)` | The same when your program works them out: it gets the seconds in view and gives those that are in them |
 | `.on_hold(message)` | `Hold::Start`, `Hold::By(seconds)` and `Hold::End`, as if somebody held a record |
+| `.on_hand(message)` | The same with a `Grip`: whether it is the mouse or which finger, and the key of the wave. For several waves that are held at once |
+| `.key(number)` | Which sound it is, when another one can come to its place. A hand that holds the old one lets go then |
 | `.on_view(range, message)` | What the wheel asks for: other seconds in view |
 | `.on_mark(message)` | A click on a flag, with the number of the mark |
 
@@ -130,4 +164,5 @@ A running one has no keys. A whole one has:
 - It has no clock. Give it another `at` for each picture while the sound plays, and ask for the pictures in the program, for instance with `iced::window::frames`. At rest it paints nothing.
 - What is painted stays and is only moved. With a graphics card four of them run at once with hardly any work. Without one iced paints everything anew by the processor, and that does not reach 60 pictures a second.
 - What a hand does with a running one needs another way for people who use no mouse: a whole one below it, buttons or shortcuts.
+- A wave that leaves the view cannot say that a hand let go. If that can happen while it is held, ask `Hand::lets_go` for each event of the window.
 - For people who want less motion, give it an `at` that leaps from bar to bar.

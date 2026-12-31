@@ -111,6 +111,7 @@ Wherever nothing can be pressed, the bar moves the window. A double click there 
 | `.middle(block)` | In the middle of the window, as far as the other parts let it. Give it a width. `look::Field::in_bar()` makes a field low enough. |
 | `.part(block)` | At the right, before the buttons. Call it once for each. |
 | `.maximized(maximized)` | Whether the window has the whole screen. The button says "Restore" then. |
+| `.double_click(control)` | What a double click on the bar does: a `Control` or nothing. Else it maximizes. The system does not tell what somebody has chosen there, so let them choose it in your settings. |
 | `.controls(&left, &right)` | Which `Control`s stand at which side: `Minimize`, `Maximize`, `Close` |
 | `.room(width)` | Free room at the left, for the buttons of the system on a Mac |
 | `.look(look::TitleBar)` | Your own ground, buttons and distances, see [Look of your program](Look-of-your-program.md) |

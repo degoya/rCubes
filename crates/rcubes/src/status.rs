@@ -64,6 +64,14 @@ impl From<&str> for Sign {
 }
 
 impl Sign {
+    /// Room for the sign and for the ellipsis of its words.
+    fn least(&self) -> f32 {
+        let look = self.look.clone().unwrap_or_default();
+        let sign = if self.dot { look.dot } else { look.icon.0 };
+        let sign = self.kind.map_or(0.0, |_| sign + look.gap);
+        sign + look.text.map_or(16.0, |size| size.0)
+    }
+
     /// A dot instead of the icon. All dots have one shape, so only the words tell them apart for many
     /// people.
     #[must_use]
@@ -110,7 +118,8 @@ where
                 .into()
         });
         let paint = look.paint.clone();
-        let line = shortened(words.clone()).style(move |theme| iced_widget::text::Style {
+        let line = shortened(words.clone()).shaping(look.shaping);
+        let line = line.style(move |theme| iced_widget::text::Style {
             color: paint.style(theme, kind).words,
         });
         let line = match look.text {
@@ -142,6 +151,7 @@ pub struct StatusBar<'a, Message, Renderer = iced_widget::Renderer> {
     label: String,
     sign: Sign,
     parts: Vec<(At, Element<'a, Message, Renderer>)>,
+    one_line: bool,
     look: Option<look::StatusBar>,
 }
 
@@ -161,6 +171,7 @@ pub fn status_bar<'a, Message, Renderer>(
         label: label.into(),
         sign: sign.into(),
         parts: Vec::new(),
+        one_line: false,
         look: None,
     }
 }
@@ -198,6 +209,15 @@ impl<'a, Message, Renderer> StatusBar<'a, Message, Renderer> {
         self.with(At::Middle, part)
     }
 
+    /// Never gets a second line. The words are shortened however little is left for them, down to their
+    /// sign and the ellipsis. Where even that has no room beside the other parts, the last of these are
+    /// left out, whole.
+    #[must_use]
+    pub fn one_line(mut self) -> Self {
+        self.one_line = true;
+        self
+    }
+
     /// Draws it as the program does.
     #[must_use]
     pub fn look(mut self, look: look::StatusBar) -> Self {
@@ -216,10 +236,12 @@ where
             label,
             mut sign,
             mut parts,
+            one_line,
             look,
         } = bar;
         let look = look.unwrap_or_default();
         sign.look.get_or_insert(look.sign);
+        let least = one_line.then(|| sign.least());
         parts.push((At::Words, sign.into()));
         parts.sort_by_key(|(at, _)| *at);
         let (at, parts): (Vec<_>, Vec<_>) = parts.into_iter().unzip();
@@ -234,7 +256,7 @@ where
         let spacing = look.spacing;
         let line = Element::new(Placed {
             parts,
-            place: Box::new(move |lay, room| place(lay, room.width, &at, spacing)),
+            place: Box::new(move |lay, room| place(lay, room.width, &at, spacing, least)),
             keys,
             row: false,
             width: Length::Fill,
@@ -249,24 +271,44 @@ where
     }
 }
 
-/// All in one line, or the words above the others.
-fn place(lay: Lay<'_>, width: f32, at: &[At], spacing: f32) -> (Size, Vec<Point>) {
+/// All in one line, or the words above the others. With `least` it is always one line, and this is what
+/// the words keep.
+fn place(
+    lay: Lay<'_>,
+    width: f32,
+    at: &[At],
+    spacing: f32,
+    least: Option<f32>,
+) -> (Size, Vec<Point>) {
     let up_to = |width: f32| Limits::new(Size::ZERO, Size::new(width.max(0.0), f32::INFINITY));
     let words = at.iter().position(|at| *at == At::Words).unwrap_or(0);
     let from = |here: At| at.iter().position(|at| *at >= here).unwrap_or(at.len());
     let (centre, ends) = (from(At::Middle), from(At::End));
     let mut sizes: Vec<_> = (0..at.len()).map(|at| lay(at, up_to(width))).collect();
     let wide = |sizes: &[Size]| sizes.iter().map(|size| size.width + spacing).sum::<f32>();
+    // So many are there, and the words.
+    let mut there = at.len();
+    if let Some(least) = least {
+        let words_least = sizes[words].width.min(least);
+        while there > 0 && wide(&sizes) - spacing - sizes[words].width + words_least > width {
+            there -= 1;
+            if there != words {
+                let gone = lay(there, Limits::new(Size::ZERO, Size::ZERO));
+                // Nor is there a distance to it.
+                sizes[there] = Size::new(gone.width - spacing, gone.height);
+            }
+        }
+    }
     // Up to here go the words and what is beside them.
     let mut side = width - wide(&sizes[centre..]);
     let others = wide(&sizes[..centre]) - sizes[words].width - spacing;
-    if centre < ends {
+    if centre < ends.min(there) {
         // Both sides have the same room, unless one needs more.
         let half = (width - wide(&sizes[centre..ends]) - spacing) / 2.0;
         side = half.max(others + sizes[words].width.min(LEAST)).min(side);
     }
     let left = side - others;
-    if sizes[words].width > left && left >= LEAST {
+    if sizes[words].width > left && (least.is_some() || left >= LEAST) {
         sizes[words] = lay(words, up_to(left));
     }
     let mut places = vec![Point::ORIGIN; at.len()];
@@ -283,7 +325,7 @@ fn place(lay: Lay<'_>, width: f32, at: &[At], spacing: f32) -> (Size, Vec<Point>
         high
     };
     // Less than that is only rounding.
-    if sizes[words].width <= left + 0.01 {
+    if least.is_some() || sizes[words].width <= left + 0.01 {
         let end = width - (wide(&sizes[ends..]) - spacing).max(0.0);
         let all = sizes.iter().map(|size| size.height).fold(0.0, f32::max);
         let first: Vec<_> = (0..centre).collect();

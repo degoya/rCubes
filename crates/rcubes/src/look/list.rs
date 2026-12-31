@@ -1,6 +1,8 @@
 //! The look of a list.
 
-use iced_core::{Background, Border, Color, Padding, Point, Rectangle, Size, Theme, renderer};
+use iced_core::{
+    Background, Border, Color, Padding, Point, Rectangle, Size, Theme, mouse, renderer,
+};
 use iced_widget::scrollable;
 
 use super::{Drag, Focus, Paint};
@@ -21,7 +23,8 @@ pub struct RowStatus {
     pub odd: bool,
     /// It is the heading of a [section](crate::sections) that is held to be moved.
     pub held: bool,
-    /// It is a heading, and the hand that holds one is on it.
+    /// It is a heading, and the hand that holds one is on it, or a row of a [tree](crate::tree) that what is
+    /// in the hand would go into.
     pub goal: bool,
     /// Another name for it is being typed, in a field on it. The list has not the keyboard then.
     pub naming: bool,
@@ -147,6 +150,9 @@ pub struct List {
     pub(crate) begins: f32,
     pub(crate) heading: f32,
     pub(crate) whole_rows: bool,
+    /// A row that has not all its room at the bottom is not shown.
+    pub(crate) only_whole: bool,
+    pub(crate) pointer: Option<mouse::Interaction>,
     /// With Shift the wheel goes sideways, which a list does not.
     pub(crate) sideways: bool,
     pub(crate) edge: Padding,
@@ -290,6 +296,8 @@ impl List {
             begins: 0.0,
             heading: Density::default().row(),
             whole_rows: false,
+            only_whole: false,
+            pointer: None,
             sideways: false,
             edge: Padding::ZERO,
             on_release: false,
@@ -383,6 +391,21 @@ impl List {
     #[must_use]
     pub fn whole_rows(mut self) -> Self {
         self.whole_rows = true;
+        self
+    }
+
+    /// As [`whole_rows`](Self::whole_rows), and what is left of the room below the last whole row stays
+    /// empty.
+    #[must_use]
+    pub fn only_whole_rows(mut self) -> Self {
+        (self.whole_rows, self.only_whole) = (true, true);
+        self
+    }
+
+    /// The pointer over a row, such as a hand. What is in the row says it first.
+    #[must_use]
+    pub fn pointer(mut self, pointer: mouse::Interaction) -> Self {
+        self.pointer = Some(pointer);
         self
     }
 

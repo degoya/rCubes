@@ -48,6 +48,8 @@ pub(super) struct Head<'a, Of, Message, R> {
     left: f32,
     look: look::Head,
     on_columns: Option<Tell<'a, Of, Message>>,
+    pub tells_more: bool,
+    pub fixed_order: bool,
 }
 
 /// A width that is being dragged.
@@ -122,6 +124,8 @@ where
             left,
             look,
             on_columns,
+            tells_more: false,
+            fixed_order: false,
         }
     }
 
@@ -129,6 +133,10 @@ where
         if let Some(on_columns) = &self.on_columns {
             shell.publish(on_columns(event));
         }
+    }
+
+    fn takes_keys(&self) -> bool {
+        self.on_columns.is_some() && !self.titles.is_empty() && !self.look.keyless
     }
 
     fn find(&self, id: &Of) -> Option<usize> {
@@ -167,7 +175,7 @@ where
             _ => (at.checked_sub(1)?, true),
         };
         let title = self.titles.get(one)?;
-        (!is_rest(title)).then_some((one, right))
+        (!is_rest(title) && title.column.drags).then_some((one, right))
     }
 
     /// The borders that can be dragged: the place, and what they set.
@@ -192,6 +200,9 @@ where
     }
 
     fn move_to(&self, id: &Of, goal: usize, shell: &mut Shell<'_, Message>) {
+        if self.fixed_order {
+            return;
+        }
         let Some(at) = self.find(id) else {
             return;
         };
@@ -235,7 +246,7 @@ where
                 Named::Enter | Named::Space if title.column.sorts => {
                     self.tell(Event::Sort(id), shell);
                 }
-                Named::Delete if title.column.width.held(0.0).is_some() => {
+                Named::Delete if title.column.drags && title.column.width.held(0.0).is_some() => {
                     self.tell(Event::Width(id, None), shell);
                 }
                 Named::ContextMenu => self.menu(at, bounds, shell),
@@ -246,7 +257,8 @@ where
         } else if modifiers == Modifiers::SHIFT && way != 0.0 {
             // From what the program holds: in a narrow table it is shown narrower than that.
             let now = title.column.width.now().unwrap_or(title.width);
-            if let Some(width) = title.column.width.held(now + way * STEP) {
+            let width = title.column.width.held(now + way * STEP);
+            if let Some(width) = width.filter(|_| title.column.drags) {
                 self.tell(Event::Width(id, Some(width)), shell);
             }
         } else if modifiers == Modifiers::COMMAND && way != 0.0 {
@@ -327,7 +339,7 @@ where
             return true;
         }
         if let Some(press) = &mut state.press {
-            press.moves |= (to.x - press.from.x).abs() >= FAR;
+            press.moves |= !self.fixed_order && (to.x - press.from.x).abs() >= FAR;
             if press.moves {
                 shell.request_redraw();
             }
@@ -343,7 +355,10 @@ where
         bounds: Rectangle,
         shell: &mut Shell<'_, Message>,
     ) {
-        if state.grip.take().is_some() {
+        if let Some(grip) = state.grip.take() {
+            if grip.moved && self.tells_more {
+                self.tell(Event::Held(grip.id), shell);
+            }
             shell.capture_event();
         }
         if let Some(press) = state.press.take() {
@@ -405,7 +420,8 @@ where
     if let Some((sign, size)) = title.column.sign {
         // There is room for one of the two.
         let sign = container(arrow.unwrap_or_else(|| icon(sign, size))).center(Length::Fill);
-        let mut tip = Tooltip::new(sign, title.column.title.clone());
+        let words = title.column.tip.as_ref().unwrap_or(&title.column.title);
+        let mut tip = Tooltip::new(sign, words.clone());
         if let Some(look) = &look.tip {
             tip = tip.look(look.clone());
         }
@@ -430,7 +446,14 @@ where
     } else {
         row.push(words).push(arrow)
     };
-    row.into()
+    let Some(words) = &title.column.tip else {
+        return row.into();
+    };
+    let mut tip = Tooltip::new(row, words.clone());
+    if let Some(look) = &look.tip {
+        tip = tip.look(look.clone());
+    }
+    tip.into()
 }
 
 impl<Of, Message, R> Widget<Message, Theme, R> for Head<'_, Of, Message, R>
@@ -462,7 +485,7 @@ where
 
     fn diff(&self, tree: &mut Tree) {
         let state = tree.state.downcast_mut::<State<Of>>();
-        state.focused &= self.on_columns.is_some() && !self.titles.is_empty();
+        state.focused &= self.takes_keys();
         if self.on_columns.is_none() {
             // Nobody hears of the release then.
             state.grip = None;
@@ -511,7 +534,7 @@ where
     ) {
         let bounds = layout.bounds();
         let state = tree.state.downcast_mut::<State<Of>>();
-        if self.on_columns.is_some() && !self.titles.is_empty() {
+        if self.takes_keys() {
             operation.focusable(None, bounds, state);
         }
         if state.is_held() {
@@ -523,7 +546,7 @@ where
             let info = Info {
                 role: Role::Column,
                 label: title.column.title.clone(),
-                description: None,
+                description: title.column.tip.clone(),
                 state: access::State {
                     ascending: title.sorted,
                     position: Some((one + 1, count)),
@@ -597,6 +620,8 @@ where
                     if let Some(one) = over {
                         let id = self.titles[one].column.id.clone();
                         self.tell(Event::Menu { id, at }, shell);
+                    } else if self.tells_more {
+                        self.tell(Event::Beside { at }, shell);
                     }
                     shell.capture_event();
                 }

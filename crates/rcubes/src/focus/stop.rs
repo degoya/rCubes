@@ -55,6 +55,7 @@ pub struct Stop<'a, Message, Renderer = iced_widget::Renderer> {
     id: Option<Id>,
     letter: Option<char>,
     safe: bool,
+    passes: bool,
     look: Focus,
     live: Option<Rc<Live>>,
 }
@@ -79,6 +80,7 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
             id: None,
             letter: None,
             safe: false,
+            passes: false,
             look: Focus::default(),
             live: None,
         }
@@ -183,6 +185,14 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
     #[must_use]
     pub fn safe(mut self) -> Self {
         self.safe = true;
+        self
+    }
+
+    /// It is a part of a group whose focus is at another part with the same label. If it has the focus
+    /// still, the window gives it to that one.
+    #[must_use]
+    pub(crate) fn passes(mut self) -> Self {
+        self.passes = true;
         self
     }
 
@@ -386,6 +396,8 @@ pub(super) struct State {
     pub enabled: bool,
     pub letter: Option<char>,
     pub safe: bool,
+    /// See [`Stop::passes`].
+    pub passes: bool,
     /// Its letter was pressed: it presses itself with the next event it sees.
     pub armed: bool,
     /// The one that went down on it last. Another one that comes up says nothing about it.
@@ -509,6 +521,7 @@ where
             enabled: self.is_enabled(),
             letter: self.letter,
             safe: self.safe,
+            passes: self.passes,
             armed: false,
             finger: None,
             marked: None,
@@ -526,6 +539,7 @@ where
             enabled: self.is_enabled(),
             letter: self.letter,
             safe: self.safe,
+            passes: self.passes,
             armed: state.armed && same,
             finger: state.finger,
             marked: state.marked.take(),
@@ -557,6 +571,10 @@ where
                 // The field has the id.
                 operation.focusable(None, bounds, state);
             }
+        } else if self.passes && !state.focused {
+            // Another one speaks for it.
+            content.operate(child, layout, renderer, operation);
+            return;
         } else if state.enabled && is_reached {
             operation.focusable(id, bounds, state);
         }

@@ -79,6 +79,9 @@ With the keyboard, a ring lies in the gap:
 | `.stacked()` | The first part above the second one |
 | `.least(first, second)` | How small the parts may become. Without this they can go to nothing. |
 | `.most(first, second)` | How large they may become |
+| `.shares(0.1..=0.9)` | The least and the most that the first part may have as a share of the room. Where `least` and `most` say something else, they win. |
+| `.before(block, size)` | Stands between the first part and the border and is always so wide, or so high when the parts are stacked: an upright bar of buttons, for example. It moves with the border and does not count for the share. |
+| `.behind(block, size)` | The same between the border and the second part |
 | `.usual(at)` | Where a double click and Delete bring the border |
 | `.on_end(message)` | Comes once when a move is over. Store the place then, and not with each step. |
 | `.id(id)` | Lets an operation find the border |
@@ -102,6 +105,7 @@ The border is a stop between the two parts.
 - A split takes all the room there is. Give it a height in a page that scrolls.
 - When the window becomes too small, the parts give way, and your program is not told. Neither is it when somebody tries to move the border and it cannot go anywhere. With more room they are as before.
 - Where there is no room for both least sizes, the parts share it as those sizes do.
-- A finger takes the border also a little beside the gap.
+- What stands before or behind the border gives way last: first the two parts go to nothing.
+- A finger takes the border also a little beside the gap, but not on what stands before or behind it.
 - For a column that can be switched off or gives way, take a [Dock](Dock.md).
 - For three parts, put a split into another one. The least size of the part that holds the inner one has to have room for both parts in it and for the gap, which is 8 wide.

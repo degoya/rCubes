@@ -16,6 +16,8 @@
 //! # }
 //! ```
 
+use std::rc::Rc;
+
 use iced_core::text::Renderer;
 use iced_core::{Color, Font, Theme};
 use iced_widget::{Space, container};
@@ -24,7 +26,7 @@ use crate::Element;
 use crate::bar::{self, Act, Behind, Face, Items, Line, One, about, more_name, names};
 use crate::float::{Entry, Item, Menu, Tooltip};
 use crate::focus::{Marked, Stop};
-use crate::icon::Icon;
+use crate::icon::{Icon, Pictures};
 use crate::input::{Button, icon_button, split_button};
 use crate::look;
 use crate::theme::{Colors, Density, Role, space};
@@ -231,6 +233,16 @@ impl<Message> Toolbar<Message> {
         self
     }
 
+    /// Makes the [pictures](Button::picture) of its tools, in the bar and in its menus. In the bar they
+    /// are as large as its icons, so 48 dots in a bar with [`icon_size(48)`](Self::icon_size). Say
+    /// everything else about the bar before.
+    pub fn pictures<'a, R>(self, pictures: Pictures<'a, R>) -> Pictured<'a, Message, R> {
+        Pictured {
+            bar: self,
+            pictures,
+        }
+    }
+
     /// Draws it as the program does, instead of its [`density`](Self::density), its
     /// [`icon_size`](Self::icon_size) and its [frames](Self::framed). A button with a look of its own
     /// keeps that.
@@ -241,30 +253,36 @@ impl<Message> Toolbar<Message> {
     }
 }
 
+/// A [`Toolbar`] with the pictures of the program, made by [`Toolbar::pictures`].
+#[derive(Debug, Clone)]
+pub struct Pictured<'a, Message, Renderer = iced_widget::Renderer> {
+    bar: Toolbar<Message>,
+    pictures: Pictures<'a, Renderer>,
+}
+
 /// How all tools of a bar are drawn.
-#[derive(Clone)]
-struct Shape {
+struct Shape<'a, R> {
     framed: bool,
     density: Density,
     icon: f32,
     upright: bool,
     look: Option<look::Toolbar>,
+    pictures: Option<Pictures<'a, R>>,
 }
 
-impl Shape {
+impl<'a, R: Renderer<Font = Font> + 'a> Shape<'a, R> {
     fn tip(&self) -> look::Tooltip {
         let tip = self.look.as_ref().map(|look| look.tip.clone());
         tip.unwrap_or_default()
     }
 
-    fn hinted<'a, Message, R>(
+    fn hinted<Message>(
         &self,
         stop: Stop<'a, Act<Message>, R>,
         words: Option<String>,
     ) -> Face<'a, Message, R>
     where
         Message: Clone + 'a,
-        R: Renderer<Font = Font> + 'a,
     {
         let Some(words) = words else {
             return stop.into();
@@ -273,7 +291,7 @@ impl Shape {
         if self.upright { tip.beside() } else { tip }.into()
     }
 
-    fn hung<'a, Message, R>(
+    fn hung<Message>(
         &self,
         face: Face<'a, Message, R>,
         label: &str,
@@ -281,16 +299,15 @@ impl Shape {
     ) -> Face<'a, Message, R>
     where
         Message: Clone + 'a,
-        R: Renderer<Font = Font> + 'a,
     {
         self.drawn(Menu::new(face, label, items, Act::Close))
     }
 
-    fn drawn<'a, Message, R>(&self, menu: Menu<'a, Act<Message>, R>) -> Face<'a, Message, R>
+    fn drawn<Message>(&self, menu: Menu<'a, Act<Message>, R>) -> Face<'a, Message, R>
     where
         Message: Clone + 'a,
-        R: Renderer<Font = Font> + 'a,
     {
+        let menu = menu.maybe_pictures(self.pictures.clone());
         match self.look.as_ref().and_then(|look| look.menu.clone()) {
             Some(look) => menu.look(look),
             None => menu.density(self.density),
@@ -308,14 +325,13 @@ impl Shape {
     }
 
     /// The button behind which all is that has no room.
-    fn more<'a, Message, R>(
+    fn more<Message>(
         &self,
         words: &str,
         Behind { items, on, .. }: Behind<Message>,
     ) -> Face<'a, Message, R>
     where
         Message: Clone + 'a,
-        R: Renderer<Font = Font> + 'a,
     {
         let opens = Act::Open(more_name());
         let sign = self
@@ -343,7 +359,7 @@ impl Shape {
         self.hung(self.hinted(stop, Some(words.to_owned())), words, items)
     }
 
-    fn tool<'a, Message, R>(
+    fn tool<Message>(
         &self,
         name: u64,
         tool: &Pressed<Message>,
@@ -351,7 +367,6 @@ impl Shape {
     ) -> Face<'a, Message, R>
     where
         Message: Clone + 'a,
-        R: Renderer<Font = Font> + 'a,
     {
         let Pressed {
             button,
@@ -372,7 +387,7 @@ impl Shape {
         let items = opening.filter(|_| is_open).map(|opens| said(&opens.items));
         let button = self.dress(button.clone().map(Act::Say));
         let Some(opens) = opens else {
-            let stop = button.stop();
+            let stop = button.stop_with(self.pictures.as_ref());
             let stop = if keys.is_empty() {
                 stop
             } else {
@@ -387,11 +402,14 @@ impl Shape {
                 Some(look) => split.look(look),
                 None => split,
             };
-            return self.hung(split.into(), more, items);
+            return self.hung(split.shown(self.pictures.as_ref()), more, items);
         }
         let button = button.pressing(on_open.clone()).opening();
         let button = if is_open { button.on(true) } else { button };
-        let mut stop = button.stop().opens(on_open).expanded(is_open);
+        let mut stop = button
+            .stop_with(self.pictures.as_ref())
+            .opens(on_open)
+            .expanded(is_open);
         if is_open {
             stop.info.state.checked = None;
         }
@@ -399,7 +417,7 @@ impl Shape {
     }
 
     /// With the menu about it, where it has one.
-    fn about<'a, Message, R>(
+    fn about<Message>(
         &self,
         face: Face<'a, Message, R>,
         name: u64,
@@ -407,7 +425,6 @@ impl Shape {
     ) -> Face<'a, Message, R>
     where
         Message: Clone + 'a,
-        R: Renderer<Font = Font> + 'a,
     {
         if !has_any(&tool.about) {
             return face;
@@ -418,10 +435,9 @@ impl Shape {
         self.drawn(Menu::context(face, label, items, opens, Act::Close))
     }
 
-    fn line<'a, Message, R>(&self) -> Face<'a, Message, R>
+    fn line<Message>(&self) -> Face<'a, Message, R>
     where
         Message: 'a,
-        R: Renderer<Font = Font> + 'a,
     {
         let usual = self.density.control().max(self.icon + 2.0 * space::TINY);
         let (room, high, paint) = match &self.look {
@@ -474,6 +490,9 @@ where
     if let Some(icon) = told.icon {
         entry = entry.icon(icon);
     }
+    if let Some(number) = told.picture {
+        entry = entry.picture(number);
+    }
     if let Some((color, _)) = told.shows {
         entry = entry.swatch(Color::from(*color));
     }
@@ -508,6 +527,9 @@ fn entries<Message: Clone>(tool: &Tool<Message>) -> Items<Message> {
     if let Some(icon) = button.told().icon {
         all = all.icon(icon);
     }
+    if let Some(number) = button.told().picture {
+        all = all.picture(number);
+    }
     vec![all.into()]
 }
 
@@ -517,7 +539,27 @@ where
     R: Renderer<Font = Font> + 'a,
 {
     fn from(toolbar: Toolbar<Message>) -> Self {
-        let Toolbar {
+        toolbar.shown(None)
+    }
+}
+
+impl<'a, Message, R> From<Pictured<'a, Message, R>> for Element<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    fn from(Pictured { bar, pictures }: Pictured<'a, Message, R>) -> Self {
+        bar.shown(Some(pictures))
+    }
+}
+
+impl<Message> Toolbar<Message> {
+    fn shown<'a, R>(self, pictures: Option<Pictures<'a, R>>) -> Element<'a, Message, R>
+    where
+        Message: Clone + 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
+        let Self {
             label,
             more,
             tools,
@@ -527,7 +569,7 @@ where
             density,
             icon,
             look,
-        } = toolbar;
+        } = self;
         let spacing = look.as_ref().map_or(space::TINY, |look| look.spacing);
         let shape = Shape {
             framed,
@@ -535,7 +577,9 @@ where
             icon,
             upright,
             look,
+            pictures,
         };
+        let shape = Rc::new(shape);
         let last = apart.len();
         let tools: Vec<_> = tools.into_iter().chain(apart).collect();
         let names = names(tools.iter().map(Tool::label));
@@ -551,7 +595,7 @@ where
                 }
                 Kind::Line => (true, false, false),
             };
-            let (own, shape) = (tool.clone(), shape.clone());
+            let (own, shape) = (tool.clone(), Rc::clone(&shape));
             One {
                 name,
                 is_line,

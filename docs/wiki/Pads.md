@@ -66,6 +66,7 @@ const COLORS: [Rgb; 3] = [
 | `.on_hold(message)` | The place of the key in the list, and `true` when it goes down or `false` when it comes up. Without it all are disabled. |
 | `.on_other(message)` | A second thing to do with a key, such as to clear it or to open a menu |
 | `.long_hold()` | To hold a key for more than half a second does the second thing, too |
+| `.shift_holds()` | Shift and a click hold the key, too, and do no second thing |
 | `.height(points)` | How high a key is, 56 without a call and at least 36, or 28 with its number alone |
 | `.look(look::Pads)` | Your own style. With `number(size)` only the number shows, large and in the middle. See [Look of your program](Look-of-your-program.md) |
 

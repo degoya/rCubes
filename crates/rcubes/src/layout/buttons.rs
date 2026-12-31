@@ -8,6 +8,7 @@ use super::placed::Placed;
 use crate::Element;
 use crate::focus::Marked;
 use crate::input::{self, Button, Kind};
+use crate::look;
 use crate::theme::{Density, space};
 
 /// Rounding of the widths.
@@ -31,6 +32,8 @@ pub struct Buttons<Message> {
     density: Density,
     /// Why what it is for cannot be done now.
     pub(super) why: Option<String>,
+    /// How the program draws what the window is for, the same where something is lost, and the others.
+    pub(super) looks: Option<Box<[look::Button; 3]>>,
 }
 
 impl<Message> Default for Buttons<Message> {
@@ -45,6 +48,7 @@ impl<Message> Default for Buttons<Message> {
             apart: Vec::new(),
             density: Density::default(),
             why: None,
+            looks: None,
         }
     }
 }
@@ -135,6 +139,17 @@ where
         let count = answers.len();
         let all = answers.into_iter().chain(buttons.apart).enumerate();
         let parts = all.map(|(at, button)| {
+            let button = match &buttons.looks {
+                Some(looks) => {
+                    let which = match button.kind {
+                        Kind::Main => 0,
+                        Kind::Danger => 1,
+                        Kind::Secondary | Kind::Quiet => 2,
+                    };
+                    button.look_or(|| looks[which].clone())
+                }
+                None => button,
+            };
             let mut stop = button.density(buttons.density).stop();
             if stop.info.state.disabled && deed.contains(&at) {
                 stop.info.description.clone_from(&buttons.why);

@@ -2,20 +2,28 @@
 //!
 //! The program keeps what is open and gives the rows that are to be seen, each with its [`Level`];
 //! [`open_rows`] finds them. All else is as in a [`List`]: only the rows in sight are built, and what is
-//! chosen stays when rows come and go.
+//! chosen stays when rows come and go. Rows can be moved into each other, and a row that does not exist
+//! yet can get its name in the tree.
+
+mod draft;
+mod spot;
 
 use std::rc::Rc;
 
 use iced_core::alignment::Vertical;
 use iced_core::widget::Id;
-use iced_core::{Font, Length, Theme, text};
+use iced_core::{Font, Length, Padding, Theme, text};
 use iced_widget::{Row, container, space};
 
 use crate::Element;
 use crate::icon::{Icon, icon};
-use crate::list::{Chosen, Event, Keys, List, Rename, Sight};
+use crate::list::{Chosen, Event, Heights, Keys, List, Nested, Rename, Scrolled, Sight};
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::{Colors, Density, Role};
+
+pub use draft::Draft;
+pub use spot::Spot;
+pub(crate) use spot::{Aim, Mark, Stand, Step, end_of};
 
 /// Where a row of a tree stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,6 +65,7 @@ pub struct Tree<'a, Key, Message, Renderer = iced_widget::Renderer> {
     level: Rc<dyn Fn(usize) -> Level + 'a>,
     sign: Option<Build<'a, Message, Renderer>>,
     shape: look::Tree,
+    draft: Option<Draft<'a, Message, Renderer>>,
 }
 
 impl<'a, Key, Message, Renderer> Tree<'a, Key, Message, Renderer> {
@@ -74,6 +83,7 @@ impl<'a, Key, Message, Renderer> Tree<'a, Key, Message, Renderer> {
             level: Rc::new(level),
             sign: None,
             shape: look::Tree::default(),
+            draft: None,
         }
     }
 
@@ -95,6 +105,81 @@ impl<'a, Key, Message, Renderer> Tree<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn on_sight(self, on_sight: impl Fn(Sight) -> Message + 'a) -> Self {
         self.with(|list| list.on_sight(on_sight))
+    }
+
+    /// As [`List::on_scroll`].
+    #[must_use]
+    pub fn on_scroll(self, on_scroll: impl Fn(Scrolled) -> Message + 'a) -> Self {
+        self.with(|list| list.on_scroll(on_scroll))
+    }
+
+    /// The tree stays where it is when the cursor goes out of sight, as [`List::stays`].
+    #[must_use]
+    pub fn stays(self) -> Self {
+        self.with(List::stays)
+    }
+
+    /// As [`List::keeps_choice`]: a right click chooses nothing.
+    #[must_use]
+    pub fn keeps_choice(self) -> Self {
+        self.with(List::keeps_choice)
+    }
+
+    /// As [`List::tells_beside`].
+    #[must_use]
+    pub fn tells_beside(self) -> Self {
+        self.with(List::tells_beside)
+    }
+
+    /// The rows can be dragged to another place, with the pointer or with a finger that stays on one
+    /// first: into another row, and before or behind it. All chosen ones go together, each with what is in
+    /// it. Below the last row they go to the end of the outermost level. Alt with an arrow moves them, too.
+    ///
+    /// `may` says whether these rows may go to this [`Spot`]. It is asked for every picture while something
+    /// is dragged, so it should not look through everything. Say no to a parent that can hold nothing, or
+    /// any row could go into any other one. A row is never offered itself or what is in it.
+    ///
+    /// The program moves them when it hears of [`Event::Nest`], for example with [`Spot::bring`]. A closed
+    /// row on which the hand rests is asked to open with [`Event::Turn`].
+    #[must_use]
+    pub fn sortable(mut self, may: impl Fn(&[Key], &Spot<Key>) -> bool + 'a) -> Self {
+        let moves = &mut self.list.moves;
+        moves.sorts = true;
+        let words = moves.nested.take().and_then(|nested| nested.words);
+        let may = Rc::new(may);
+        moves.nested = Some(Nested { may, words });
+        self
+    }
+
+    /// The words at the pointer while rows are dragged, from the rows and the spot where they would go: that
+    /// this one goes into that one. Without it they are the name of the row, and how many more there are.
+    /// Call it after [`sortable`](Self::sortable), it does nothing without that.
+    #[must_use]
+    pub fn drag_words(mut self, words: impl Fn(&[Key], &Spot<Key>) -> String + 'a) -> Self {
+        if let Some(nested) = &mut self.list.moves.nested {
+            nested.words = Some(Rc::new(words));
+        }
+        self
+    }
+
+    /// A row that does not exist yet, with a field for its name, as long as the program gives it.
+    #[must_use]
+    pub fn draft(mut self, draft: Option<Draft<'a, Message, Renderer>>) -> Self {
+        self.draft = draft;
+        self
+    }
+
+    /// How high the rows are, else as the density or the look has them. As [`List::heights`].
+    #[must_use]
+    pub fn heights(self, heights: impl Into<Heights<'a>>) -> Self {
+        self.with(|list| list.heights(heights))
+    }
+
+    /// How far a click stays away from the edges of single rows, as [`List::row_edge`]. The sign that opens
+    /// and closes a row still takes one there.
+    #[must_use]
+    pub fn row_edge(self, edge: impl Fn(usize) -> Padding + 'a) -> Self {
+        self.with(|list| list.row_edge(edge))
     }
 
     /// What stands there while there are no rows.
@@ -227,6 +312,7 @@ where
             level,
             sign,
             shape,
+            draft,
         } = tree;
         list.tree = Some((shape, Rc::clone(&level)));
         let row = std::mem::replace(&mut list.row, Box::new(|_| space().into()));
@@ -234,6 +320,10 @@ where
             let sign = sign.as_ref().map(|sign| sign(at));
             behind(shape, level(at), sign, row(at)).into()
         });
+        if let Some(draft) = draft {
+            let (at, draft) = draft.drafted(shape);
+            list = list.insert(at, draft);
+        }
         list.into()
     }
 }

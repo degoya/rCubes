@@ -76,6 +76,41 @@ pub(super) fn leads_over(
     Some(to.min(last))
 }
 
+/// The same for `len` rows that go down and on in the next column, `rows` in each.
+pub(super) fn leads_across(
+    key: &Key,
+    from: Option<usize>,
+    len: usize,
+    rows: usize,
+) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    let Key::Named(key) = key else {
+        return None;
+    };
+    let page = rows.saturating_sub(1).max(1);
+    let to = match (key, from) {
+        (Named::Home, _) => 0,
+        (Named::End, _) | (Named::ArrowUp, None) => last,
+        (
+            Named::ArrowDown
+            | Named::ArrowLeft
+            | Named::ArrowRight
+            | Named::PageDown
+            | Named::PageUp,
+            None,
+        ) => 0,
+        (Named::ArrowDown, Some(at)) => at + 1,
+        (Named::ArrowUp, Some(at)) => at.saturating_sub(1),
+        (Named::ArrowLeft, Some(at)) => at.checked_sub(rows).unwrap_or(at),
+        (Named::ArrowRight, Some(at)) if at / rows < last / rows => at + rows,
+        (Named::ArrowRight, Some(at)) => at,
+        (Named::PageDown, Some(at)) => at + page,
+        (Named::PageUp, Some(at)) => at.saturating_sub(page),
+        _ => return None,
+    };
+    Some(to.min(last))
+}
+
 /// The letters written one after the other to get to a row.
 #[derive(Debug, Default)]
 pub(super) struct Written {

@@ -1,10 +1,12 @@
-use iced::widget::{column, row, text};
+use iced::widget::{column, image, row, text};
 use iced::{Center, Font};
 use rcubes::Element;
-use rcubes::icon::{Glyph, Icon, icon, labelled};
+use rcubes::icon::{Glyph, Icon, Pictures, icon, labelled};
+use rcubes::image::Handle;
 use rcubes::input;
 use rcubes::text::{Cut, shortened};
 use rcubes::theme::space;
+use rcubes::toolbar::{Tool, toolbar};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Message {
@@ -34,6 +36,24 @@ const OWN: Glyph = Glyph {
 
 fn own_icon<'a>() -> Element<'a, Message> {
     labelled(OWN, 16, "Mix").into()
+}
+
+/// The icons of other programs, which this one has loaded, in a bar and in the menu of what has no room.
+fn programs(icons: &[Handle]) -> Element<'_, Message> {
+    let pictures = Pictures::new(|number, size| {
+        let icon = usize::try_from(number).ok().and_then(|at| icons.get(at));
+        let icon = icon.map(|icon| image(icon.clone()).width(size).height(size));
+        iced::widget::container(icon).into()
+    });
+    let program = |(number, name)| {
+        let button = input::icon_button(Icon::Open, name, Some(Message::Open));
+        Tool::new(button.picture(number))
+    };
+    let all = (0..).zip(["Painter", "Player", "Mail"]).map(program);
+    toolbar("Programs", "More programs", all)
+        .icon_size(32)
+        .pictures(pictures)
+        .into()
 }
 
 // Below: only for the picture and the test.
@@ -84,8 +104,32 @@ fn example(_: &Vec<Message>) -> Element<'_, Message> {
     framed(view("Minutes of the meeting on Monday.docx"))
 }
 
+/// A round spot, a pointed one and a square, each in a colour of its own.
+fn invented() -> &'static [Handle] {
+    static ALL: std::sync::LazyLock<Vec<Handle>> = std::sync::LazyLock::new(|| {
+        let colors = [[200, 80, 40], [40, 130, 90], [70, 90, 200]]; // fixed-colour: invented icons
+        let one = |(kind, [r, g, b]): (usize, [u8; 3])| {
+            let dots = (0..64 * 64).flat_map(|at: i32| {
+                let (x, y) = (at % 64 - 32, at / 64 - 32);
+                let is_in = match kind {
+                    0 => x * x + y * y < 900,
+                    1 => x > -24 && x.abs() < 26 && y.abs() * 2 < 26 - x,
+                    _ => x.abs() < 28 && y.abs() < 20,
+                };
+                [r, g, b, if is_in { 255 } else { 0 }]
+            });
+            Handle::from_rgba(64, 64, dots.collect::<Vec<u8>>())
+        };
+        colors.into_iter().enumerate().map(one).collect()
+    });
+    &ALL
+}
+
 pub fn pictures(shoot: &mut Shoot) {
     shoot.take("icons", || open(example, (310.0, 172.0)));
+    shoot.take("icons-pictures", || {
+        open(|_| framed(programs(invented())), (190.0, 80.0))
+    });
     shoot.take("icons-all", || open(|_| framed(every()), (480.0, 740.0)));
 }
 

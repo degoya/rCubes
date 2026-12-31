@@ -19,6 +19,10 @@ use super::place::{Gap, Place};
 use super::{Event, List};
 use crate::text::{Cut, shorten};
 
+mod nest;
+
+pub(crate) use nest::Nested;
+
 /// How far the pointer slips in a click before the row is dragged.
 pub(crate) const SLIP: f32 = 5.0;
 /// A finger that rests so long on a row takes it.
@@ -109,6 +113,8 @@ pub(crate) struct Moves<'a, Key> {
     /// It takes what is in the hand.
     pub takes: Option<&'a Hand>,
     pub words: Option<Words<'a, Key>>,
+    /// They are the rows of a tree, which go into each other.
+    pub nested: Option<Nested<'a, Key>>,
 }
 
 impl<Key> Default for Moves<'_, Key> {
@@ -118,6 +124,7 @@ impl<Key> Default for Moves<'_, Key> {
             gives: None,
             takes: None,
             words: None,
+            nested: None,
         }
     }
 }
@@ -126,6 +133,7 @@ impl<Key> Clone for Moves<'_, Key> {
     fn clone(&self) -> Self {
         Self {
             words: self.words.clone(),
+            nested: self.nested.clone(),
             ..*self
         }
     }
@@ -134,6 +142,8 @@ impl<Key> Clone for Moves<'_, Key> {
 /// The rows of this list that are in the hand.
 pub(super) struct Carried<Key> {
     keys: Vec<Key>,
+    /// Their numbers.
+    rows: Vec<usize>,
     /// The same, to find one.
     all: BTreeSet<Key>,
     /// Where the first and the last one are, of how many rows of the list.
@@ -155,6 +165,7 @@ pub(super) struct Sort<Key> {
     still: Option<Point>,
     /// Since when a finger rests on a row, or a handle is held.
     pub rests: Option<Instant>,
+    opens: nest::Rest<Key>,
     /// Where the finger is that holds something, because the pointer may be at another one.
     at: Option<mouse::Cursor>,
 }
@@ -168,6 +179,7 @@ impl<Key> Default for Sort<Key> {
             scrolled: None,
             still: None,
             rests: None,
+            opens: None,
             at: None,
         }
     }
@@ -314,6 +326,10 @@ where
         cursor: mouse::Cursor,
     ) -> (Option<usize>, Option<usize>) {
         let carried = state.sort.carried.as_ref();
+        if self.moves.nested.is_some() {
+            let into = carried.and_then(|carried| self.goes_into(carried, places, cursor));
+            return (None, into);
+        }
         carried
             .filter(|_| self.pressed.is_some())
             .map_or((None, None), |carried| {
@@ -379,11 +395,14 @@ where
     fn carry(&self, all: BTreeSet<Key>) -> Option<Carried<Key>> {
         let len = self.keys.len();
         let rows = (0..len).filter_map(|row| Some((row, self.keys.get(row)?)));
-        let (rows, keys): (Vec<_>, Vec<_>) = rows.filter(|(_, key)| all.contains(key)).unzip();
+        let mut is_out = self.outermost();
+        let rows = rows.filter(|(row, key)| all.contains(key) && is_out(*row));
+        let (rows, keys): (Vec<_>, Vec<_>) = rows.unzip();
         Some(Carried {
             ends: (*rows.first()?, *rows.last()?),
             all: keys.iter().cloned().collect(),
             keys,
+            rows,
             len,
         })
     }
@@ -508,6 +527,9 @@ where
                 self.let_go_on(state, carried, goal, shell);
             }
             return cursor.is_over(places.rows);
+        }
+        if self.moves.nested.is_some() {
+            return self.drop_nested(state, carried, (places, cursor), shell);
         }
         let gap = self.gap(places, cursor).filter(|_| self.moves.sorts);
         if !gap.is_some_and(|gap| self.bring(state, carried, gap, shell)) {
@@ -682,6 +704,7 @@ where
         {
             state.sort.still = None;
         }
+        self.open_under(state, now, (places, cursor), shell);
         // On its way from elsewhere it does not scroll the list.
         let guest = self.guest().is_some() && self.gap(places, cursor).is_some();
         // Beside it the row may be on its way to another list.
@@ -711,8 +734,8 @@ where
                 x: 0.0,
                 y: -speed * passed,
             };
-            let by = state.wheel.turn(way, 1.0, places.extent.step);
-            Self::scroll(state, places, state.offset + by, shell);
+            let by = state.wheel.turn(way, 1.0, self.step(&places.extent));
+            self.scroll_by(state, places, by, shell);
         }
         shell.request_redraw();
     }
@@ -725,6 +748,9 @@ where
         modifiers: Modifiers,
         shell: &mut Shell<'_, Message>,
     ) -> bool {
+        if modifiers == Modifiers::ALT && self.moves.nested.is_some() {
+            return self.nest_key(state, key, shell);
+        }
         let named = |named| *key == Pressed::Named(named);
         if modifiers == Modifiers::ALT && self.moves.sorts {
             let plan = self.plan();
@@ -830,7 +856,10 @@ where
             let goal = self.goal(places, cursor);
             return goal.map(|_| mouse::Interaction::Grabbing);
         }
-        let takes = if own {
+        let carried = state.sort.carried.as_ref();
+        let takes = if let Some(carried) = carried.filter(|_| self.moves.nested.is_some()) {
+            self.aim(carried, places, cursor).is_some()
+        } else if own {
             self.moves.sorts && self.gap(places, cursor).is_some()
         } else {
             self.target(places, cursor).is_some()
@@ -901,6 +930,14 @@ where
             let number = self.gap(places, cursor).map_or(0, |gap| gap.row) + 1;
             return Some(format!("{number}   {name}"));
         };
+        if let Some(nested) = &self.moves.nested {
+            let aim = self.aim(carried, places, cursor)?;
+            let words = nested.words.as_ref();
+            let words = words.map(|words| words(&carried.keys, &self.spot_of(&aim)));
+            // It is looked for again with the next event.
+            let name = || shortened((self.name)(carried.ends.0), carried.keys.len());
+            return Some(words.unwrap_or_else(name));
+        }
         let gap = self.gap(places, cursor)?;
         if let Some(words) = &self.moves.words {
             return Some(words(&carried.keys, &self.place(gap)?));
@@ -957,10 +994,11 @@ where
             renderer.fill_quad(quad, color);
         };
         let rows = places.rows.intersection(viewport).unwrap_or_default();
+        let along = self.along(state.sort.carried.as_ref());
         renderer.with_layer(rows, |renderer| {
             for slot in &state.slots {
                 if let Slot::Row(row, key) = slot
-                    && self.is_away(state, key)
+                    && (self.is_away(state, key) || along.iter().any(|away| away.contains(row)))
                     && let Some((y, height)) = row_at(*row)
                 {
                     let bounds = Rectangle {
@@ -983,6 +1021,11 @@ where
                 && carried.is_none()
                 && matches!(self.target(places, cursor), Some(Place::Alone));
             let moves = match (gap, carried) {
+                (Some(_), Some(carried)) if self.moves.nested.is_some() => {
+                    let at = (places, cursor);
+                    self.draw_aim(renderer, carried, at, seen.y, style.line);
+                    false
+                }
                 (Some(gap), Some(carried)) => self.moves.sorts && !self.rests(carried, gap),
                 (Some(_), None) => true,
                 (None, _) => false,
@@ -1011,7 +1054,7 @@ where
                     Rectangle::new(Point::new(area.x, y - knob / 2.0), Size::new(knob, knob));
                 fill(renderer, knob, knob.width / 2.0, style.line);
             }
-            if carried.is_some() && !self.moves.sorts {
+            if look.wordless || carried.is_some() && !self.moves.sorts {
                 return;
             }
             let Some((words, at)) = self.words(state, places, cursor).zip(cursor.position()) else {

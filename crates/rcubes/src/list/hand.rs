@@ -10,9 +10,10 @@ use iced_core::{Clipboard, Event as Input, Layout, Point, Rectangle, Shell, Vect
 
 use super::bar::{Extent, Hit};
 use super::cells::Remembered as Celled;
-use super::keys::{Written, leads, leads_over};
+use super::keys::{Written, leads, leads_across, leads_over};
 use super::rename::Remembered;
 use super::sort::Sort;
+use super::top::{Told, farthest};
 use super::wheel::{NOTCH, Wheel};
 use super::{Event, List, Scrolled, Sight};
 use crate::clock::Click;
@@ -30,6 +31,8 @@ pub(super) enum Slot<Key> {
     Empty,
     /// What stands below the rows.
     Foot,
+    /// The row that does not exist yet, by the one that it is in.
+    Draft(Option<Key>),
 }
 
 impl<Key: PartialEq> Slot<Key> {
@@ -86,7 +89,10 @@ pub(super) struct State<Key> {
     /// How far it is scrolled, as told last.
     scrolled: Option<Scrolled>,
     /// What was told of them last.
-    told: Option<(Sight, Vec<Key>)>,
+    sight: Option<(Sight, Vec<Key>)>,
+    pub told: Told,
+    /// How high the part in sight was when the rows were laid out last.
+    pub page: f64,
     pub over: Option<Key>,
     pub over_thumb: bool,
     /// The finger that holds the thumb, or the pointer, and where on it.
@@ -97,6 +103,7 @@ pub(super) struct State<Key> {
     pub touch: Option<Touch<Key>>,
     pub sort: Sort<Key>,
     pub renames: Remembered<Key>,
+    pub drafts: super::draft::Remembered<Key>,
     pub cells: Celled<Key>,
     /// The last that was heard of was a finger: no pointer is where it was.
     by_finger: bool,
@@ -109,7 +116,9 @@ impl<Key> State<Key> {
         Self {
             who,
             scrolled: None,
-            told: None,
+            sight: None,
+            told: Told::default(),
+            page: 0.0,
             focused: false,
             offset: 0.0,
             wished: None,
@@ -126,6 +135,7 @@ impl<Key> State<Key> {
             touch: None,
             sort: Sort::default(),
             renames: Remembered::default(),
+            drafts: None,
             cells: Celled::default(),
             by_finger: false,
             wheel: Wheel::default(),
@@ -136,6 +146,7 @@ impl<Key> State<Key> {
     fn go(&mut self, to: f64) {
         self.offset = to;
         (self.top, self.wished) = (None, None);
+        self.told.ask();
     }
 }
 
@@ -220,15 +231,33 @@ where
         let bar = &self.look.bar;
         let plan = self.plan();
         let height = (bounds.height - 2.0 * vertical).max(0.0);
-        let mut page = f64::from(height);
+        let width = (bounds.width - 2.0 * horizontal).max(0.0);
+        let mut page = if self.is_across() {
+            f64::from((width - bar.room()).max(0.0))
+        } else {
+            f64::from(height)
+        };
         // Words between two dots are blurred.
-        let mut step = 1.0;
-        if self.look.whole_rows {
+        let (mut step, mut total) = (1.0, plan.total());
+        if self.stops() && total > page {
+            let (row, gap) = (
+                plan.rows.usual(),
+                if self.is_across() {
+                    -plan.around.1
+                } else {
+                    0.0
+                },
+            );
+            let end = farthest(&plan, page);
+            page = (((page + gap) / row + 0.01).floor() * row - gap).max(row.min(page));
+            // So it ends where it is to stand last.
+            (step, total) = (0.0, end + page);
+        } else if self.look.whole_rows {
             step = plan.rows.at(0);
             // What is left of a row does not count, or the end would cut the one at the top.
             page = ((page / step + 0.01).floor() * step).max(step.min(page));
         }
-        let offset = if self.look.whole_rows {
+        let offset = if self.look.whole_rows || self.stops() {
             offset
         } else {
             // The end may lie between two dots, and so may what the program asks for.
@@ -237,7 +266,7 @@ where
         let extent = Extent {
             offset,
             page,
-            total: plan.total(),
+            total,
             step,
             least: bar.least,
         }
@@ -251,8 +280,12 @@ where
             rows: Rectangle {
                 x: bounds.x + horizontal,
                 y: bounds.y + vertical,
-                width: (bounds.width - 2.0 * horizontal - room).max(0.0),
-                height,
+                width: (width - room).max(0.0),
+                height: if self.look.only_whole && !self.is_across() {
+                    height.min(page as f32)
+                } else {
+                    height
+                },
             },
             track: Rectangle {
                 x: bounds.x + bounds.width - bar.right - bar.width,
@@ -278,6 +311,9 @@ where
     pub(super) fn row_at(&self, places: &Places, at: Point) -> Option<usize> {
         if !places.rows.contains(at) {
             return None;
+        }
+        if self.is_across() {
+            return self.across_at(places, at);
         }
         let (plan, y) = (self.plan(), places.inside(at.y));
         let (line, x) = (plan.row_at(y)?, at.x - places.rows.x);
@@ -353,7 +389,8 @@ where
             (Named::ArrowRight, Some(false)) => return self.turned(row, true, shell),
             (Named::ArrowLeft, Some(true)) => return self.turned(row, false, shell),
             (Named::ArrowRight, _) => {
-                let next = Some(row + 1).filter(|row| *row < self.keys.len());
+                let next =
+                    Some(self.past_draft(row + 1, from)).filter(|row| *row < self.keys.len());
                 next.filter(|row| level(*row).depth > depth)
             }
             _ => (0..row).rev().find(|row| level(*row).depth < depth),
@@ -384,7 +421,7 @@ where
         let now = Scrolled {
             offset: places.extent.offset as f32,
             height: places.rows.height,
-            total: places.extent.total as f32,
+            total: self.plan().total() as f32,
         };
         if state.scrolled != Some(now) {
             state.scrolled = Some(now);
@@ -410,9 +447,9 @@ where
         };
         // Others may stand at the same places.
         let keys = built.map(|(_, key)| key);
-        let told = state.told.as_ref();
+        let told = state.sight.as_ref();
         if !told.is_some_and(|(before, those)| *before == sight && those.iter().eq(keys.clone())) {
-            state.told = Some((sight.clone(), keys.cloned().collect()));
+            state.sight = Some((sight.clone(), keys.cloned().collect()));
             shell.publish(on_sight(sight));
         }
     }
@@ -435,14 +472,16 @@ where
     }
 
     pub(super) fn scroll(
+        &self,
         state: &mut State<Key>,
         places: &Places,
         to: f64,
         shell: &mut Shell<'_, Message>,
     ) {
-        let to = places.extent.held(to);
+        let to = self.stand_at(&places.extent, to);
         state.wished = None;
         if to != state.offset {
+            state.told.ask();
             state.offset = to;
             state.top = None;
             shell.invalidate_layout();
@@ -621,6 +660,9 @@ where
             Input::Mouse(mouse::Event::WheelScrolled { delta })
                 if cursor.is_over(self.whole(places)) =>
             {
+                if self.ways.top.is_some() && state.modifiers.command() {
+                    return false;
+                }
                 let notch = self.look.notch.map(f64::from);
                 let notch = notch.unwrap_or_else(|| self.plan().rows.at(0) * NOTCH);
                 let delta = match *delta {
@@ -638,8 +680,8 @@ where
                     // To the side: what is around the list may scroll.
                     return false;
                 }
-                let by = state.wheel.turn(delta, notch, extent.step);
-                Self::scroll(state, places, state.offset + by, shell);
+                let by = state.wheel.turn(delta, notch, self.step(extent));
+                self.scroll_by(state, places, by, shell);
                 true
             }
             Input::Mouse(mouse::Event::ButtonPressed(Button::Left)) => {
@@ -657,7 +699,7 @@ where
                 };
                 if let Some(at) = cursor.land().position() {
                     let to = extent.offset_at(track.height, at.y - track.y - grip);
-                    Self::scroll(state, places, to, shell);
+                    self.scroll(state, places, to, shell);
                 }
                 true
             }
@@ -685,10 +727,10 @@ where
                 let middle = extent.thumb(track.height).1 / 2.0;
                 state.grip = Some((by, middle));
                 let to = extent.offset_at(track.height, y - track.y - middle);
-                Self::scroll(state, places, to, shell);
+                self.scroll(state, places, to, shell);
             }
-            Hit::Above => Self::scroll(state, places, extent.page_back(), shell),
-            Hit::Below => Self::scroll(state, places, extent.page_on(), shell),
+            Hit::Above => self.scroll(state, places, extent.page_back(), shell),
+            Hit::Below => self.scroll(state, places, extent.page_on(), shell),
         }
         shell.request_redraw();
     }
@@ -729,7 +771,7 @@ where
                 };
                 if let Some(at) = cursor.land().position() {
                     let to = extent.offset_at(track.height, at.y - track.y - grip);
-                    Self::scroll(state, places, to, with.shell);
+                    self.scroll(state, places, to, with.shell);
                 }
                 true
             }
@@ -792,6 +834,16 @@ where
         }
         let Some(row) = self.row_at(places, at) else {
             state.click = None;
+            let is_button = matches!(button, Button::Left | Button::Right);
+            if self.ways.tells_beside && is_button && places.rows.contains(at) {
+                let right = button == Button::Right;
+                let is_heading = self.plan().heading_at(places.inside(at.y)).is_some();
+                if self.heading.is_none() || !is_heading {
+                    self.tell(Event::Beside { at, right }, shell);
+                    shell.capture_event();
+                    return;
+                }
+            }
             if self.heading.is_some()
                 && button == Button::Left
                 && let Some(group) = self.plan().heading_at(places.inside(at.y))
@@ -855,7 +907,7 @@ where
             }
             Button::Right => {
                 state.click = None;
-                self.menu(key, at, shell);
+                self.menu(row, key, at, shell);
                 shell.capture_event();
             }
             _ => {}
@@ -879,8 +931,12 @@ where
     }
 
     /// The menu is about all chosen rows when the row is one of them, else about the row alone.
-    fn menu(&self, key: Key, at: Point, shell: &mut Shell<'_, Message>) {
-        if self.pressed.is_none() && self.cells.is_none() && !self.chosen.contains(&key) {
+    fn menu(&self, row: usize, key: Key, at: Point, shell: &mut Shell<'_, Message>) {
+        if self.pressed.is_none()
+            && self.cells.is_none()
+            && !self.ways.keeps_choice
+            && !self.is_chosen(row, &key)
+        {
             let click = Event::Click {
                 key: key.clone(),
                 ctrl: false,
@@ -931,8 +987,12 @@ where
             let y = places.seen(below.unwrap_or(0.0));
             let (top, end) = (places.rows.y, places.rows.y + places.rows.height);
             let left = left + self.look.sides;
-            let at = Point::new(places.rows.x + left, y.clamp(top, end));
-            self.menu(key.clone(), at, shell);
+            let at = if self.is_across() {
+                self.below_across(places, row)
+            } else {
+                Point::new(places.rows.x + left, y.clamp(top, end))
+            };
+            self.menu(row, key.clone(), at, shell);
             return true;
         }
         if let keyboard::Key::Named(named) = key
@@ -969,6 +1029,7 @@ where
                 written.write(text, now, from(), len, &self.name)
             }
             None => match self.tiles {
+                Some(tiles) if tiles.across => leads_across(key, from(), len, tiles.columns),
                 Some(tiles) => {
                     let page = places.extent.page;
                     leads_over(key, from(), (len, tiles.columns), &self.plan(), page)
@@ -976,6 +1037,7 @@ where
                 None => leads(key, from(), len, &self.plan(), places.extent.page),
             },
         };
+        let to = to.map(|row| self.past_draft(row, from()));
         let Some(to) = to.and_then(|row| self.keys.get(row)) else {
             // A letter that leads nowhere is still for the list.
             return text.is_some() && state.written.goes_on(now);
@@ -1052,11 +1114,15 @@ where
                 touch.scrolls |= way.x.hypot(way.y) >= FAR;
                 if touch.scrolls {
                     // From where it went down, or the rows would lag behind the finger.
-                    let y = position.y - touch.last.y;
+                    let y = if self.is_across() {
+                        position.x - touch.last.x
+                    } else {
+                        position.y - touch.last.y
+                    };
                     touch.last = position;
                     let way = mouse::ScrollDelta::Pixels { x: 0.0, y };
-                    let by = state.wheel.turn(way, 1.0, places.extent.step);
-                    Self::scroll(state, places, state.offset + by, with.shell);
+                    let by = state.wheel.turn(way, 1.0, self.step(&places.extent));
+                    self.scroll_by(state, places, by, with.shell);
                 }
                 true
             }

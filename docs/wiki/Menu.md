@@ -19,6 +19,7 @@ enum Message {
     Copy,
     Move(&'static str),
     Hidden(bool),
+    CloseTab(&'static str),
 }
 
 fn items(hidden: bool) -> Vec<Item<Message>> {
@@ -61,6 +62,30 @@ fn row_of_a_list(open: bool, hidden: bool) -> Element<'static, Message> {
 
 Opened with the pointer it marks no entry and underlines no letter until a key is pressed. The letters work all the same.
 
+An entry can have paler words behind its label, stand further in, and have keys of its own:
+
+```rust
+/// All tabs of a program. Delete closes the one that the keyboard is on.
+fn all_tabs(open: bool, tabs: &[(&'static str, &'static str, usize)]) -> Element<'static, Message> {
+    let entry = |&(name, folder, steps): &(&'static str, &'static str, usize)| {
+        let entry = Entry::new(name, Some(Message::Move(name)));
+        let entry = entry.detail(folder).inward(steps);
+        match "Delete".parse() {
+            Ok(delete) => entry.on_key(delete, Message::CloseTab(name)),
+            Err(_) => entry,
+        }
+        .into()
+    };
+    let items = open.then(|| tabs.iter().map(entry).collect());
+    let button = input::button("Tabs", Some(Message::Open)).stop().expanded(open);
+    Menu::new(button, "All tabs", items, Message::Close).into()
+}
+```
+
+| Light | Dark |
+| --- | --- |
+| ![Four tabs with their folders in a paler colour, two of them moved in, one with the keyboard on it, in light colours](pictures/menu-tabs-light.png) | ![The same in dark colours](pictures/menu-tabs-dark.png) |
+
 ## Settings
 
 | Call | What it does |
@@ -69,6 +94,7 @@ Opened with the pointer it marks no entry and underlines no letter until a key i
 | `Menu::context(content, label, items, on_open, on_close)` | A menu at the pointer. `on_open` comes with a right click, with a finger that rests there for half a second, and with the menu key or Shift+F10 while the focus is inside. |
 | `.look(look::Menu)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.page(number)` | For entries that come in turns, such as first those that are there and then those that had to be loaded. With another number the menu begins anew at the top, without closing. |
+| `.pictures(Pictures)` | Makes the pictures of the entries from their numbers, see [Icons](Icons.md) |
 | `.drawn_keys()` | The keys of the entries are [drawn as keys](Drawn-keys.md) |
 | `.density(Density)` | The height of the entries, see [Distances and density](Distances-and-density.md) |
 
@@ -80,6 +106,7 @@ An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries t
 | `Entry::submenu(words, items)` | Opens more entries beside it. Without anything to choose in it, it is disabled. |
 | `.expanded(open, message)` | For a submenu that your program keeps open or closed: `open` says how it is, and `message` gets `true` or `false` when somebody opens or closes it. When the whole menu closes, only `on_close` comes. |
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
+| `.picture(number)` | A picture of your own there, such as the icon of another program. The menu needs `.pictures(…)`, else the icon shows. |
 | `.shortcut(keys)` | Shows the keys that do the same. The program itself has to listen for them. |
 | `.checked(bool)` | A tick before the words when it is on, and room for one when it is off |
 | `.chosen(bool)` | For the one of several that holds, such as an order: a dot where the tick would be. Your program turns the others off. |
@@ -88,6 +115,9 @@ An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries t
 | `.swatch(color)` | A spot of this colour where the icon stands. The words have to name the colour. |
 | `.font(font, size)` | The words in another font, for a list of fonts or sizes. Without a size they have the usual one. |
 | `.sign(Icon)` | A sign at the right edge. Say in words somewhere else what it means. |
+| `.detail(words)` | More words behind the label, in a paler colour, such as the folder of a file. Without room for both they are shortened first. |
+| `.inward(steps)` | Moves the words in, for entries below others as in a tree |
+| `.on_key(chord, message)` | What a key does while the keyboard is on this entry, such as Delete. The menu stays open and shows nothing of it. The keyboard stays with the entry when your program moves it, and goes to the next one when it is gone. |
 | `.reason(words)` | Why it is disabled. Only a disabled one shows it. |
 
 ## Keyboard

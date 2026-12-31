@@ -10,7 +10,9 @@ use iced_core::{Font, Length, Size, Theme, text};
 use iced_widget::responsive;
 
 use crate::Element;
-use crate::list::{Chosen, Event, Group, Keys, List, Restyle, Scrolled, Sight, Tiled};
+use crate::list::{
+    Chosen, Event, Group, Keys, List, Restyle, Room, Scrolled, Sight, Tiled, Top, Ways,
+};
 use crate::look::{self, RowStatus, RowStyle};
 
 type Name<'a> = Rc<dyn Fn(usize) -> String + 'a>;
@@ -38,6 +40,7 @@ pub struct Tiles<'a, Key, Message, Renderer = iced_widget::Renderer> {
     look: look::List,
     shape: look::Tiles,
     style: Option<Restyle<'a>>,
+    ways: Ways<'a, Message>,
 }
 
 impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
@@ -67,6 +70,7 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
             look: look::List::usual(crate::theme::Density::default()),
             shape: look::Tiles::default(),
             style: None,
+            ways: Ways::default(),
         }
     }
 
@@ -107,6 +111,42 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn like_scrollable(mut self) -> Self {
         self.by_dots = true;
+        self
+    }
+
+    /// The first tile belongs to the program, as with [`List::top`]: always the first of a line.
+    /// A notch of the wheel goes three lines then, unless the look says something else.
+    #[must_use]
+    pub fn top(mut self, tile: usize, on_top: impl Fn(usize) -> Message + 'a) -> Self {
+        self.ways.top = Some(Top::new(tile, on_top));
+        self
+    }
+
+    /// As [`List::on_room`].
+    #[must_use]
+    pub fn on_room(mut self, on_room: impl Fn(Room) -> Message + 'a) -> Self {
+        self.ways.on_room = Some(Rc::new(on_room));
+        self
+    }
+
+    /// As [`List::chosen_by`].
+    #[must_use]
+    pub fn chosen_by(mut self, is_chosen: impl Fn(usize) -> bool + 'a) -> Self {
+        self.ways.is_chosen = Some(Rc::new(is_chosen));
+        self
+    }
+
+    /// As [`List::keeps_choice`].
+    #[must_use]
+    pub fn keeps_choice(mut self) -> Self {
+        self.ways.keeps_choice = true;
+        self
+    }
+
+    /// As [`List::tells_beside`].
+    #[must_use]
+    pub fn tells_beside(mut self) -> Self {
+        self.ways.tells_beside = true;
         self
     }
 
@@ -165,8 +205,10 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
         let taken = 2.0 * look.padding.1 + look.bar.room();
         let (columns, width) = self.shape.fit((size.width - taken).max(1.0));
         let line = width + self.shape.more + self.shape.gap;
-        // Three lines at once would be more than a page.
-        look.notch.get_or_insert(line / 2.0);
+        if self.ways.top.is_none() {
+            // Three lines at once would be more than a page.
+            look.notch.get_or_insert(line / 2.0);
+        }
         let inside = (width - 2.0 * look.sides).max(0.0);
         let (name, tile) = (Rc::clone(&self.name), Rc::clone(&self.tile));
         let mut list = List::new(
@@ -187,8 +229,10 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
             width,
             gap: self.shape.gap,
             lead: self.shape.lead,
+            across: false,
         });
         list.steady = true;
+        list.ways = self.ways.clone();
         (list.by_dots, list.start) = (self.by_dots, self.start);
         list.several = self.several;
         list.row_style = self.style.clone();

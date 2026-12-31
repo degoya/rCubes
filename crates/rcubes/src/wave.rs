@@ -16,6 +16,7 @@ use iced_core::{Font, Length};
 use iced_widget::graphics::geometry;
 
 use crate::Element;
+use crate::input::Grip;
 use crate::theme::Rgb;
 
 pub use peaks::{Peaks, Point};
@@ -40,6 +41,30 @@ pub struct Span {
     pub to: f64,
     /// One that is off shows only its two ends.
     pub on: bool,
+}
+
+/// A small triangle at an edge.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pin {
+    /// In seconds.
+    pub at: f64,
+    /// It is moved towards black or white until it can be seen on the ground.
+    pub color: Rgb,
+    /// It hangs from the upper edge instead of standing on the lower one.
+    pub above: bool,
+}
+
+/// A piece of the sound with a bar at the upper edge, such as one of eight to jump to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Part {
+    /// In seconds.
+    pub from: f64,
+    /// In seconds.
+    pub to: f64,
+    /// It is moved towards black or white until it can be seen on the ground.
+    pub color: Rgb,
+    /// This one is played or held just now. Its bar is twice as high.
+    pub held: bool,
 }
 
 /// Where the beats are. Where they stand too close to each other, only some of them show.
@@ -69,6 +94,7 @@ pub enum Hold {
     End,
 }
 
+type Grid<'a> = Box<dyn Fn(RangeInclusive<f64>) -> Vec<(f64, bool)> + 'a>;
 type Send<'a, T, Message> = Option<Box<dyn Fn(T) -> Message + 'a>>;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -81,23 +107,31 @@ enum Form {
 /// A waveform, made by [`running`] or [`whole`].
 pub struct Wave<'a, Message> {
     label: String,
+    key: u64,
     peaks: &'a Peaks,
     at: f64,
+    also: Option<f64>,
     form: Form,
     words: String,
     beats: Option<Beats<'a>>,
+    grid: Option<Grid<'a>>,
     marks: Vec<Mark>,
     span: Option<Span>,
+    span_color: Option<Rgb>,
+    parts: Vec<Part>,
     plain: bool,
+    mixed: bool,
     tint: Option<Rgb>,
     bands: Option<[Rgb; 3]>,
     /// How high each loudness is.
     curve: Option<[u8; 256]>,
     pin: Option<(f64, Rgb)>,
+    pins: Vec<Pin>,
     below: bool,
     height: Length,
     views: RangeInclusive<f64>,
     on_hold: Send<'a, Hold, Message>,
+    on_hand: Send<'a, (Grip, Hold), Message>,
     on_view: Send<'a, f64, Message>,
     on_mark: Send<'a, usize, Message>,
     on_seek: Send<'a, f64, Message>,
@@ -112,22 +146,30 @@ fn wave<'a, Message>(
 ) -> Wave<'a, Message> {
     Wave {
         label: label.into(),
+        key: 0,
         peaks,
         at: if at.is_finite() { at } else { 0.0 },
+        also: None,
         form,
         words: String::new(),
         beats: None,
+        grid: None,
         marks: Vec::new(),
         span: None,
+        span_color: None,
+        parts: Vec::new(),
         plain: false,
+        mixed: false,
         tint: None,
         bands: None,
         curve: None,
         pin: None,
+        pins: Vec::new(),
         below: false,
         height: height.into(),
         views: 2.0..=32.0,
         on_hold: None,
+        on_hand: None,
         on_view: None,
         on_mark: None,
         on_seek: None,
@@ -201,6 +243,33 @@ impl<'a, Message> Wave<'a, Message> {
         self
     }
 
+    /// The same from a function, for a grid that the program works out: it gets the seconds in view
+    /// and gives the beats among them, in order, each with whether it begins a bar. It is asked with
+    /// each picture.
+    #[must_use]
+    pub fn beats_from(
+        mut self,
+        beats: impl Fn(RangeInclusive<f64>) -> Vec<(f64, bool)> + 'a,
+    ) -> Self {
+        self.grid = Some(Box::new(beats));
+        self
+    }
+
+    /// Which sound it is, when another one can come to the same place in the view. What a hand holds
+    /// ends then, and [`on_hand`](Self::on_hand) says it with the key of the one that was held.
+    #[must_use]
+    pub fn key(mut self, key: u64) -> Self {
+        self.key = key;
+        self
+    }
+
+    /// A second place, with a line of dashes, such as where the sound would be by now.
+    #[must_use]
+    pub fn also_at(mut self, at: Option<f64>) -> Self {
+        self.also = at.filter(|at| at.is_finite());
+        self
+    }
+
     /// Places with a flag. A whole one shows them without their words.
     #[must_use]
     pub fn marks(mut self, marks: impl IntoIterator<Item = Mark>) -> Self {
@@ -212,6 +281,29 @@ impl<'a, Message> Wave<'a, Message> {
     #[must_use]
     pub fn span(mut self, span: Option<Span>) -> Self {
         self.span = span;
+        self
+    }
+
+    /// The colour of the [`span`](Self::span) instead of the accent. It is moved towards black or white
+    /// until it can be seen.
+    #[must_use]
+    pub fn span_color(mut self, color: Rgb) -> Self {
+        self.span_color = Some(color);
+        self
+    }
+
+    /// Pieces with a bar each at the upper edge.
+    #[must_use]
+    pub fn parts(mut self, parts: impl IntoIterator<Item = Part>) -> Self {
+        self.parts = parts.into_iter().collect();
+        self
+    }
+
+    /// One bar at each place, as high as the sound is loud, in a colour mixed of the three for what is
+    /// low, middle and high, instead of one bar for each.
+    #[must_use]
+    pub fn mixed(mut self) -> Self {
+        self.mixed = true;
         self
     }
 
@@ -256,6 +348,14 @@ impl<'a, Message> Wave<'a, Message> {
         self
     }
 
+    /// Several places with a small triangle, besides that of [`pin`](Self::pin).
+    #[must_use]
+    pub fn pins(mut self, pins: impl IntoIterator<Item = Pin>) -> Self {
+        let pins = pins.into_iter().filter(|pin| pin.at.is_finite());
+        self.pins = pins.collect();
+        self
+    }
+
     /// The flags of the marks stand at the lower edge instead of the upper one.
     #[must_use]
     pub fn flags_below(mut self) -> Self {
@@ -267,6 +367,14 @@ impl<'a, Message> Wave<'a, Message> {
     #[must_use]
     pub fn on_hold(mut self, on_hold: impl Fn(Hold) -> Message + 'a) -> Self {
         self.on_hold = Some(Box::new(on_hold));
+        self
+    }
+
+    /// The same with whose hand it is and what it holds, instead of [`on_hold`](Self::on_hold): for a
+    /// program in which two hands hold two of them. See also [`Hand::lets_go`](crate::input::Hand::lets_go).
+    #[must_use]
+    pub fn on_hand(mut self, on_hand: impl Fn(Grip, Hold) -> Message + 'a) -> Self {
+        self.on_hand = Some(Box::new(move |(grip, hold)| on_hand(grip, hold)));
         self
     }
 

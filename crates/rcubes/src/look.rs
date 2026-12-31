@@ -33,6 +33,7 @@ mod code;
 mod combo;
 #[cfg(feature = "compare")]
 mod compare;
+mod dialog;
 #[cfg(feature = "disc")]
 mod disc;
 mod dock;
@@ -106,6 +107,7 @@ pub(crate) use combo::Arrow;
 pub use combo::Combo;
 #[cfg(feature = "compare")]
 pub use compare::{Compare, CompareStatus, CompareStyle};
+pub use dialog::Dialog;
 #[cfg(feature = "disc")]
 pub use disc::{Disc, DiscStatus, DiscStyle};
 pub use dock::{Dock, DockStatus};

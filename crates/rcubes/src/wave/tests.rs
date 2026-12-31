@@ -5,8 +5,9 @@ use iced_runtime::Task;
 use iced_widget::{column, container};
 use rcubes_test::{Element, Rig};
 
-use super::{Beats, Hold, Mark, Peaks, Span, running, whole};
+use super::{Beats, Hold, Mark, Part, Peaks, Pin, Span, running, whole};
 use crate::focus::Window;
+use crate::input::{Grip, Hand};
 use crate::theme::{Colors, Rgb, Role};
 
 /// 100 seconds, and only the one from 50 to 51 is loud.
@@ -60,6 +61,7 @@ enum Message {
 type Tested = Rig<App, Message>;
 
 const RED: Rgb = Rgb([200, 30, 30]);
+const WHITE: Rgb = Rgb([255; 3]);
 
 fn view(app: &App) -> Element<'_, Message> {
     let mark = |at, words: &str| Mark {
@@ -481,4 +483,153 @@ fn a_pin_and_the_flags_stand_at_the_lower_edge() {
     assert_ne!(above[..5], plain[..]);
     assert_eq!(below[..5], plain[..]);
     assert_ne!(below[195], ground());
+}
+
+#[test]
+fn parts_pins_and_a_second_place_show() {
+    let plain = heights(|wave| wave.height(200.0));
+    // A bar at the upper edge, twice as high where it is held.
+    let bar = |column: &[Rgb]| column.iter().take_while(|dot| **dot != ground()).count();
+    fn part(held: bool) -> Part {
+        Part {
+            from: 1.5,
+            to: 3.0,
+            color: RED,
+            held,
+        }
+    }
+    let calm = heights(|wave| wave.height(200.0).parts([part(false)]));
+    let held = heights(|wave| wave.height(200.0).parts([part(true)]));
+    assert_eq!((bar(&plain), bar(&calm), bar(&held)), (0, 5, 10));
+    let pinned = heights(|wave| {
+        let pin = |above| Pin {
+            at: 2.0,
+            color: RED,
+            above,
+        };
+        wave.height(200.0).pins([pin(true), pin(false)])
+    });
+    assert_ne!(pinned[0], plain[0]);
+    assert_ne!(pinned[199], plain[199]);
+    assert_eq!(pinned[20..180], plain[20..180]);
+    // Dashes: the line is there and is interrupted again and again.
+    let also = heights(|wave| wave.height(200.0).also_at(Some(2.0)));
+    let text = Colors::of(&Theme::Dark).get(Role::Text);
+    let begins = |two: &&[Rgb]| two[0] != text && two[1] == text;
+    assert_eq!(also[0], text);
+    // Above the sound, which has the colour of the text in its middle.
+    assert_eq!(also[..50].windows(2).filter(begins).count(), 6);
+}
+
+#[test]
+fn a_mixed_one_has_one_colour_at_each_place() {
+    let colors = |column: Vec<Rgb>| {
+        let all: std::collections::HashSet<_> = column.into_iter().map(|dot| dot.0).collect();
+        all.len() - 1
+    };
+    assert!(colors(heights(|wave| wave.height(200.0))) >= 3);
+    let mixed = heights(|wave| wave.height(200.0).mixed().bands([WHITE, RED, WHITE]));
+    // 128 of white, 60 of the red as it can be seen and 30 of white.
+    let red = RED.readable(&[ground()], 3.0);
+    let part = |part: usize| ((158 * 255 + 60 * u32::from(red.0[part])) as f32 / 218.0).round();
+    let wanted = Rgb([0, 1, 2].map(|at| part(at) as u8));
+    assert_eq!(mixed[100], wanted);
+    assert_eq!(colors(mixed), 1);
+}
+
+#[test]
+fn a_span_has_its_own_colour_and_beats_come_from_a_function() {
+    let spanned = heights(|wave| {
+        let span = Span {
+            from: 1.5,
+            to: 3.0,
+            on: true,
+        };
+        wave.height(200.0).span(Some(span)).span_color(RED)
+    });
+    let red = RED.readable(&[ground()], 3.0);
+    assert_eq!(spanned[2], ground().mix(red, 25));
+    let asked = heights(|wave| {
+        wave.height(200.0).beats_from(|view| {
+            assert_eq!(view, 0.0..=8.0);
+            vec![(2.0, true)]
+        })
+    });
+    assert_ne!(asked[2], ground(), "a line where nothing sounds");
+}
+
+#[derive(Default)]
+struct Two {
+    peaks: Option<Peaks>,
+    /// Which sounds are there.
+    keys: Vec<u64>,
+    heard: Vec<(Grip, Hold)>,
+}
+
+/// Two below each other, each 60 high.
+fn two(keys: &[u64]) -> Rig<Two, (Grip, Hold)> {
+    fn view(app: &Two) -> Element<'_, (Grip, Hold)> {
+        let peaks = app.peaks.as_ref().expect("a sound");
+        let all = app.keys.iter().map(|key| {
+            let one = running("Near", peaks, 50.0).height(60.0).key(*key);
+            one.on_hand(|grip, hold| (grip, hold)).into()
+        });
+        iced_widget::Column::with_children(all).into()
+    }
+    let update = |app: &mut Two, heard| {
+        app.heard.push(heard);
+        Task::none()
+    };
+    let app = Two {
+        peaks: Some(loud_once()),
+        keys: keys.to_vec(),
+        heard: Vec::new(),
+    };
+    Rig::new(app, view, update, (400.0, 120.0))
+}
+
+#[test]
+fn two_hands_hold_two_and_each_says_who_it_is() {
+    let mut rig = two(&[7, 8]);
+    let finger = |id, y| {
+        let (id, position) = (touch::Finger(id), At::new(100.0, y));
+        (id, position)
+    };
+    let press = |(id, position)| Input::Touch(touch::Event::FingerPressed { id, position });
+    let lift = |(id, position)| Input::Touch(touch::Event::FingerLifted { id, position });
+    let (one, other) = (finger(1, 30.0), finger(2, 90.0));
+    for touched in [one, other] {
+        rig.point(touched.1);
+        rig.send(press(touched));
+    }
+    rig.send(lift(one));
+    let grip = |(id, _): (touch::Finger, At), key| Grip {
+        hand: Hand::Finger(id),
+        key,
+    };
+    let wanted = [
+        (grip(one, 7), Hold::Start),
+        (grip(other, 8), Hold::Start),
+        (grip(one, 7), Hold::End),
+    ];
+    assert_eq!(rig.app.heard, wanted);
+    // Without the block nobody but the program can hear the end.
+    let hand = wanted[1].0.hand;
+    assert!(hand.lets_go(&lift(other)) && !hand.lets_go(&lift(one)));
+    assert!(hand.lets_go(&Input::Window(window::Event::Unfocused)));
+}
+
+#[test]
+fn what_is_held_ends_when_another_one_comes_to_its_place() {
+    let mut rig = two(&[7]);
+    rig.hold(At::new(100.0, 30.0), Button::Left);
+    rig.app.keys = vec![9];
+    rig.frame();
+    rig.point(At::new(150.0, 30.0));
+    rig.let_go(Button::Left);
+    let grip = Grip {
+        hand: Hand::Mouse,
+        key: 7,
+    };
+    assert_eq!(rig.app.heard, [(grip, Hold::Start), (grip, Hold::End)]);
 }

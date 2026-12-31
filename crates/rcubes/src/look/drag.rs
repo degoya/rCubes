@@ -33,6 +33,10 @@ pub struct Drag {
     pub(crate) any_key: bool,
     pub(crate) goes_on: bool,
     pub(crate) line_alone: bool,
+    /// The part in the middle of a row of a tree that means into it.
+    pub(crate) into: f32,
+    pub(crate) wordless: bool,
+    pub(crate) edgeless: bool,
 }
 
 impl Default for Drag {
@@ -67,6 +71,9 @@ impl Drag {
             any_key: false,
             goes_on: false,
             line_alone: false,
+            into: 0.5,
+            wordless: false,
+            edgeless: false,
         }
     }
 
@@ -117,6 +124,29 @@ impl Drag {
     #[must_use]
     pub fn alone(mut self) -> Self {
         self.alone = true;
+        self
+    }
+
+    /// No card with words goes along with the pointer.
+    #[must_use]
+    pub fn no_words(mut self) -> Self {
+        self.wordless = true;
+        self
+    }
+
+    /// No edge is drawn round the row of a [tree](crate::tree) that something would go into. The style of
+    /// the row shows it instead: it hears of it as [`RowStatus::goal`](super::RowStatus::goal).
+    #[must_use]
+    pub fn no_edge(mut self) -> Self {
+        self.edgeless = true;
+        self
+    }
+
+    /// Which part of a row of a [tree](crate::tree) in its middle means into it, when something can go
+    /// into it: a half, or a third with `1.0 / 3.0`. The rest above and below means before and behind it.
+    #[must_use]
+    pub fn into_row(mut self, part: f32) -> Self {
+        self.into = part.clamp(0.0, 1.0);
         self
     }
 

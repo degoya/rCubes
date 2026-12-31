@@ -80,6 +80,7 @@ Without a message they are disabled. Then they have no fill, pale words and a do
 | `.on_choose(message)` | For a `Radio`: what is sent with the new value. Without it the group is disabled. |
 | `.bare()` | For a `Radio`: leaves the label out, because your program shows it elsewhere. A screen reader still says it. |
 | `.beside(spacing)` | For a `Radio`: the options stand beside each other |
+| `.apart()` | For a `Radio`: gives each option on its own, to put them where you want, such as with a field below each. They stay one group for the keyboard. Your program shows the label |
 | `.id(Id)` | For a `Radio`: the name for `focus` of iced |
 | `.stop()` | For a `Tick`, which is what `checkbox` and `switch` make: the `Stop` round it, to give it an `id` or a description |
 | `.name(name)` | For a `Tick` without words, such as one in a row of a list: its name for a screen reader. Nobody sees it. |

@@ -4,6 +4,45 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-31
+
+### Added
+
+- `List::top`: the row that stands first belongs to the program, also in a table and with tiles. The list goes by whole rows and only tells which row is to be the first. `List::on_room` tells how many rows there is room for, and `list::Room` says what to give for a row to be in sight.
+- `Tree::sortable`: rows of a tree are dragged into each other and before or behind a row, also with a finger or Alt and the arrows. `Event::Nest` says what goes where, and `tree::Spot::bring` does it. `look::Drag::into_row`, `no_edge` and `no_words` say how much of a row means into it and what is shown.
+- `Tree::draft` with `tree::Draft`: a field for a row that does not exist yet, such as a new folder.
+- `Rename::error`: why a name cannot be taken, in words below the field.
+- `Tree::stays`, `Tree::on_scroll`, `Tree::heights` and `Tree::row_edge`, as a list has them.
+- `StatusBar::one_line` keeps the bar on one line at every width: the words are shortened down to their sign and the ellipsis, and then the last parts are left out. `look::Sign::no_kerning` sets the words as iced does by default.
+- `Split::before` and `Split::behind` put a part of fixed size beside the border, such as an upright bar of buttons. It moves with the border and does not count for the share. `Split::shares` limits the border to a share of the room, such as `0.1..=0.9`.
+- `brief::Brief`: a list whose rows go down and on in the next column. It goes on by whole columns, and nothing is cut off.
+- `List::chosen_by`, `List::keeps_choice` and `List::tells_beside`: the program says of each row in sight whether it is chosen, a right click chooses nothing first, and a click beside the rows is told.
+- `List::keeps_in_sight`, `look::List::only_whole_rows` and `look::List::pointer`: a cursor stays in sight when the list gets lower, no row is cut off below, and another pointer over the rows.
+- `Table::stays`, `Table::on_scroll` and `Table::tells_more`: as with a list, and the head tells when a width is let go and of a right click beside the titles. `look::Head::keyless` leaves the keys to the program.
+- `Table::fixed_order`, `Column::fixed_width`, `Column::tip` and `look::Tiles::fixed`: columns that keep their order, one whose width nobody drags, a hint over a title, and tiles that are always as wide as the program says.
+- `TitleBar::double_click`: what a double click on the title bar does.
+- `Entry::detail`, `Entry::inward` and `Entry::on_key`: an entry of a menu with paler words behind its label, moved in as in a tree, and with keys of its own, such as Delete to take it away while the menu stays open.
+- `look::Dialog`, `Dialog::head`, `Dialog::fixed` and `Dialog::fills`: a program draws its own card, distances, cross and buttons, puts something of its own in the place of the title, and has a content that does not scroll or fills the window. With `Focus::Program` the dialog leaves every key to the program.
+- `icon::Pictures`: pictures of the program, such as the icons of other programs, where an icon would stand. `Button::picture` and `Entry::picture` have the number of one, and `Toolbar::pictures`, `Menu::pictures` and `Button::pictured` show it.
+- `look::MenuBar::letters`: the letters of the titles are always underlined.
+- `Wave::on_hand` and `Disc::on_hand` say whose hand it is with an `input::Grip`, so two fingers can hold two of them. With `Wave::key` and `Disc::key` a hand lets go when another one comes to the same place, and `input::Hand::lets_go` tells it when one has left the view.
+- `Wave::parts`, `Wave::pins`, `Wave::also_at`, `Wave::mixed`, `Wave::span_color` and `Wave::beats_from`: parts with a bar of their own, more places with a triangle, a second place, one colour mixed from three, another colour for the part that repeats, and beats that the program works out for what is in view.
+- `Disc::no_rim` and `look::Disc::outline`: a disc without its rim, and with a line of its own round it.
+- `Radio::apart` and `look::Radio::snug`: options that a program puts where it wants, still one group for the keyboard, and options only as wide as their words.
+- `look::Tick::whole_words` and `look::Tick::one_line`: words that are never broken, or stay on one line.
+- `Meter::colors` and `Meter::no_lamp`: own colours for a meter, and none of its lamp.
+- `Pads::shift_holds`, `look::Pads::font` and `look::Pads::spacing`.
+- `Field::untold`: a text that can be seen and is not told to a screen reader, for a password that a program shows.
+- `rcubes_test::Rig::stretch`: another size as a system gives it while somebody drags the edge of the window.
+
+### Changed
+
+- `Field::placeholder` takes a `String`, too.
+
+### Fixed
+
+- The words of `input::link` and `input::linked_text` have the font of the program and not always the usual one of the system.
+
 ## [0.7.0] - 2026-12-31
 
 ### Added

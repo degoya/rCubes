@@ -70,6 +70,7 @@ A tile gets the width that it has. With less room there are fewer in a line:
 | `.starts_at(dots)` | Where they begin when they come into the view, such as where they were last |
 | `.like_scrollable()` | They stay where they are in dots, whatever comes, goes or gets another width, as in a scrollable of iced. An operation hears how far they are moved. |
 | `.shape(look::Tiles)` | How wide a tile is at least, how much higher than wide, and the gaps, see [Look of your program](Look-of-your-program.md) |
+| `.top(tile, message)`, `.on_room(message)`, `.chosen_by(is_chosen)`, `.keeps_choice()`, `.tells_beside()` | As for a [List](List.md) |
 | `.empty(content)` | What stands there while there are no tiles, a function |
 | `.single()`, `.id(id)`, `.look(look::List)` | As for a [List](List.md) |
 | `.tile_style(style)` | Changes the style of single tiles, by their numbers |

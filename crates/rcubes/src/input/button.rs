@@ -10,7 +10,7 @@ use super::dots::dotted_if;
 use super::{ICON, strut};
 use crate::Element;
 use crate::focus::{Label, Marked, Stop};
-use crate::icon::{self, Glyph, Icon};
+use crate::icon::{self, Glyph, Icon, Pictures};
 use crate::look::{self, Focus, Ring};
 use crate::theme::{Colors, Density, RADIUS, RING_WIDTH, Rgb, Role, space};
 
@@ -53,6 +53,7 @@ pub(crate) struct Told<'b> {
     pub name: &'b str,
     pub alone: bool,
     pub icon: Option<Glyph>,
+    pub picture: Option<u64>,
     pub shows: Option<&'b (Rgb, String)>,
     pub enabled: bool,
     pub on: Option<bool>,
@@ -65,11 +66,13 @@ pub struct Button<Message> {
     /// What it is called for whoever cannot see it, where its words do not tell it from others.
     name: Option<String>,
     icon: Option<Glyph>,
+    /// A picture of the program in the place of the icon, by its number.
+    pub(crate) picture: Option<u64>,
     /// The icon alone, without the words.
     pub(super) alone: bool,
     /// A colour before the words, and what it is for. Then the words say the colour.
     shows: Option<(Rgb, String)>,
-    pub(super) kind: Kind,
+    pub(crate) kind: Kind,
     pub(super) on_press: Option<Message>,
     pub(super) density: Density,
     pub(super) width: Length,
@@ -104,6 +107,7 @@ pub fn button<Message>(words: impl Into<Marked>, on_press: Option<Message>) -> B
         label: words.into(),
         name: None,
         icon: None,
+        picture: None,
         alone: false,
         shows: None,
         kind: Kind::Secondary,
@@ -161,6 +165,15 @@ impl<Message> Button<Message> {
         self
     }
 
+    /// The picture with this number in the place of the icon, which stays for where no
+    /// [`Pictures`] are given: only a [toolbar](crate::toolbar::Toolbar::pictures) with them and
+    /// [`pictured`](Self::pictured) show it. It is as large as an icon there.
+    #[must_use]
+    pub fn picture(mut self, number: u64) -> Self {
+        self.picture = Some(number);
+        self
+    }
+
     /// How high it is.
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
@@ -209,6 +222,24 @@ impl<Message> Button<Message> {
         Message: Clone + 'a,
         R: Renderer<Font = Font> + 'a,
     {
+        self.stop_with(None)
+    }
+
+    /// The same with its [picture](Self::picture), for one that stands alone. A
+    /// [toolbar](crate::toolbar::Toolbar::pictures) does it for all of its own.
+    pub fn pictured<'a, R>(self, pictures: &Pictures<'a, R>) -> Stop<'a, Message, R>
+    where
+        Message: Clone + 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
+        self.stop_with(Some(pictures))
+    }
+
+    pub(crate) fn stop_with<'a, R>(self, pictures: Option<&Pictures<'a, R>>) -> Stop<'a, Message, R>
+    where
+        Message: Clone + 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
         let (name, letter) = (self.label.text.clone(), self.label.letter);
         let own = self.name.clone();
         let on_press = self.on_press.clone();
@@ -220,11 +251,11 @@ impl<Message> Button<Message> {
         let on = self.on;
         if let Some((_, label)) = self.shows.clone() {
             let label = own.unwrap_or(label);
-            return Stop::button(self.face(), label, on_press)
+            return Stop::button(self.face_with(pictures), label, on_press)
                 .value(name)
                 .look(focus);
         }
-        let stop = Stop::button(self.face(), own.unwrap_or(name), on_press)
+        let stop = Stop::button(self.face_with(pictures), own.unwrap_or(name), on_press)
             .letter(letter)
             .look(focus);
         match on {
@@ -240,6 +271,7 @@ impl<Message> Button<Message> {
             label: self.label,
             name: self.name,
             icon: self.icon,
+            picture: self.picture,
             alone: self.alone,
             shows: self.shows,
             kind: self.kind,
@@ -287,6 +319,7 @@ impl<Message> Button<Message> {
             name: self.name.as_deref().unwrap_or(&self.label.text),
             alone: self.alone,
             icon: self.icon,
+            picture: self.picture,
             shows: self.shows.as_ref(),
             enabled: self.on_press.is_some(),
             on: self.on,
@@ -309,10 +342,19 @@ impl<Message> Button<Message> {
         Message: Clone + 'a,
         R: Renderer<Font = Font> + 'a,
     {
+        self.face_with(None)
+    }
+
+    fn face_with<'a, R>(self, pictures: Option<&Pictures<'a, R>>) -> Element<'a, Message, R>
+    where
+        Message: Clone + 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
         let Self {
             label,
             name: _,
             icon,
+            picture,
             alone,
             shows,
             kind,
@@ -325,6 +367,13 @@ impl<Message> Button<Message> {
             bar,
         } = self;
         let on = on == Some(true);
+        let size = match &look {
+            Some(look) => look.icon.0,
+            None => bar.icon.unwrap_or(ICON),
+        };
+        let picture = picture
+            .zip(pictures)
+            .map(|(number, all)| all.one(number, size));
         let arrow = bar
             .arrow
             .then(|| icon::icon::<Theme, R>(Icon::Expand, ARROW));
@@ -336,19 +385,28 @@ impl<Message> Button<Message> {
                 .as_deref()
                 .map(|(sign, size)| icon::icon(*sign, *size));
             let arrow = arrow.map(|usual| own.unwrap_or(usual));
+            let icon = match picture {
+                Some(picture) => Some(Sign::Picture(picture)),
+                None => icon.map(Sign::Icon),
+            };
             return painted(look, (label, icon, arrow), color, (width, part), on_press);
         }
         let sign = bar.icon.unwrap_or(ICON);
         let height = density.control().max(sign + 2.0 * space::TINY);
         let disabled = on_press.is_none();
         let icon = icon.map(|icon| icon::icon::<Theme, R>(icon, sign));
+        let icon = match picture {
+            Some(picture) => Some(picture),
+            None if alone => icon.map(|icon| in_middle(icon).into()),
+            None => icon.map(Element::from),
+        };
         let face = if alone {
             let high = match height_of(part) {
                 Length::Fill => Length::Fill,
                 _ => height.into(),
             };
             let width = height + if arrow.is_some() { ARROW } else { 0.0 };
-            let face = Row::new().push(icon.map(in_middle)).push(arrow);
+            let face = Row::new().push(icon).push(arrow);
             let face = face.align_y(iced_core::Alignment::Center);
             container(face).center_x(width).center_y(high)
         } else {
@@ -422,10 +480,23 @@ where
     icon.align_x(Alignment::Center)
 }
 
+/// What stands before the words.
+enum Sign<'a, Message, R> {
+    Icon(Glyph),
+    Picture(Element<'a, Message, R>),
+}
+
+/// The words, what stands before them, and the arrow behind them.
+type Shown<'a, Message, R> = (
+    Option<Marked>,
+    Option<Sign<'a, Message, R>>,
+    Option<Text<'a, Theme, R>>,
+);
+
 /// The button of a program with a look of its own.
 fn painted<'a, Message, R>(
     look: look::Button,
-    (label, icon, arrow): (Option<Marked>, Option<Glyph>, Option<Text<'a, Theme, R>>),
+    (label, icon, arrow): Shown<'a, Message, R>,
     color: Option<Element<'a, Message, R>>,
     (width, part): (Length, Part),
     on_press: Option<Message>,
@@ -451,7 +522,11 @@ where
             label
         }
     });
-    let icon = icon.map(|icon| {
+    let icon = icon.map(|sign| {
+        let icon = match sign {
+            Sign::Icon(icon) => icon,
+            Sign::Picture(picture) => return picture,
+        };
         let icon = icon::icon(icon, look.icon);
         let icon = if alone { in_middle(icon) } else { icon };
         let icon = match look
@@ -465,6 +540,7 @@ where
         icon.style(move |theme| iced_widget::text::Style {
             color: color.as_ref().map(|color| color.style(theme, enabled)),
         })
+        .into()
     });
     let face = Row::new()
         .push(color)

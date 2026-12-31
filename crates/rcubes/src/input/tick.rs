@@ -1,6 +1,6 @@
 //! What is on or off: a checkbox and a switch.
 
-use iced_core::text::{Alignment, LineHeight, Renderer, Shaping};
+use iced_core::text::{Alignment, LineHeight, Renderer, Shaping, Wrapping};
 use iced_core::{Color, Font, Length, Theme, border};
 use iced_widget::checkbox::{Icon as Sign, Status as Boxed};
 use iced_widget::container::Style;
@@ -194,6 +194,7 @@ where
         text,
         font,
         letters,
+        breaks,
         partly,
         tells_all,
         ..
@@ -257,7 +258,12 @@ where
             Some(size) => label.size(size),
             None => label,
         };
-        label.wrap(Alignment::Default)
+        let label = label.wrap(Alignment::Default).breaks(breaks);
+        if breaks == Wrapping::None {
+            Element::from(container(label).clip(true))
+        } else {
+            label.into()
+        }
     });
     let content = Row::new()
         .width(width)

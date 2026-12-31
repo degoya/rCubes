@@ -89,7 +89,7 @@ This is an early version, and its interface will still change. Before 1.0 a chan
 
 What nobody has checked:
 
-- **macOS:** the tests run there for each change, but no person has worked with it there. On Windows somebody has used a program with version 0.3: the sheen, knobs, tabs and dragging with scrolling work there. What is new in 0.4 nobody has tried there yet.
+- **macOS:** the tests run there for each change, but no person has worked with it there. On Windows somebody has used a program with version 0.3: the sheen, knobs, tabs and dragging with scrolling work there. What is new since 0.4 nobody has tried there yet.
 - **Screen readers:** iced cannot talk to them yet. Every block already knows its label, role and state.
 - **Touch screens:** only tested with simulated fingers.
 

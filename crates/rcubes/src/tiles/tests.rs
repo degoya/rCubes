@@ -86,6 +86,11 @@ fn as_many_stand_beside_each_other_as_there_is_room_for() {
     assert_eq!(shape.fit(309.0), (1, 309.0), "two need 310");
     assert_eq!(shape.fit(310.0), (2, 148.0));
     assert_eq!(shape.fit(40.0), (1, 40.0));
+    let fixed = shape.fixed();
+    assert_eq!(fixed.fit(309.0), (1, 148.0));
+    assert_eq!(fixed.fit(470.0), (2, 148.0));
+    assert_eq!(fixed.fit(472.0), (3, 148.0));
+    assert_eq!(fixed.fit(40.0), (1, 148.0));
     let mut rig = rig(10);
     assert_eq!(place(&mut rig, 5).x, 100.0);
     assert!(place(&mut rig, 5).y > 132.0);

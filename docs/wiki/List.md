@@ -114,6 +114,20 @@ There is no gap between two rows: each one becomes higher, so a click always hit
 
 `row_height` gives the usual height for the size of a text, see [Distances and density](Distances-and-density.md).
 
+## The first row belongs to the program
+
+A program with tabs may want to keep for each where its list stands, or to load something for the rows in sight. It keeps the number of the first row, gives it with `.top(row, message)` and hears which one it is to be after the wheel, the scroll bar or a finger. The list then goes by whole rows and stands where the next view says. The [brief list](Brief-list.md) has an example.
+
+- A row that is cut off stays in sight below. At the end the last row is whole.
+- The list does not go where the cursor goes. `Room::top_to_show(row, top, len)` says what to give then, and `Room` comes with `.on_room(message)`.
+- When there are too few rows below the first one, the list says which one it is instead.
+- The wheel with Ctrl is left to the program, such as to make the rows larger.
+- With tiles it is always the first of a line, in a brief list the first of a column.
+
+With `look::List::focus(Focus::Program)` the keys belong to the program, too.
+
+A double click with Ctrl or Shift opens a row with `look::List::opens_held`: `Event::Click`, which says what is held, comes right before `Event::Open`.
+
 ## Settings
 
 | Call | What it does |
@@ -128,6 +142,12 @@ There is no gap between two rows: each one becomes higher, so a click always hit
 | `.foot(content)` | What stands below the rows and scrolls with them, as high as it is: a field for a new row, or a hint. Without rows it stands at the top, and `.empty` is not shown. |
 | `.single()` | Only one row can be chosen |
 | `.stays()` | The list does not scroll along when the cursor goes out of sight |
+| `.keeps_in_sight()` | A cursor that is in sight stays so when the list gets another height |
+| `.top(row, message)` | The program keeps the row that stands first, see [below](#the-first-row-belongs-to-the-program) |
+| `.on_room(message)` | Tells how many whole rows there is room for, and how wide and high they are: `Room` |
+| `.chosen_by(is_chosen)` | Whether the row of a number is chosen, asked only for rows in sight, for a program that keeps the marks in its own way. `Chosen` still has the cursor. |
+| `.keeps_choice()` | A right click chooses nothing first, it sends only `Event::Menu` |
+| `.tells_beside()` | A click where no row is sends `Event::Beside` |
 | `.id(id)` | Another list at this place begins at its top |
 | `.width(length)`, `.height(length)` | Without them it fills its room |
 | `.density(Density)` | The height of the rows, see [Distances and density](Distances-and-density.md) |
@@ -148,7 +168,7 @@ There is no gap between two rows: each one becomes higher, so a click always hit
 | `Event::Menu` | A right click or the menu key. The row is chosen by then. |
 | `Event::Rename` | Two slow clicks, see [Renaming](Renaming.md) |
 | `Event::Fold` | A click on a heading |
-| `Event::Turn` | Only in a [Tree](Tree.md) |
+| `Event::Turn`, `Event::Nest` | Only in a [Tree](Tree.md) |
 | `Event::Move`, `Event::Take`, `Event::Put`, `Event::LetGo` | See [Moving rows](Moving-rows.md) |
 
 `Chosen::follow` does what Windows does with the first four. `Arrows::Keep` leaves the marks alone when an arrow goes on, as in programs with two panels. `Keys` are the rows in their order, `Chosen::among` gives the chosen ones in that order. `count_tall` counts the higher rows for `Heights::some_higher`; keep its result until the rows change.

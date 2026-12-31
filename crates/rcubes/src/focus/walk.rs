@@ -37,6 +37,8 @@ pub(super) struct Seen {
     presses: bool,
     letter: Option<char>,
     safe: bool,
+    /// See `Stop::passes`.
+    pub passes: bool,
     /// See [`Kind::Heading`].
     heading: bool,
     /// It stands beside the work, see [`Edge::Aside`].
@@ -421,6 +423,7 @@ impl Operation for Survey {
             presses: false,
             letter: None,
             safe: false,
+            passes: false,
             heading: false,
             aside: self.aside || self.docked,
             column: self.column.clone().filter(|_| self.docked),
@@ -533,6 +536,7 @@ impl Operation for Survey {
             seen.presses = state.presses();
             seen.letter = state.letter;
             seen.safe = state.safe;
+            seen.passes = state.passes;
             seen.heading = state.kind == Kind::Heading;
             seen.row = row;
             (seen.in_bar, seen.in_tools) = (in_bar, in_tools);

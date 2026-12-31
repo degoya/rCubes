@@ -72,6 +72,7 @@ fn months((month, has_more): &(&'static str, bool)) -> Element<'static, Message>
 | `.on(bool)` | For a button that stays pressed, see [Toggle button, group, segments](Toggle-group-segments.md) |
 | `.kind(Kind)` | `Main`, `Secondary` (without a call), `Quiet` or `Danger` |
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
+| `.picture(number)`, `.pictured(&Pictures)` | A picture of your own in its place, and the button that shows it, see [Icons](Icons.md) |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
 | `.look(look::Button)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.name(name)` | What a screen reader says where the words do not tell the button from others, such as "Play, left" for one of two that show "Play". Begin with the words that show. |

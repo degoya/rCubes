@@ -17,10 +17,13 @@ use iced_widget::{Container, Scrollable as Scroll, Stack, opaque};
 use super::Buttons;
 use super::placed::{Lay, Placed};
 use crate::Element;
+use crate::access::Role as Kind;
 use crate::float::paint::shadow;
 use crate::focus::{Area, PAUSE, Wants, tab};
 use crate::icon::Icon;
 use crate::input::icon_button;
+use crate::look;
+use crate::notice::said;
 use crate::text::{Cut, Size as Step, shortened};
 use crate::theme::{Colors, Density, RADIUS_LARGE, RING_GAP, RING_WIDTH, Role, space};
 
@@ -53,6 +56,10 @@ pub struct Dialog<'a, Message, Renderer = iced_widget::Renderer> {
     id: Option<Id>,
     /// The content scrolls and has its buttons itself, and this is what Escape sends without a cross.
     pub(super) whole: Option<Option<Message>>,
+    head: Option<Element<'a, Message, Renderer>>,
+    fixed: bool,
+    fills: bool,
+    look: look::Dialog,
 }
 
 /// A dialog with any content. The title says in a few words what it is about, and names it: one with
@@ -73,6 +80,10 @@ pub fn dialog<'a, Message, R>(
         unasked: false,
         id: None,
         whole: None,
+        head: None,
+        fixed: false,
+        fills: false,
+        look: look::Dialog::default(),
     }
 }
 
@@ -113,7 +124,7 @@ where
     stack.width(Length::Fill).height(Length::Fill).into()
 }
 
-impl<Message, R> Dialog<'_, Message, R> {
+impl<'a, Message, R> Dialog<'a, Message, R> {
     /// Its buttons. They stay in sight when the content scrolls.
     #[must_use]
     pub fn buttons(mut self, buttons: Buttons<Message>) -> Self {
@@ -126,6 +137,37 @@ impl<Message, R> Dialog<'_, Message, R> {
     #[must_use]
     pub fn close(mut self, name: impl Into<String>, on_close: Message) -> Self {
         self.close = Some((name.into(), on_close));
+        self
+    }
+
+    /// Something of the program in the place of the title, such as one with a sign before it. The title
+    /// still names the dialog for whoever cannot see it.
+    #[must_use]
+    pub fn head(mut self, head: impl Into<Element<'a, Message, R>>) -> Self {
+        self.head = Some(head.into());
+        self
+    }
+
+    /// The content does not scroll, for one that does it itself, such as a table. It gets the room that
+    /// the title and the buttons leave.
+    #[must_use]
+    pub fn fixed(mut self) -> Self {
+        self.fixed = true;
+        self
+    }
+
+    /// As large as the window lets it, for a list or a table to work in. The content is
+    /// [`fixed`](Self::fixed) then and can fill the height, too.
+    #[must_use]
+    pub fn fills(mut self) -> Self {
+        (self.fixed, self.fills) = (true, true);
+        self
+    }
+
+    /// Draws it as the program does.
+    #[must_use]
+    pub fn look(mut self, look: look::Dialog) -> Self {
+        self.look = look;
         self
     }
 
@@ -168,13 +210,30 @@ where
         let cancel = dialog.buttons.cancel.as_ref().map(|(_, on)| on.clone());
         let cancel = cancel.or(dialog.whole.clone().flatten());
         let on_escape = dialog.close.as_ref().map(|(_, on)| on.clone()).or(cancel);
-        let title = shortened(dialog.title.clone())
-            .size(Step::Heading)
-            .cut(Cut::Lines(TITLE_LINES));
+        let look = dialog.look;
+        let title = dialog.head.unwrap_or_else(|| {
+            let title = shortened(dialog.title.clone()).cut(Cut::Lines(TITLE_LINES));
+            let title = match look.title.0 {
+                Some(size) => title.points(size),
+                None => title.size(Step::Heading),
+            };
+            match look.title.1 {
+                Some(font) => title.font(font),
+                None => title,
+            }
+            .into()
+        });
+        let ring = if dialog.fixed { 0.0 } else { RING };
+        let height = if dialog.fills {
+            Length::Fill
+        } else {
+            Length::Shrink
+        };
         let content = Container::new(dialog.content)
-            .padding(RING)
-            .width(Length::Fill);
-        let content: Self = if dialog.whole.is_some() {
+            .padding(ring)
+            .width(Length::Fill)
+            .height(height);
+        let content: Self = if dialog.whole.is_some() || dialog.fixed {
             content.into()
         } else {
             let content = Scroll::new(content).width(Length::Fill);
@@ -182,25 +241,47 @@ where
         };
         let close = dialog.close.map(|(name, on_close)| {
             let cross = icon_button(Icon::Close, name, Some(on_close));
-            cross.density(dialog.density)
+            let cross = cross.density(dialog.density);
+            match look.close {
+                Some(look) => cross.look(look),
+                None => cross,
+            }
         });
+        let mut buttons = dialog.buttons.density(dialog.density);
+        buttons.looks = look.buttons;
+        let (spacing, fills) = (look.spacing, dialog.fills);
         let card = Placed {
             parts: vec![
-                title.into(),
+                title,
                 content,
-                dialog.buttons.density(dialog.density).into(),
+                buttons.into(),
                 // Last for Tab, so the focus does not begin here.
                 close.into(),
             ],
-            place: Box::new(place),
+            place: Box::new(move |lay, room| place(lay, room, spacing, ring, fills)),
             keys: Vec::new(),
             row: false,
             width: Length::Fill,
         };
         let card = Container::new(Self::new(card))
-            .padding(space::LARGE)
-            .max_width(dialog.width)
-            .style(card_style);
+            .padding(look.padding)
+            .max_width(if fills { f32::INFINITY } else { dialog.width })
+            .style(move |theme| look.card.style(theme, ()));
+        let behind = move |card: Self| {
+            let whole = Container::new(card)
+                .padding(look.margin)
+                .center(Length::Fill)
+                .style(move |theme| look.behind.style(theme, ()));
+            opaque(whole)
+        };
+        if look.program {
+            let card = match dialog.id {
+                Some(id) => card.id(id),
+                None => card,
+            };
+            let title = dialog.title;
+            return behind(said(card, Kind::Dialog, title, dialog.description, None));
+        }
         let keys = Self::new(Keys {
             content: card.into(),
             on_escape,
@@ -215,14 +296,7 @@ where
         if dialog.unasked {
             area = area.unasked();
         }
-        let whole = Container::new(area)
-            .padding(space::HUGE)
-            .center(Length::Fill)
-            .style(|_| {
-                // fixed-colour: it dims whatever lies below, in every look
-                Color::BLACK.scale_alpha(0.5).into()
-            });
-        opaque(whole)
+        behind(area.into())
     }
 }
 
@@ -235,15 +309,21 @@ pub(crate) fn card_style(theme: &Theme) -> Style {
 }
 
 /// The buttons get their height first, then the title, and the content what is left.
-fn place(lay: Lay<'_>, room: Size) -> (Size, Vec<Point>) {
+fn place(
+    lay: Lay<'_>,
+    room: Size,
+    (after_head, before_buttons): (f32, f32),
+    ring: f32,
+    fills: bool,
+) -> (Size, Vec<Point>) {
     let up_to = |width: f32, height: f32| {
         let most = Size::new(width.max(0.0), height.max(0.0));
         // As high as it is, also when it would like to fill the window.
         Limits::with_compression(Size::ZERO, most, Size::new(false, true))
     };
-    let below = |size: Size| {
+    let with = |size: Size, gap: f32| {
         if size.height > 0.0 {
-            size.height + space::MEDIUM
+            size.height + gap
         } else {
             0.0
         }
@@ -255,17 +335,24 @@ fn place(lay: Lay<'_>, room: Size) -> (Size, Vec<Point>) {
         0.0
     };
     let buttons = lay(2, up_to(room.width, room.height));
-    let left = room.height - below(buttons);
+    let above = with(buttons, before_buttons);
+    let left = room.height - above;
     let title = lay(0, up_to(room.width - beside, left));
     let head = Size::new(room.width, title.height.max(close.height));
-    let left = left - below(head) + 2.0 * RING;
-    let content = lay(1, up_to(room.width + 2.0 * RING, left));
-    let end = below(head) + content.height - 2.0 * RING;
-    let height = end + below(buttons);
+    let below = with(head, after_head);
+    let left = left - below + 2.0 * ring;
+    let limits = if fills {
+        Limits::new(Size::ZERO, Size::new(room.width, left.max(0.0)))
+    } else {
+        up_to(room.width + 2.0 * ring, left)
+    };
+    let content = lay(1, limits);
+    let end = below + content.height - 2.0 * ring;
+    let height = end + above;
     let places = vec![
         Point::new(0.0, ((close.height - title.height) / 2.0).max(0.0)),
-        Point::new(-RING, below(head) - RING),
-        Point::new(0.0, end + space::MEDIUM),
+        Point::new(-ring, below - ring),
+        Point::new(0.0, end + before_buttons),
         Point::new(room.width - close.width, 0.0),
     ];
     (Size::new(room.width, height), places)

@@ -8,7 +8,7 @@ use rcubes_test::{Element, Rig};
 use super::{Turn, Zone, disc};
 use crate::access;
 use crate::focus::Window;
-use crate::input::button;
+use crate::input::{Grip, Hand, button};
 use crate::look::{self, DiscStyle};
 use crate::theme::{Colors, Rgb, Role};
 
@@ -256,4 +256,81 @@ fn a_look_of_the_program_has_grooves_and_light() {
     assert_eq!(along(true, 90.0), right);
     let bright = |all: Vec<Rgb>| all.iter().all(|dot| dot.0[0] > 200);
     assert!(bright(along(true, -45.0)) && bright(along(true, 135.0)));
+}
+
+#[test]
+fn without_a_rim_all_of_it_is_the_face() {
+    fn view(_: &Vec<Turn>) -> Element<'_, Turn> {
+        let look = look::Disc::new(|theme, status| DiscStyle {
+            face: Rgb([20, 20, 20]).into(),
+            ..DiscStyle::of(theme, status)
+        });
+        let look = look.outline(|_, status| {
+            let wide = if status.held.is_some() { 6.0 } else { 2.0 };
+            (iced_core::Color::WHITE, wide)
+        });
+        let disc = disc("Record", 0.0).look(look).no_rim();
+        container(disc.on_turn(|turn| turn)).into()
+    }
+    let update = |app: &mut Vec<Turn>, turn| {
+        app.push(turn);
+        Task::none()
+    };
+    let mut rig = Rig::new(Vec::new(), view, update, (200.0, 200.0));
+    // From the left edge to the middle.
+    let mut white = || {
+        let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+        let line = 100 * size.width as usize * 4;
+        let dots = dots[line..line + 60 * 4].chunks(4);
+        let dots: Vec<_> = dots.map(|dot| Rgb([dot[0], dot[1], dot[2]])).collect();
+        let white = dots.iter().filter(|dot| dot.0[0] > 200).count();
+        let face = dots.iter().filter(|dot| **dot == Rgb([20, 20, 20])).count();
+        assert!(white + face >= 58, "nothing else is there");
+        white
+    };
+    assert!((1..=2).contains(&white()));
+    rig.wheel(at(90.0, 40.0), 1.0);
+    rig.hold(at(270.0, 95.0), Button::Left);
+    let zone = |turn: &Turn| matches!(turn, Turn::Start { zone, .. } if *zone == Zone::Face);
+    assert_eq!(rig.app[0], Turn::Step(5.0));
+    assert!(zone(&rig.app[1]));
+    let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+    let line = 100 * size.width as usize * 4;
+    assert_eq!(dots[line + 4 * 4], 255, "thicker while it is held");
+}
+
+#[test]
+fn it_says_whose_hand_it_is_and_ends_with_another_disc() {
+    #[derive(Default)]
+    struct Decks {
+        key: u64,
+        heard: Vec<(Option<Grip>, Turn)>,
+    }
+    let view = |app: &Decks| -> Element<'_, (Option<Grip>, Turn)> {
+        let disc = disc("Record", 0.0).key(app.key);
+        let disc = disc.on_hand(|grip, turn| (Some(grip), turn));
+        container(disc.on_turn(|turn| (None, turn))).into()
+    };
+    let update = |app: &mut Decks, heard| {
+        app.heard.push(heard);
+        Task::none()
+    };
+    let mut rig = Rig::new(Decks::default(), view, update, (200.0, 200.0));
+    rig.app.key = 3;
+    rig.frame();
+    rig.wheel(at(90.0, 92.0), 1.0);
+    rig.hold(at(90.0, 60.0), Button::Left);
+    rig.app.key = 4;
+    rig.frame();
+    rig.point(at(120.0, 60.0));
+    rig.let_go(Button::Left);
+    let grip = Grip {
+        hand: Hand::Mouse,
+        key: 3,
+    };
+    let heard = &rig.app.heard;
+    assert_eq!(heard[0], (None, Turn::Step(5.0)));
+    assert!(matches!(heard[1], (Some(own), Turn::Start { .. }) if own == grip));
+    assert!(matches!(heard[2], (Some(own), Turn::End { .. }) if own == grip));
+    assert_eq!(heard.len(), 3, "the new one is not held");
 }

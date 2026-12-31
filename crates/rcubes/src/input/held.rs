@@ -38,6 +38,11 @@ impl Held {
         Some(Self { finger })
     }
 
+    /// The finger, or none for the mouse.
+    pub fn finger(self) -> Option<Finger> {
+        self.finger.map(|(finger, _)| finger)
+    }
+
     pub fn next(self, event: &Event, cursor: Cursor) -> Next {
         match (event, self.finger) {
             (Event::Window(window::Event::Unfocused), _)

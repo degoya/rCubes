@@ -45,6 +45,7 @@ where
         on_hold: Box::new(on_hold),
         on_other: None,
         long: false,
+        shift: true,
         frame: None,
     })
 }
@@ -66,6 +67,8 @@ pub(crate) struct Hold<'a, Message, R> {
     pub on_other: Option<Box<dyn Fn() -> Message + 'a>>,
     /// To hold it for long does that, too.
     pub long: bool,
+    /// Shift and a click do that, too.
+    pub shift: bool,
     /// Behind a content that is no button and has no look of its own.
     pub frame: Option<Frame<'a>>,
 }
@@ -187,7 +190,8 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Hold<'_, Mes
         {
             let asks = match event {
                 Event::Mouse(mouse::Event::ButtonPressed(side)) => {
-                    let other = *side == Side::Right || *side == Side::Left && state.shift;
+                    let other =
+                        *side == Side::Right || *side == Side::Left && state.shift && self.shift;
                     other && cursor.is_over(bounds)
                 }
                 Event::Keyboard(keyboard::Event::KeyPressed {

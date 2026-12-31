@@ -642,7 +642,8 @@ where
             let from = place.center_x() - width(usize::MAX) / 2.0;
             let at = Point::new(from, at.y);
             paint::write(renderer, words.clone(), set, (at, style.text), clip);
-            let shows = (kept.held || by_keys && !self.look.menu.is_held()) && self.answers_keys();
+            let by_keys = by_keys && !self.look.menu.is_held();
+            let shows = (self.look.letters || kept.held || by_keys) && self.answers_keys();
             if let Some(letter) = title.label.at.filter(|_| shows) {
                 let from = width(letter);
                 // As iced underlines: a little below the foot of the letters.

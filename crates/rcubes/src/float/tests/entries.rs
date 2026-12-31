@@ -8,6 +8,7 @@ use super::*;
 use crate::float::REACH;
 use crate::icon::Icon;
 use crate::look;
+use crate::shortcut::Chord;
 use crate::theme::{Colors, Density, EDGE, Role as Colour, TEXT};
 
 struct App {
@@ -782,4 +783,98 @@ fn keys_are_drawn_as_keys() {
     // Whoever cannot see them hears the same.
     let told = |rig: &mut Rig<App, Message>| node(rig, "Copy").info;
     assert_eq!(told(&mut words), told(&mut keys));
+}
+
+/// The tabs of a program, the second in a folder, with keys to take one away and to move it.
+fn tabs(app: &App) -> Vec<Item<Message>> {
+    let mut names = vec!["Letter", "Notes", "Plan"];
+    for done in &app.done {
+        if let Some(name) = done.strip_prefix("close ") {
+            names.retain(|own| *own != name);
+        } else if let Some(name) = done.strip_prefix("up ") {
+            let at = names.iter().position(|own| *own == name).expect("a tab");
+            names.swap(at, at.saturating_sub(1));
+        }
+    }
+    let chord = |keys: &str| keys.parse::<Chord>().expect("a chord");
+    let tab = |name: &str| {
+        let does = |what: &str| Message::Do(format!("{what} {name}"));
+        let entry = entry(name).detail("/work/of/somebody");
+        let entry = entry.inward(usize::from(name == "Notes"));
+        let entry = entry.on_key(chord("Delete"), does("close"));
+        let entry = entry.on_key(chord("Ctrl+ArrowUp"), does("up"));
+        entry.on_key(chord("Shift+F10"), does("menu")).into()
+    };
+    names.into_iter().map(tab).collect()
+}
+
+#[test]
+fn an_entry_has_keys_of_its_own_and_the_keyboard_stays_with_it() {
+    let mut rig = open(tabs);
+    let press = |rig: &mut Rig<App, Message>, key, modifiers| {
+        rig.press(Key::Named(key), modifiers);
+    };
+    rig.named(Named::ArrowDown);
+    rig.named(Named::ArrowDown);
+    assert_eq!(focused(&mut rig), "Plan");
+    press(&mut rig, Named::ArrowUp, Modifiers::CTRL);
+    assert_eq!(
+        focused(&mut rig),
+        "Plan",
+        "moved up, and the keyboard with it"
+    );
+    rig.named(Named::ArrowDown);
+    assert_eq!(focused(&mut rig), "Notes");
+    press(&mut rig, Named::F10, Modifiers::SHIFT);
+    rig.named(Named::Delete);
+    assert_eq!(focused(&mut rig), "Plan", "the last one is gone");
+    rig.named(Named::Delete);
+    assert_eq!(focused(&mut rig), "Letter");
+    assert!(rig.app.open, "the menu stays");
+    let wanted = ["up Plan", "menu Notes", "close Notes", "close Plan"];
+    assert_eq!(rig.app.done, wanted);
+}
+
+#[test]
+fn paler_words_stand_behind_the_label_and_are_told() {
+    let mut rig = open(tabs);
+    let all = nodes(&mut rig);
+    let entry = all.iter().find(|node| node.info.label == "Letter");
+    let info = &entry.expect("the entry").info;
+    assert_eq!(info.description.as_deref(), Some("/work/of/somebody"));
+    let wide = |items: fn(&App) -> Vec<Item<Message>>| {
+        let mut rig = open(items);
+        of_role(&mut rig, Role::Menu)[0].bounds.width
+    };
+    const LONG: &str = "Notes about everything of the last year";
+    let plain = wide(|_| vec![entry_of(LONG, "", 0)]);
+    let inward = wide(|_| vec![entry_of(LONG, "", 1)]);
+    let more = wide(|_| vec![entry_of(LONG, "/work/of/somebody/with/a/long/name", 0)]);
+    assert!(plain < inward && inward < more, "{plain} {inward} {more}");
+    // In a window that is too narrow the label stays whole and is painted as before.
+    let shown = |detail: &'static str| {
+        let items: fn(&App) -> Vec<Item<Message>> = if detail.is_empty() {
+            |_| vec![entry_of("Notes", "", 0)]
+        } else {
+            |_| vec![entry_of("Notes", "/work/of/somebody/with/a/long/name", 0)]
+        };
+        let mut rig = super::entries::rig(items, (120.0, 200.0));
+        rig.named(Named::Tab);
+        rig.named(Named::Enter);
+        let row = of_role(&mut rig, Role::MenuItem)[0].bounds;
+        let (size, dots) = rig.picture(&Theme::Light, 1.0);
+        let line = |y: usize| {
+            let from = (y * size.width as usize + row.x as usize + 4) * 4;
+            dots[from..from + 30 * 4].to_vec()
+        };
+        let top = row.y as usize;
+        (top + 2..top + row.height as usize - 2)
+            .flat_map(line)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shown(""), shown("long"));
+}
+
+fn entry_of(name: &str, detail: &str, inward: usize) -> Item<Message> {
+    entry(name).detail(detail).inward(inward).into()
 }

@@ -19,6 +19,8 @@ struct App {
     field: bool,
     fixed: bool,
     high: bool,
+    /// What a double click does, if the program says it.
+    twice: Option<Option<Control>>,
 }
 
 #[derive(Debug, Clone)]
@@ -42,6 +44,9 @@ fn view(app: &App) -> Element<'_, Message> {
         .controls(&[], &[Control::Minimize, Control::Maximize, Control::Close]);
     if app.left {
         bar = bar.controls(&[Control::Close], &[]);
+    }
+    if let Some(twice) = app.twice {
+        bar = bar.double_click(twice);
     }
     if app.field {
         // no-label: the stop has it
@@ -159,6 +164,19 @@ fn a_double_click_maximizes_and_a_right_click_asks_for_the_menu() {
     rig.click(FREE);
     rig.click(FREE);
     assert_eq!(log(&mut rig), ["Maximize"]);
+}
+
+#[test]
+fn the_program_says_what_a_double_click_does() {
+    for (twice, wanted) in [(None, vec![]), (Some(Control::Minimize), vec!["Minimize"])] {
+        let mut rig = rig(App {
+            twice: Some(twice),
+            ..App::default()
+        });
+        rig.click(FREE);
+        rig.click(FREE);
+        assert_eq!(log(&mut rig), wanted);
+    }
 }
 
 #[test]

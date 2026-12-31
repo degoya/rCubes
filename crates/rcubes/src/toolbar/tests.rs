@@ -600,3 +600,119 @@ fn all_tools_are_equally_high() {
         }
     }
 }
+
+/// Pictures of the program: one plain colour for each number, which nothing else has.
+mod pictures {
+    use iced_core::{Color, Length, Theme};
+    use iced_widget::{container, space};
+
+    use super::*;
+    use crate::icon::Pictures;
+
+    const FIRST: [u8; 3] = [250, 10, 200]; // fixed-colour: to find it in the picture
+    const SECOND: [u8; 3] = [10, 250, 60]; // fixed-colour: to find it in the picture
+
+    fn made<'a>() -> Pictures<'a> {
+        Pictures::new(|number, _| {
+            let [r, g, b] = if number == 1 { FIRST } else { SECOND };
+            let color = Color::from_rgb8(r, g, b); // fixed-colour: to find it in the picture
+            let spot = container(space()).width(Length::Fill).height(Length::Fill);
+            spot.style(move |_| container::background(color)).into()
+        })
+    }
+
+    /// How wide and high the colour is in the picture, once it is there.
+    fn found(rig: &mut Tested, color: [u8; 3]) -> Option<(usize, usize)> {
+        let (size, dots) = rig.picture(&Theme::Light, 1.0);
+        let width = size.width as usize;
+        let has = |dot: &[u8; 4]| dot[..3] == color;
+        let lines = dots.chunks_exact(width * 4);
+        let lines = lines.map(|line| {
+            line.as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|dot| has(dot))
+                .count()
+        });
+        let lines: Vec<_> = lines.filter(|many| *many > 0).collect();
+        Some((*lines.iter().max()?, lines.len()))
+    }
+
+    fn bar(app: &App) -> Element<'_, Message> {
+        let say = |words| Some(Message::Say(words));
+        let deep = vec![Entry::new("Deep", say("deep")).picture(2).into()];
+        let tools = vec![
+            Tool::new(icon_button(Icon::Add, "Program", say("program")).picture(1)),
+            Tool::split(button("Send", say("send")).picture(2), "Ways", Vec::new()),
+            Tool::menu(button("Menu", None), deep),
+        ];
+        let bar = toolbar("Tools", "More", tools).icon_size(app.icon.unwrap_or(16.0));
+        let shown: Element<'_, Message> = if app.bold {
+            bar.pictures(made()).into()
+        } else {
+            bar.into()
+        };
+        Window::new(shown).into()
+    }
+
+    fn rig(shown: bool, icon: f32, width: f32) -> Tested {
+        rcubes_test::load_font(crate::icon::FONT);
+        let app = App {
+            bold: shown,
+            icon: Some(icon),
+            ..App::default()
+        };
+        Rig::new(app, bar, |_, _| Task::none(), (width, 300.0))
+    }
+
+    #[test]
+    fn they_stand_where_the_icons_would() {
+        for size in [16.0, 32.0] {
+            let mut bar = rig(true, size, 500.0);
+            let wanted = Some((size as usize, size as usize));
+            assert_eq!(found(&mut bar, FIRST), wanted);
+            assert_eq!(found(&mut bar, SECOND), wanted, "in a tool of two parts");
+        }
+        assert_eq!(found(&mut rig(false, 16.0, 500.0), FIRST), None);
+    }
+
+    #[test]
+    fn a_menu_shows_them_too_and_one_without_room_keeps_its_own() {
+        use iced_core::keyboard::key::Named;
+        let mut bar = rig(true, 16.0, 40.0);
+        assert_eq!(found(&mut bar, FIRST), None, "no room");
+        bar.named(Named::Tab);
+        bar.named(Named::Enter);
+        let (wide, high) = found(&mut bar, FIRST).expect("in the menu of the last button");
+        assert!(wide == high && wide >= 12, "{wide} {high}");
+        let shown = |pictures| {
+            let mut bar = rig(pictures, 16.0, 40.0);
+            bar.named(Named::Tab);
+            bar.named(Named::Enter);
+            let nodes = bar.result(crate::access::tree()).expect("nodes");
+            nodes
+                .iter()
+                .map(|node| node.bounds.width)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(shown(true), shown(false), "nothing else moves");
+    }
+
+    #[test]
+    fn a_button_alone_and_one_of_a_program_have_theirs() {
+        fn view(app: &App) -> Element<'_, Message> {
+            let button = button("Program", Some(Message::Bold)).picture(1);
+            let look = crate::look::Button::new(iced_widget::button::text).icon(24, 4.0);
+            let button = if app.bold { button.look(look) } else { button };
+            button.pictured(&made()).into()
+        }
+        for (own, wanted) in [(false, 16), (true, 24)] {
+            let app = App {
+                bold: own,
+                ..App::default()
+            };
+            let mut rig = Rig::new(app, view, |_, _| Task::none(), (200.0, 60.0));
+            assert_eq!(found(&mut rig, FIRST), Some((wanted, wanted)));
+        }
+    }
+}

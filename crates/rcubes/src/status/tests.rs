@@ -8,6 +8,7 @@ use crate::access::{Node, Role};
 use crate::focus::Window;
 use crate::icon::{self, Icon};
 use crate::input::{Kind as Of, button, icon_button};
+use crate::look;
 use crate::notice::Kind;
 use crate::theme::Density;
 
@@ -17,6 +18,7 @@ struct App {
     sign: Sign,
     filter: bool,
     middle: bool,
+    one_line: bool,
     said: Vec<&'static str>,
 }
 
@@ -40,6 +42,7 @@ fn view(app: &App) -> Element<'_, &'static str> {
     } else {
         bar
     };
+    let bar = if app.one_line { bar.one_line() } else { bar };
     let sign = |sign, name| icon_button(sign, name, Some(name)).density(Density::Compact);
     let zoom = iced_widget::row![
         sign(Icon::Collapse, "Smaller"),
@@ -60,6 +63,7 @@ fn rig(sign: impl Into<Sign>, size: (f32, f32)) -> Tested {
         sign: sign.into(),
         filter: true,
         middle: false,
+        one_line: false,
         said: Vec::new(),
     };
     let update = |app: &mut App, words| {
@@ -170,6 +174,135 @@ fn the_middle_gives_way_after_the_words() {
         assert_eq!((stands[0], stands.last()), (0, Some(&2)), "{words}");
         assert!(stands.contains(&1), "{words}");
     }
+}
+
+/// The words give way first, and then the last parts go. What is there is whole, in one line, and nothing
+/// lies on another.
+#[test]
+fn a_bar_can_keep_its_one_line() {
+    let known = [
+        "Filtered",
+        "1920 x 1080",
+        "30 a second",
+        "3 tasks",
+        "Smaller",
+        "Larger",
+    ];
+    for (middle, sign) in [
+        (false, state(Kind::Success, LONG)),
+        (true, state(Kind::Success, LONG)),
+        (true, state(Kind::Success, LONG).dot()),
+        (true, Sign::from(LONG)),
+    ] {
+        let set = |width| {
+            let mut rig = rig(sign.clone(), (width, 200.0));
+            (rig.app.one_line, rig.app.middle) = (true, middle);
+            rig.frame();
+            rig
+        };
+        let mut wide = set(3000.0);
+        let high = node(&mut wide, "Status").bounds.height;
+        let whole = nodes(&mut wide);
+        let mut before = 0;
+        let mut shortest = f32::INFINITY;
+        for width in (30..=1400).step_by(3) {
+            let width = width as f32;
+            let mut rig = set(width);
+            let all = nodes(&mut rig);
+            let bar = all.iter().find(|node| node.info.label == "Status");
+            let bar = bar.expect("the bar").bounds;
+            assert!(bar.height <= high, "{width}: {bar:?}");
+            let words = all.iter().find(|node| node.info.label == LONG);
+            let words = words.expect("they are always told").bounds;
+            let parts = all.iter().filter(|node| known.contains(&&*node.info.label));
+            let parts: Vec<_> = parts.collect();
+            for (nth, part) in parts.iter().enumerate() {
+                let size = part.bounds.size();
+                let same = |other: &&Node| other.info.label == part.info.label;
+                let usual = whole.iter().find(same).expect("it is known").bounds;
+                assert_eq!(size, usual.size(), "{width}: {}", part.info.label);
+                assert!((part.bounds.center_y() - bar.center_y()).abs() < 1.0);
+                let others = parts[nth + 1..].iter().map(|other| other.bounds);
+                for other in others.chain([words]) {
+                    let both = part.bounds.intersection(&other);
+                    let both = both.filter(|both| both.width > 0.5);
+                    assert!(both.is_none(), "{width}: {part:?} and {other:?}");
+                }
+                assert!(part.bounds.x + size.width <= width + 0.5, "{width}");
+            }
+            assert!(words.x >= 0.0 && words.x + words.width <= width + 0.5);
+            assert!(parts.len() >= before, "{width}: a wider one has more");
+            before = parts.len();
+            if parts.len() == if middle { 6 } else { 4 } {
+                shortest = shortest.min(words.width);
+            }
+        }
+        assert_eq!(before, if middle { 6 } else { 4 });
+        assert!(shortest < 40.0, "shortened below 120: {shortest}");
+    }
+}
+
+/// Where the words have room, and where they get a line of their own else.
+#[test]
+fn one_line_changes_nothing_where_there_is_room() {
+    for middle in [false, true] {
+        let shown = |one_line, width| {
+            let mut rig = rig(state(Kind::Success, LONG), (width, 200.0));
+            (rig.app.one_line, rig.app.middle) = (one_line, middle);
+            rig.frame();
+            rig.picture(&Theme::Light, 1.0)
+        };
+        for width in [800.0, 1000.0, 1400.0] {
+            assert!(shown(true, width) == shown(false, width), "{width}");
+        }
+        assert!(shown(true, 330.0) != shown(false, 330.0));
+    }
+}
+
+/// The bar of a program, once with `rcubes` and once with nothing but iced.
+#[test]
+fn without_kerning_it_looks_as_with_iced_alone() {
+    const WORDS: &str = "AVATAR To. Wa: 12 files, 3 Tables";
+    #[derive(Clone, Copy, PartialEq)]
+    enum With {
+        Iced,
+        Look,
+        Kerning,
+    }
+    fn ground(theme: &Theme) -> iced_widget::container::Style {
+        iced_widget::container::background(theme.palette().background)
+    }
+    fn view(with: &With) -> Element<'_, ()> {
+        let part = || iced_widget::text("100 %").size(13);
+        let bar: Element<'_, ()> = if *with == With::Iced {
+            let words = iced_widget::text(WORDS).size(13);
+            let words = iced_widget::container(words).width(iced_core::Length::Fill);
+            let line = iced_widget::row![words, part()].spacing(10);
+            let line = iced_widget::container(line).padding([3, 8]);
+            line.style(ground).into()
+        } else {
+            let sign = look::Sign::new(|_, _| look::SignStyle {
+                sign: iced_core::Color::BLACK,
+                words: None,
+            });
+            let sign = sign.text(13);
+            let sign = if *with == With::Look {
+                sign.no_kerning()
+            } else {
+                sign
+            };
+            let look = look::StatusBar::new(sign, ground).spacing(10.0, [3, 8]);
+            let bar = status_bar("Status", WORDS).part(part());
+            bar.one_line().look(look).into()
+        };
+        iced_widget::column![bar].into()
+    }
+    let shown = |with| {
+        let mut rig = Rig::new(with, view, |_, ()| Task::none(), (400.0, 40.0));
+        rig.picture(&Theme::Light, 1.0)
+    };
+    assert!(shown(With::Look) == shown(With::Iced));
+    assert!(shown(With::Kerning) != shown(With::Iced), "as before");
 }
 
 #[test]

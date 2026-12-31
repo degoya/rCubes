@@ -72,6 +72,7 @@ impl DiscStyle {
 #[derive(Debug, Clone)]
 pub struct Disc {
     pub(crate) paint: Paint<DiscStatus, DiscStyle>,
+    pub(crate) outline: Option<Paint<DiscStatus, (Color, f32)>>,
     /// A disabled one is a ring of dots.
     pub(crate) dots: bool,
     pub(crate) grooves: u8,
@@ -91,6 +92,7 @@ impl Disc {
     pub fn new(style: impl Fn(&Theme, DiscStatus) -> DiscStyle + 'static) -> Self {
         Self {
             paint: Paint::new(style),
+            outline: None,
             dots: false,
             grooves: 12,
             focus: None,
@@ -101,6 +103,14 @@ impl Disc {
     #[must_use]
     pub fn grooves(mut self, count: u8) -> Self {
         self.grooves = count;
+        self
+    }
+
+    /// The line round all of it in a colour and a width of its own, such as a thicker one while a hand
+    /// holds it. Else it is that of the [`edge`](DiscStyle::edge), one point wide.
+    #[must_use]
+    pub fn outline(mut self, line: impl Fn(&Theme, DiscStatus) -> (Color, f32) + 'static) -> Self {
+        self.outline = Some(Paint::new(line));
         self
     }
 

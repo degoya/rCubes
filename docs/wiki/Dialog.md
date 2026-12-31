@@ -100,6 +100,10 @@ fn update(app: &mut App, message: Message) {
 | `.buttons(Buttons)` | Its [row of buttons](Row-of-buttons.md) |
 | `.close(name, message)` | The cross in the corner, and what Escape sends. Nobody sees the name. |
 | `.width(f32)` | How wide it gets at most, 480 without a call |
+| `.fixed()` | The content does not scroll, for one that does it itself, such as a table |
+| `.fills()` | As large as the window lets it, and the content is fixed |
+| `.head(view)` | Something of your own in the place of the title, which still names the dialog |
+| `.look(look::Dialog)` | Your own card, distances and buttons, and who has the keys, see [Look of your program](Look-of-your-program.md) |
 | `.density(Density)` | The height of its buttons. One that was given to the `Buttons` before does not count. |
 | `.unasked()` | For a question that comes by surprise: it takes no key but Escape until the keys have rested for 0.4 seconds, or until a click |
 | `.id(id)` | Names it whatever its title says |
@@ -117,7 +121,7 @@ fn update(app: &mut App, message: Message) {
 
 The focus begins on the first control of the content, else on the first button. With `Buttons::danger` it begins on the safe answer. Afterwards it is back where it was.
 
-No other key goes on to the page or to the program while a dialog is open.
+No other key goes on to the page or to the program while a dialog is open. Where the program has to have all of them, there is `look::Dialog::focus` with `Focus::Program`: then the dialog only draws, and Tab, Enter, Escape and the letters are up to you.
 
 ## Take care
 

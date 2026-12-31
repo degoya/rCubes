@@ -4,12 +4,17 @@
 //! small makes the parts narrower for as long as it is small, and nobody is told: when there is room
 //! again, they are as before.
 //!
+//! What stands [before](Split::before) or [behind](Split::behind) the border keeps its size and moves
+//! with it, such as an upright bar of buttons between two lists.
+//!
 //! The border moves with the mouse, a finger and the arrows. Shift makes the steps of the arrows
 //! small, Page up and Page down large, Home and End go as far as possible. A double click and
 //! Delete bring it back to its [usual place](Split::usual). Escape ends a drag as if it had not been.
 
 #[cfg(test)]
 mod tests;
+
+use std::ops::RangeInclusive;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::layout::{self, Limits, Node};
@@ -18,9 +23,10 @@ use iced_core::touch::{self, Finger};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Border, Clipboard, Color, Event, Layout, Length, Point, Rectangle, Shell, Size, Theme, Vector,
-    Widget, overlay, renderer, window,
+    Border, Clipboard, Color, Event, Layout, Length, Padding, Point, Rectangle, Shell, Size, Theme,
+    Vector, Widget, overlay, renderer, window,
 };
+use iced_widget::Space;
 
 use crate::Element;
 use crate::access::{self, Info, Role};
@@ -120,7 +126,10 @@ pub(crate) fn shared(share: f32, room: f32, least: [f32; 2]) -> f32 {
 
 /// Two parts with a border between them.
 pub struct Split<'a, Message, R = iced_widget::Renderer> {
-    parts: [Element<'a, Message, R>; 2],
+    /// The first and the second one, and when there is any, what keeps its size before and behind the
+    /// border.
+    parts: Vec<Element<'a, Message, R>>,
+    fixed: [f32; 2],
     label: String,
     at: At,
     on_change: Box<dyn Fn(At) -> Message + 'a>,
@@ -128,6 +137,7 @@ pub struct Split<'a, Message, R = iced_widget::Renderer> {
     stacked: bool,
     least: [f32; 2],
     most: [f32; 2],
+    shares: Option<RangeInclusive<f32>>,
     usual: Option<At>,
     id: Option<Id>,
     /// Which border it is, else its label says so.
@@ -146,7 +156,8 @@ impl<'a, Message, R> Split<'a, Message, R> {
         on_change: impl Fn(At) -> Message + 'a,
     ) -> Self {
         Self {
-            parts: [first.into(), second.into()],
+            parts: vec![first.into(), second.into()],
+            fixed: [0.0; 2],
             label: label.into(),
             at,
             on_change: Box::new(on_change),
@@ -154,6 +165,7 @@ impl<'a, Message, R> Split<'a, Message, R> {
             stacked: false,
             least: [0.0; 2],
             most: [f32::INFINITY; 2],
+            shares: None,
             usual: None,
             id: None,
             who: None,
@@ -193,6 +205,15 @@ impl<'a, Message, R> Split<'a, Message, R> {
         self
     }
 
+    /// The least and the most that the first part may have as a share of the room, such as
+    /// `0.1..=0.9`. The second part has the rest. Where the sizes of [`least`](Self::least) and
+    /// [`most`](Self::most) say something else, they win.
+    #[must_use]
+    pub fn shares(mut self, shares: RangeInclusive<f32>) -> Self {
+        self.shares = Some(shares);
+        self
+    }
+
     /// Where a double click and Delete bring the border.
     #[must_use]
     pub fn usual(mut self, at: At) -> Self {
@@ -226,14 +247,49 @@ impl<'a, Message, R> Split<'a, Message, R> {
         if self.stacked { down } else { across }
     }
 
+    /// What keeps its size has so much before and behind the border. It gives way last.
+    fn fixed(&self, size: Size) -> [f32; 2] {
+        let room = (self.along(size.width, size.height) - self.look.gap).max(0.0);
+        // Half of the largest number, so that both together still are one.
+        let [before, behind] = self.fixed.map(|size| {
+            if size > 0.0 {
+                size.min(f32::MAX / 2.0)
+            } else {
+                0.0
+            }
+        });
+        let both = before + behind;
+        if both > room {
+            let before = before / both * room;
+            return [before, room - before];
+        }
+        [before, behind]
+    }
+
     /// What the two parts have together.
     fn room(&self, size: Size) -> f32 {
-        (self.along(size.width, size.height) - self.look.gap).max(0.0)
+        let [before, behind] = self.fixed(size);
+        let all = self.along(size.width, size.height);
+        (all - self.look.gap - before - behind).max(0.0)
     }
 
     /// The least and the most that the first part may have.
     fn limits(&self, room: f32) -> (f32, f32) {
-        limits(room, self.least, self.most)
+        let (low, high) = limits(room, self.least, self.most);
+        let Some(shares) = &self.shares else {
+            return (low, high);
+        };
+        let of = |share: f32, other: f32| {
+            let size = share * room;
+            // No number is no limit.
+            if size.is_nan() {
+                other
+            } else {
+                size.clamp(low, high)
+            }
+        };
+        let least = of(*shares.start(), low);
+        (least, of(*shares.end(), high).max(least))
     }
 
     /// How large the first part is.
@@ -244,7 +300,8 @@ impl<'a, Message, R> Split<'a, Message, R> {
 
     /// The gap between the parts, where the border is dragged.
     fn grip(&self, at: At, bounds: Rectangle) -> Rectangle {
-        let first = self.first(at, self.room(bounds.size()));
+        let [before, _] = self.fixed(bounds.size());
+        let first = self.first(at, self.room(bounds.size())) + before;
         if self.stacked {
             Rectangle {
                 y: bounds.y + first,
@@ -258,6 +315,18 @@ impl<'a, Message, R> Split<'a, Message, R> {
                 ..bounds
             }
         }
+    }
+
+    /// Where a finger takes the border: also beside the gap, but not on what keeps its size, because
+    /// that is small and mostly buttons.
+    fn reach(&self, grip: Rectangle) -> Rectangle {
+        let more = (FINGER - self.look.gap / 2.0).max(0.0);
+        let [before, behind] = self.fixed.map(|size| if size > 0.0 { 0.0 } else { more });
+        grip.expand(if self.stacked {
+            Padding::ZERO.top(before).bottom(behind)
+        } else {
+            Padding::ZERO.left(before).right(behind)
+        })
     }
 
     fn takes_keys(&self) -> bool {
@@ -298,6 +367,32 @@ impl<'a, Message, R> Split<'a, Message, R> {
             (Named::Delete, _) => self.usual,
             _ => None,
         }
+    }
+}
+
+impl<'a, Message: 'a, R: iced_core::Renderer + 'a> Split<'a, Message, R> {
+    /// Stands between the first part and the border, always so wide, or so high when the parts are
+    /// stacked. It moves with the border and is no part of the room that the two parts share. In a
+    /// window that is too small it gives way last.
+    #[must_use]
+    pub fn before(self, part: impl Into<Element<'a, Message, R>>, size: f32) -> Self {
+        self.keeps(0, part.into(), size)
+    }
+
+    /// The same between the border and the second part.
+    #[must_use]
+    pub fn behind(self, part: impl Into<Element<'a, Message, R>>, size: f32) -> Self {
+        self.keeps(1, part.into(), size)
+    }
+
+    fn keeps(mut self, side: usize, part: Element<'a, Message, R>, size: f32) -> Self {
+        // Both have their place, so that one keeps its state when the other comes or goes.
+        while self.parts.len() < 4 {
+            self.parts.push(Space::new().into());
+        }
+        self.parts[2 + side] = part;
+        self.fixed[side] = size;
+        self
     }
 }
 
@@ -454,39 +549,30 @@ where
 
     fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &Limits) -> Node {
         let size = limits.resolve(Length::Fill, Length::Fill, Size::ZERO);
-        let grip = self.grip(self.at, Rectangle::with_size(size));
-        let (places, stacked) = (
-            if self.stacked {
-                let below = grip.y + grip.height;
-                [
-                    Rectangle::new(Point::ORIGIN, Size::new(size.width, grip.y)),
-                    Rectangle::new(
-                        Point::new(0.0, below),
-                        Size::new(size.width, (size.height - below).max(0.0)),
-                    ),
-                ]
-            } else {
-                let behind = grip.x + grip.width;
-                [
-                    Rectangle::new(Point::ORIGIN, Size::new(grip.x, size.height)),
-                    Rectangle::new(
-                        Point::new(behind, 0.0),
-                        Size::new((size.width - behind).max(0.0), size.height),
-                    ),
-                ]
-            },
-            self.stacked,
-        );
+        let all = self.along(size.width, size.height);
+        let [before, behind] = self.fixed(size);
+        let first = self.first(self.at, self.room(size));
+        let below = first + before + self.look.gap.min(all);
+        let rest = below + behind;
+        // In the order of the parts.
+        let places = [
+            (0.0, first),
+            (rest, (all - rest).max(0.0)),
+            (first, before),
+            (below, behind),
+        ];
+        let stacked = self.stacked;
         let parts = self.parts.iter_mut().zip(&mut tree.children).zip(places);
-        let nodes = parts.map(|((part, child), place)| {
-            let limits = Limits::new(Size::ZERO, place.size());
-            let limits = if stacked {
-                limits.height(place.height)
+        let nodes = parts.map(|((part, child), (from, long))| {
+            let (place, limits) = if stacked {
+                let limits = Limits::new(Size::ZERO, Size::new(size.width, long));
+                (Point::new(0.0, from), limits.height(long))
             } else {
-                limits.width(place.width)
+                let limits = Limits::new(Size::ZERO, Size::new(long, size.height));
+                (Point::new(from, 0.0), limits.width(long))
             };
             let node = part.as_widget_mut().layout(child, renderer, &limits);
-            node.move_to(place.position())
+            node.move_to(place)
         });
         layout::Node::with_children(size, nodes.collect())
     }
@@ -504,30 +590,43 @@ where
         if hand.held.is_some() {
             operation.custom(None, grip, &mut focus::Held);
         }
+        let at = if self.shares.is_some() {
+            // As it is seen, because the stored one may lie beyond its limits.
+            let room = self.room(layout.bounds().size());
+            self.at.of(self.first(self.at, room), room)
+        } else {
+            self.at
+        };
         let info = Info {
             role: Role::Splitter,
             label: self.label.clone(),
             description: None,
             state: access::State {
-                value: Some(self.at.told()),
+                value: Some(at.told()),
                 ..access::State::default()
             },
         };
-        let mut parts = self.parts.iter_mut().zip(&mut tree.children);
-        let mut places = layout.children();
-        let mut operate = |operation: &mut dyn Operation| {
-            if let (Some((part, child)), Some(place)) = (parts.next(), places.next()) {
+        let parts = &mut self.parts;
+        let children = &mut tree.children;
+        let mut operate = |one: usize, operation: &mut dyn Operation| {
+            if let (Some(part), Some(child)) = (parts.get_mut(one), children.get_mut(one)) {
                 let part = part.as_widget_mut();
-                part.operate(child, place, renderer, operation);
+                part.operate(child, layout.child(one), renderer, operation);
             }
         };
-        operation.traverse(&mut |operation| operate(operation));
+        operation.traverse(&mut |operation| {
+            operate(0, operation);
+            operate(2, operation);
+        });
         // Between the two parts, as it is seen.
         if takes_keys {
             operation.focusable(self.id.as_ref(), grip, hand);
         }
         access::report(operation, self.id.as_ref(), grip, &info, hand.focused);
-        operation.traverse(&mut |operation| operate(operation));
+        operation.traverse(&mut |operation| {
+            operate(3, operation);
+            operate(1, operation);
+        });
     }
 
     fn update(
@@ -549,12 +648,7 @@ where
                 cursor.position_over(grip).map(|at| (at, None))
             }
             Event::Touch(touch::Event::FingerPressed { id, position }) => {
-                let more = (FINGER - self.look.gap / 2.0).max(0.0);
-                let wide = grip.expand(if self.stacked {
-                    [more, 0.0]
-                } else {
-                    [0.0, more]
-                });
+                let wide = self.reach(grip);
                 let at = cursor.position_over(wide.intersection(&bounds).unwrap_or(grip));
                 at.map(|at| (at, Some((*id, *position))))
             }
@@ -702,9 +796,11 @@ where
             cursor
         };
         let parts = self.parts.iter().zip(&tree.children);
-        for ((part, child), place) in parts.zip(layout.children()) {
+        let parts: Vec<_> = parts.zip(layout.children()).collect();
+        // As they are seen, so that what is too wide goes below its neighbour as in a row.
+        for ((part, child), place) in [0, 2, 3, 1].iter().filter_map(|one| parts.get(*one)) {
             let part = part.as_widget();
-            part.draw(child, renderer, theme, style, place, theirs, viewport);
+            part.draw(child, renderer, theme, style, *place, theirs, viewport);
         }
         let grip = self.grip(self.at, layout.bounds());
         let status = SplitStatus {

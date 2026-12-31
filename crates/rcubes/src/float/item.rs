@@ -6,6 +6,7 @@ use iced_core::{Color, Font, Pixels};
 
 use crate::focus::{Marked, complete};
 use crate::icon::Glyph;
+use crate::shortcut::Chord;
 
 /// One row of a menu.
 #[derive(Debug, Clone)]
@@ -31,6 +32,8 @@ pub struct Entry<Message> {
     pub(super) does: Does<Message>,
     /// Whether the program has its submenu open, and what to say when that closes and opens.
     pub(super) expanded: Option<Box<(bool, [Message; 2])>>,
+    /// What the keyboard can do with it besides.
+    pub(super) keys: Vec<(Chord, Message)>,
 }
 
 /// What few entries have. Beside the entry, so that the others stay small.
@@ -38,6 +41,8 @@ pub struct Entry<Message> {
 pub(super) struct More {
     /// Stands in the place of the icon.
     pub(super) swatch: Option<Color>,
+    /// A picture of the program there, by its number.
+    pub(super) picture: Option<u64>,
     pub(super) font: Option<(Font, Option<Pixels>)>,
     /// At the right edge.
     pub(super) sign: Option<Glyph>,
@@ -49,16 +54,23 @@ pub(super) struct More {
     pub(super) dot: bool,
     /// In how many submenus it stands that opened in place.
     pub(super) depth: usize,
+    /// How many steps the program moves its words in.
+    pub(super) inward: usize,
+    /// Paler, behind the words.
+    pub(super) detail: String,
 }
 
 static NOTHING_MORE: More = More {
     swatch: None,
+    picture: None,
     font: None,
     sign: None,
     reason: String::new(),
     acts: false,
     dot: false,
     depth: 0,
+    inward: 0,
+    detail: String::new(),
 };
 
 #[derive(Debug, Clone)]
@@ -82,6 +94,7 @@ impl<Message> Entry<Message> {
             also: None,
             does,
             expanded: None,
+            keys: Vec::new(),
         }
     }
 
@@ -163,6 +176,14 @@ impl<Message> Entry<Message> {
         self
     }
 
+    /// The picture with this number where the icon stands, as [`Menu::pictures`](super::Menu::pictures)
+    /// makes it. A menu without that shows the icon, if there is one.
+    #[must_use]
+    pub fn picture(mut self, number: u64) -> Self {
+        self.add().picture = Some(number);
+        self
+    }
+
     /// Sets the words in a font of their own, as in a list of fonts, and in a size of their own, as
     /// in a list of styles. Without a size they have that of the menu.
     #[must_use]
@@ -176,6 +197,31 @@ impl<Message> Entry<Message> {
     #[must_use]
     pub fn sign(mut self, sign: impl Into<Glyph>) -> Self {
         self.add().sign = Some(sign.into());
+        self
+    }
+
+    /// More words behind the label, in the paler colour of the keys, such as the folder of a file. They
+    /// are shortened first where the menu has no room for both.
+    #[must_use]
+    pub fn detail(mut self, words: impl Into<String>) -> Self {
+        self.add().detail = words.into();
+        self
+    }
+
+    /// Moves the words in by so many steps, for entries below others as in a tree.
+    #[must_use]
+    pub fn inward(mut self, steps: usize) -> Self {
+        self.add().inward = steps;
+        self
+    }
+
+    /// What a key does while the keyboard is on this entry, such as Delete to take it away. The menu
+    /// stays open, also for keys that would close it else. It shows nothing of them, so say in the
+    /// program what they are. It is not for the keys that move in the menu or choose, and a menu at a
+    /// field leaves all keys to that.
+    #[must_use]
+    pub fn on_key(mut self, chord: Chord, message: Message) -> Self {
+        self.keys.push((chord, message));
         self
     }
 
@@ -222,6 +268,11 @@ impl<Message> Entry<Message> {
     pub fn stays(mut self) -> Self {
         self.stays = true;
         self
+    }
+
+    /// To find it again when the program has moved it.
+    pub(super) fn who(&self) -> u64 {
+        crate::focus::key((&self.label.text, &self.more().detail))
     }
 
     /// Whether it shows the rows of its submenu below itself.
@@ -289,6 +340,11 @@ impl<Message> Item<Message> {
                 let (open, says) = *told;
                 Box::new((open, says.map(|message| to(message, true))))
             }),
+            keys: entry
+                .keys
+                .into_iter()
+                .map(|(chord, message)| (chord, to(message, true)))
+                .collect(),
             does: match entry.does {
                 Does::Nothing => Does::Nothing,
                 Does::Send(message) => Does::Send(to(message, entry.stays)),
@@ -411,7 +467,7 @@ pub(super) fn signature<Message>(items: &[Item<Message>]) -> u64 {
                         .font
                         .map(|(font, size)| (font, size.map(|size| size.0.to_bits())));
                     (font, more.sign.is_some(), more.acts, entry.hindrance()).hash(hasher);
-                    (more.depth, entry.fold()).hash(hasher);
+                    (more.depth, more.inward, &more.detail, entry.fold()).hash(hasher);
                     if let Some(items) = entry.opens() {
                         add(items, hasher);
                     }

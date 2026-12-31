@@ -28,6 +28,10 @@ where
     /// Where the list stands after its rows may have changed: what was at the top is there again, and
     /// a cursor that went somewhere is in sight.
     fn stand(&self, state: &mut State<Key>, extent: Extent) {
+        if self.stand_as_given(state, &extent) {
+            state.page = extent.page;
+            return;
+        }
         let plan = self.plan();
         if self.by_dots {
             state.top = None;
@@ -56,13 +60,27 @@ where
             }
         }
         let begun = self.begun(state);
-        let moved = state.followed.as_ref() != self.chosen.cursor();
-        if moved || begun.is_some() {
+        let drafted = self.draft_begun(state);
+        let mut moved = state.followed.as_ref() != self.chosen.cursor();
+        if self.keeps_in_sight && !moved && state.page > 0.0 && state.page != extent.page {
+            // Only one that was in sight.
+            let (before, page) = (state.laid.0, state.page);
+            let mut slots = state.slots.iter();
+            let row = slots.find_map(|slot| match slot {
+                Slot::Row(row, key) if Some(key) == self.chosen.cursor() => Some(*row),
+                _ => None,
+            });
+            moved = row.is_some_and(|row| {
+                plan.offset_to_show(self.line_of(row), before, page)
+                    .is_none()
+            });
+        }
+        if moved || begun.is_some() || drafted.is_some() {
             state.followed = self.chosen.cursor().cloned();
             let cursor = state.followed.as_ref().filter(|_| moved && !self.stays);
             // The field for a name has to be seen before the cursor.
             let row = begun.as_ref().or(cursor);
-            let row = row.and_then(|key| self.keys.find(key));
+            let row = drafted.or_else(|| row.and_then(|key| self.keys.find(key)));
             // The room above tiles does not come along, as far as the gap below them makes up for it.
             let spare = self
                 .tiles
@@ -89,8 +107,8 @@ where
         }
         // The program may have scrolled it anywhere.
         let wished = state.offset;
-        state.offset = if self.look.whole_rows {
-            extent.held(state.offset)
+        state.offset = if self.look.whole_rows || self.stops() {
+            self.stand_at(&extent, state.offset)
         } else {
             state.offset.clamp(0.0, extent.farthest())
         };
@@ -99,6 +117,7 @@ where
             state.wished = Some((wished, state.offset));
         }
         state.laid = (state.offset, extent.farthest());
+        state.page = extent.page;
     }
 
     /// What is in sight of the row where the keys are.
@@ -170,7 +189,11 @@ where
                 Some((row, self.keys.get(row)?, over, plan.rows.at(line)))
             });
         }
-        let page = places.extent.page;
+        let page = match (self.stops(), self.is_across()) {
+            (false, _) => places.extent.page,
+            (true, true) => f64::from(places.rows.width),
+            (true, false) => f64::from(places.rows.height),
+        };
         let shown = match self.tiles {
             // A line of pictures costs more than a row of words.
             Some(_) => plan.visible_with(state.offset, page, 1),
@@ -194,13 +217,22 @@ where
                     parts.extend(self.rows_of(line).filter_map(|row| {
                         let whole = place(height);
                         let (left, width, below) = self.spot(row);
+                        if self.is_across() {
+                            let place = Rectangle {
+                                x: places.rows.x + (top - places.extent.offset) as f32,
+                                y: places.rows.y + left,
+                                width: height as f32 - below,
+                                height: width.unwrap_or_default(),
+                            };
+                            return Some((Slot::Row(row, self.keys.get(row)?), place));
+                        }
                         let place = Rectangle {
                             x: whole.x + left,
                             width: width.unwrap_or(whole.width),
                             height: whole.height - below,
                             ..whole
                         };
-                        Some((Slot::Row(row, self.keys.get(row)?), place))
+                        Some((self.slot(row)?, place))
                     }));
                     height
                 }
@@ -216,6 +248,7 @@ where
                 Some(self.with_field(*row, key, content))
             }
             Slot::Heading(at) => self.heading.as_ref().map(|heading| heading(*at)),
+            Slot::Draft(_) => self.draft.as_ref().map(|draft| (draft.build)()),
             Slot::Empty => self.empty.take(),
             // Laid out before all others.
             Slot::Foot => None,
@@ -233,17 +266,28 @@ fn content_of(look: &look::List, row: Rectangle) -> Rectangle {
     }
 }
 
+/// What is chosen: the keys, whether single cells are instead, and what the program says of a row.
+type Choice<'c, 'a, Key> = (
+    &'c Chosen<Key>,
+    bool,
+    Option<&'c (dyn Fn(usize) -> bool + 'a)>,
+);
+
 /// How a row is painted now.
 fn status<Key: Ord + Clone>(
     pressed: Option<&Pressed<'_>>,
-    (chosen, has_cells): (&Chosen<Key>, bool),
+    (chosen, has_cells, own): Choice<'_, '_, Key>,
     state: &State<Key>,
     row: usize,
     key: &Key,
 ) -> RowStatus {
     RowStatus {
         chosen: !has_cells
-            && pressed.map_or_else(|| chosen.contains(key), |pressed| (pressed.current)(row)),
+            && match (pressed, own) {
+                (Some(pressed), _) => (pressed.current)(row),
+                (None, Some(own)) => own(row),
+                (None, None) => chosen.contains(key),
+            },
         cursor: chosen.cursor() == Some(key),
         focused: state.focused,
         hovered: state.over.as_ref() == Some(key),
@@ -466,10 +510,10 @@ where
             }
             let sides = match slot {
                 Slot::Empty | Slot::Foot => 0.0,
-                Slot::Row(..) | Slot::Heading(_) => self.look.sides,
+                Slot::Row(..) | Slot::Draft(_) | Slot::Heading(_) => self.look.sides,
             };
             let below = match slot {
-                Slot::Row(..) => self.look.below(),
+                Slot::Row(..) | Slot::Draft(_) => self.look.below(),
                 _ => 0.0,
             };
             let height = (place.height - below).max(0.0);
@@ -487,7 +531,7 @@ where
             self.built.push(content);
         }
         if let Some((content, child, node)) = foot {
-            let y = places.seen(places.extent.total) - self.foot_height;
+            let y = places.seen(self.plan().total()) - self.foot_height;
             nodes.push(node.move_to(Point::new(places.rows.x, y)));
             state.slots.push(Slot::Foot);
             tree.children.push(child);
@@ -519,10 +563,18 @@ where
             operation.custom(None, bounds, &mut Held);
         }
         let places = self.places(bounds, state.laid.0);
-        let content = Rectangle {
-            y: places.seen(0.0),
-            height: places.extent.total as f32,
-            ..places.rows
+        let content = if self.is_across() {
+            Rectangle {
+                x: places.rows.x - places.extent.offset as f32,
+                width: self.plan().total() as f32,
+                ..places.rows
+            }
+        } else {
+            Rectangle {
+                y: places.seen(0.0),
+                height: self.plan().total() as f32,
+                ..places.rows
+            }
         };
         // Told before its rows, so that what follows it is not the list, which does that itself, but what
         // is around it.
@@ -541,7 +593,11 @@ where
         );
         operation.scrollable(id, places.rows, content + moved, moved, state);
         let renamed = self.renamed.as_ref().map(|one| &one.key);
-        let choice = (self.chosen, self.cells.is_some());
+        let choice = (
+            self.chosen,
+            self.cells.is_some(),
+            self.ways.is_chosen.as_deref(),
+        );
         operation.traverse(&mut |operation| {
             let mut all = Moved(operation, moved);
             let operation: &mut dyn Operation = &mut all;
@@ -553,6 +609,10 @@ where
                 };
                 let part = part.as_widget_mut();
                 let Slot::Row(row, key) = slot else {
+                    if let (Slot::Draft(_), Some(draft)) = (slot, &self.draft) {
+                        let at = (self.keys.draft, self.keys.len());
+                        draft.report(operation, at, place.bounds());
+                    }
                     part.operate(child, inner, renderer, operation);
                     continue;
                 };
@@ -608,7 +668,10 @@ where
         };
         self.handle(state, &mut tree.children, event, layout, cursor, &mut with);
         self.tell_scroll(state, layout.bounds(), shell);
+        self.tell_top(state, shell);
+        self.tell_room(state, layout.bounds(), shell);
         self.tell_gone(state, shell);
+        self.tell_draft_gone(state, shell);
     }
 
     fn mouse_interaction(
@@ -633,7 +696,16 @@ where
             let part = part.as_widget();
             Some(part.mouse_interaction(child, place, cursor, viewport, renderer))
         });
-        each.max().unwrap_or_default()
+        let inside = each.max().unwrap_or_default();
+        // What is in the row says it first.
+        if inside == mouse::Interaction::None
+            && let Some(own) = self.look.pointer
+            && let Some(at) = cursor.position()
+            && self.row_at(&places, at).is_some()
+        {
+            return own;
+        }
+        inside
     }
 
     fn draw(
@@ -661,7 +733,11 @@ where
         };
         let (held, goal) = self.in_hand(state, &places, pointer);
         let mut has_cursor = false;
-        let choice = (self.chosen, self.cells.is_some());
+        let choice = (
+            self.chosen,
+            self.cells.is_some(),
+            self.ways.is_chosen.as_deref(),
+        );
         renderer.with_layer(seen, |renderer| {
             let parts = self.built.iter().zip(&tree.children);
             let slots = state.slots.iter().zip(layout.children());
@@ -717,7 +793,8 @@ where
                     self.draw_cells(renderer, theme, cell, inner, true);
                 }
                 // Above the edge of the ground, which may lie between two dots.
-                if let (Slot::Row(..), Some((line, color))) = (slot, &self.look.line)
+                if let (Slot::Row(..) | Slot::Draft(_), Some((line, color))) =
+                    (slot, &self.look.line)
                     && line.height > 0.0
                 {
                     let quad = renderer::Quad {

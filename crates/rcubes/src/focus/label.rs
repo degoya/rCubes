@@ -26,6 +26,7 @@ pub struct Label {
     always: bool,
     step: Step,
     wrap: Option<Alignment>,
+    breaks: Wrapping,
 }
 
 impl Label {
@@ -38,6 +39,7 @@ impl Label {
             always: false,
             step: Step::Body,
             wrap: None,
+            breaks: Wrapping::WordOrGlyph,
         }
     }
 
@@ -73,6 +75,12 @@ impl Label {
     #[must_use]
     pub fn wrap(mut self, align: impl Into<Alignment>) -> Self {
         self.wrap = Some(align.into());
+        self
+    }
+
+    /// Where a text that may [`wrap`](Self::wrap) is broken.
+    pub(crate) fn breaks(mut self, breaks: Wrapping) -> Self {
+        self.breaks = breaks;
         self
     }
 }
@@ -112,7 +120,7 @@ impl<Message, Renderer: text::Renderer<Font = Font>> Widget<Message, Theme, Rend
             font: self.font,
             align_x: self.wrap.unwrap_or_default(),
             align_y: Vertical::Center,
-            wrapping: self.wrap.map_or(Wrapping::None, |_| Wrapping::WordOrGlyph),
+            wrapping: self.wrap.map_or(Wrapping::None, |_| self.breaks),
             ..Format::default()
         };
         lay_out(

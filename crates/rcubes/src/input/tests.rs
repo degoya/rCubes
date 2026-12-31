@@ -25,6 +25,7 @@ mod pressed;
 mod range;
 mod search;
 mod slider;
+mod words;
 mod zoom;
 
 #[derive(Default)]

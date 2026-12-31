@@ -14,7 +14,7 @@ use crate::access;
 use crate::focus::Stop;
 use crate::input::{Scale, Steps, stands};
 use crate::notice::said;
-use crate::theme::{Colors, Role};
+use crate::theme::{Colors, Rgb, Role};
 
 /// The room at each end, as at a slider, so that both have the same marks beside each other.
 const END: f32 = crate::input::MARK / 2.0;
@@ -64,6 +64,8 @@ pub struct Meter<Message> {
     length: Length,
     thick: f32,
     cells: Option<f32>,
+    colors: Option<[Rgb; 3]>,
+    lamp: bool,
     on_reset: Option<Message>,
 }
 
@@ -91,6 +93,8 @@ pub fn meter<Message>(
         length: Length::Fill,
         thick: USUAL,
         cells: None,
+        colors: None,
+        lamp: true,
         on_reset: None,
     }
 }
@@ -163,6 +167,21 @@ impl<Message> Meter<Message> {
         self
     }
 
+    /// The colours below the warning, from there on and from the danger on, instead of those of the
+    /// theme. Each is moved towards black or white until it can be seen. The lamp has the last one.
+    #[must_use]
+    pub fn colors(mut self, colors: [Rgb; 3]) -> Self {
+        self.colors = Some(colors);
+        self
+    }
+
+    /// Leaves the lamp at the high end out, for a program that shows elsewhere that it was too loud.
+    #[must_use]
+    pub fn no_lamp(mut self) -> Self {
+        self.lamp = false;
+        self
+    }
+
     /// What a click sends while a lamp is on, to put it out. Then the meter also takes the focus,
     /// and Space and Enter do the same.
     #[must_use]
@@ -189,6 +208,8 @@ where
             length,
             thick,
             cells,
+            colors,
+            lamp,
             on_reset,
         } = meter;
         let over = levels.iter().any(|level| level.over);
@@ -200,6 +221,8 @@ where
             length,
             thick,
             cells,
+            colors,
+            lamp,
         });
         let bars = match on_reset {
             Some(on_reset) => {
@@ -237,6 +260,8 @@ struct Bars {
     length: Length,
     thick: f32,
     cells: Option<f32>,
+    colors: Option<[Rgb; 3]>,
+    lamp: bool,
 }
 
 impl Bars {
@@ -273,8 +298,9 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Bars {
     ) {
         let (colors, real) = (Colors::of(theme), layout.bounds());
         let ground = colors.get(Role::Surface);
-        let seen = |role| colors.get(role).readable(&[ground], crate::theme::EDGE);
-        let shades = [Role::Success, Role::Warning, Role::Danger].map(seen);
+        let shades = [Role::Success, Role::Warning, Role::Danger].map(|role| colors.get(role));
+        let shades = self.colors.unwrap_or(shades);
+        let shades = shades.map(|shade| shade.readable(&[ground], crate::theme::EDGE));
         // As if they lay, from here on.
         let bounds = if self.upright {
             Rectangle::with_size(Size::new(real.height, real.width))
@@ -312,7 +338,8 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Bars {
             let y = bounds.y + number as f32 * (self.thick + APART);
             // The lamps of one in steps say by themselves how far it goes.
             let frame = self.cells.is_none().then_some(edge);
-            fill(start, end - LAMP - GAP, y, frame, ground.into());
+            let last = if self.lamp { end - LAMP - GAP } else { at(1.0) };
+            fill(start, last, y, frame, ground.into());
             let [now, peak] =
                 [level.now, level.peak].map(|value| self.steps.part(f64::from(value)) as f32);
             let ends = [self.limits[0], self.limits[1], 1.0];
@@ -351,7 +378,9 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Bars {
                 fill(line - PEAK, line, y, None, color);
             }
             let lamp = if level.over { shades[2] } else { ground };
-            fill(end - LAMP, end, y, Some(edge), lamp.into());
+            if self.lamp {
+                fill(end - LAMP, end, y, Some(edge), lamp.into());
+            }
         }
     }
 }

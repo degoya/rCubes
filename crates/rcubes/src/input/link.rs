@@ -253,7 +253,7 @@ type Inks = [Color; 2];
 
 struct State<P> {
     /// What it was laid out for.
-    asked: Option<(Vec<String>, Size, Pixels)>,
+    asked: Option<(Vec<String>, Size, Pixels, Font)>,
     /// iced takes the colour of a piece when it lays out the text, and only the view that is drawn
     /// knows the colours.
     drawn: RefCell<(Option<Inks>, P)>,
@@ -265,7 +265,7 @@ impl<Message, R> Lines<'_, Message, R>
 where
     R: Renderer<Font = Font>,
 {
-    fn paragraph(&self, room: Size, size: Pixels, inks: Option<Inks>) -> R::Paragraph {
+    fn paragraph(&self, room: Size, size: Pixels, font: Font, inks: Option<Inks>) -> R::Paragraph {
         let mut spans: Vec<Span<'_, (), Font>> =
             self.words.iter().map(|words| Span::new(&**words)).collect();
         for link in &self.links {
@@ -277,7 +277,7 @@ where
             bounds: room,
             size,
             line_height: LineHeight::default(),
-            font: Font::default(),
+            font,
             align_x: Alignment::Default,
             align_y: Vertical::Top,
             shaping: Shaping::Advanced,
@@ -322,9 +322,10 @@ where
     fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &layout::Limits) -> layout::Node {
         let state = tree.state.downcast_mut::<State<R::Paragraph>>();
         let size = self.size.unwrap_or_else(|| renderer.default_size());
-        let asked = (self.words.clone(), limits.max(), size);
+        let font = renderer.default_font();
+        let asked = (self.words.clone(), limits.max(), size, font);
         if state.asked.as_ref() != Some(&asked) {
-            state.drawn = RefCell::new((None, self.paragraph(limits.max(), size, None)));
+            state.drawn = RefCell::new((None, self.paragraph(limits.max(), size, font, None)));
             state.asked = Some(asked);
         }
         let (_, paragraph) = &*state.drawn.borrow();
@@ -426,10 +427,10 @@ where
         let inks = [colors.accent_text(), colors.get(Colour::TextMuted)].map(Color::from);
         let state = tree.state.downcast_ref::<State<R::Paragraph>>();
         let mut drawn = state.drawn.borrow_mut();
-        if let Some((_, room, size)) = &state.asked
+        if let Some((_, room, size, font)) = &state.asked
             && drawn.0 != Some(inks)
         {
-            *drawn = (Some(inks), self.paragraph(*room, *size, Some(inks)));
+            *drawn = (Some(inks), self.paragraph(*room, *size, *font, Some(inks)));
         }
         let paragraph = &drawn.1;
         let least = paragraph.min_bounds();
@@ -488,4 +489,38 @@ fn fill<R: iced_core::Renderer>(renderer: &mut R, bounds: Rectangle, color: Colo
         ..renderer::Quad::default()
     };
     renderer.fill_quad(quad, color);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    use iced_core::renderer::Headless;
+    use iced_widget::Renderer;
+
+    use super::*;
+
+    #[test]
+    fn the_words_have_the_font_of_the_program() {
+        let font = Font::with_name("Fira Sans");
+        let made = <Renderer as Headless>::new(font, 16.0.into(), Some("tiny-skia"));
+        let Poll::Ready(Some(renderer)) = pin!(made).poll(&mut Context::from_waker(Waker::noop()))
+        else {
+            panic!("tiny-skia always draws");
+        };
+        let mut lines: Lines<'_, (), Renderer> =
+            Lines::new(vec![Part::Link(link("Help", Some(())))], None, true);
+        let mut tree = Tree {
+            tag: lines.tag(),
+            state: lines.state(),
+            children: lines.children(),
+        };
+        let limits = layout::Limits::new(Size::ZERO, Size::new(200.0, 100.0));
+        lines.layout(&mut tree, &renderer, &limits);
+        let state = tree
+            .state
+            .downcast_ref::<State<<Renderer as iced_core::text::Renderer>::Paragraph>>();
+        assert_eq!(state.drawn.borrow().1.font(), font);
+    }
 }

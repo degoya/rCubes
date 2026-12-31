@@ -8,7 +8,7 @@ use iced_core::{
 };
 use iced_widget::container::Style;
 
-use super::TitleEvent;
+use super::{Control, TitleEvent};
 use crate::Element;
 use crate::clock::Click;
 use crate::look::{Paint, WindowStatus};
@@ -21,6 +21,8 @@ pub(super) struct Handle<'a, Message, Renderer> {
     pub on_event: Box<dyn Fn(TitleEvent) -> Message + 'a>,
     pub paint: Paint<WindowStatus, Style>,
     pub maximized: bool,
+    /// What a double click does.
+    pub(super) twice: Option<Control>,
 }
 
 struct State {
@@ -96,7 +98,12 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
                 if click.is_double {
                     // A third one is a new first one.
                     (state.click, state.pressed) = (None, None);
-                    ask(TitleEvent::Maximize, shell);
+                    match self.twice {
+                        Some(Control::Minimize) => ask(TitleEvent::Minimize, shell),
+                        Some(Control::Maximize) => ask(TitleEvent::Maximize, shell),
+                        Some(Control::Close) => ask(TitleEvent::Close, shell),
+                        None => {}
+                    }
                 } else {
                     state.pressed = Some(at);
                     shell.capture_event();

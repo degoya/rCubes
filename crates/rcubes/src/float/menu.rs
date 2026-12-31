@@ -11,11 +11,12 @@ use iced_core::{
 };
 
 use super::item::finish;
-use super::open::{Open, Shape};
+use super::open::{Open, Pictured, Shape};
 use super::state::{Hold, State};
 use super::{Item, REACH, is_press};
 use crate::Element;
 use crate::access::{self, Role};
+use crate::icon::Pictures;
 use crate::look;
 use crate::theme::Density;
 
@@ -36,6 +37,7 @@ pub struct Menu<'a, Message, Renderer = iced_widget::Renderer> {
     look: look::Menu,
     page: usize,
     field: Option<Field<Message>>,
+    pictures: Option<Pictures<'a, Renderer>>,
 }
 
 /// The field that a menu stands at. It keeps the keyboard and all letters.
@@ -63,6 +65,7 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
             look: look::Menu::usual(Density::default()),
             page: 0,
             field: None,
+            pictures: None,
         }
     }
 
@@ -113,6 +116,19 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
     #[must_use]
     pub fn page(mut self, page: usize) -> Self {
         self.page = page;
+        self
+    }
+
+    /// Makes the [pictures](super::Entry::picture) of its entries, also of those in its submenus. They
+    /// are as large as its icons, which [`look::Menu::icon`] says.
+    #[must_use]
+    pub fn pictures(mut self, pictures: Pictures<'a, Renderer>) -> Self {
+        self.pictures = Some(pictures);
+        self
+    }
+
+    pub(crate) fn maybe_pictures(mut self, pictures: Option<Pictures<'a, Renderer>>) -> Self {
+        self.pictures = pictures;
         self
     }
 
@@ -185,10 +201,10 @@ fn focused(run: impl FnOnce(&mut dyn Operation)) -> Option<Rectangle> {
     node.map(|node| node.bounds)
 }
 
-impl<Message, Renderer> Widget<Message, Theme, Renderer> for Menu<'_, Message, Renderer>
+impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for Menu<'a, Message, Renderer>
 where
     Message: Clone,
-    Renderer: text::Renderer<Font = Font>,
+    Renderer: text::Renderer<Font = Font> + 'a,
 {
     pass_on!(children, size, layout, operate, mouse_interaction, draw);
 
@@ -304,27 +320,33 @@ where
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds() + moved;
         match &self.items {
-            Some(items) if state.open => Some(overlay::Element::new(Box::new(Open {
-                face: match state.anchor {
-                    Some(anchor) => anchor + Vector::new(bounds.x, bounds.y),
-                    None => bounds,
-                },
-                items,
-                state,
-                on_close: Some(&self.on_close),
-                field: self.field.as_ref(),
-                shape: Shape {
-                    stands: None,
-                    in_place: false,
-                    label: &self.label,
-                    look: &self.look,
-                    wide: false,
-                    most: None,
-                    typed: None,
-                    again: false,
-                    roles: (Role::Menu, Role::MenuItem),
-                },
-            }))),
+            Some(items) if state.open => {
+                let open = Open {
+                    face: match state.anchor {
+                        Some(anchor) => anchor + Vector::new(bounds.x, bounds.y),
+                        None => bounds,
+                    },
+                    items,
+                    state,
+                    on_close: Some(&self.on_close),
+                    field: self.field.as_ref(),
+                    shape: Shape {
+                        stands: None,
+                        in_place: false,
+                        label: &self.label,
+                        look: &self.look,
+                        wide: false,
+                        most: None,
+                        typed: None,
+                        again: false,
+                        roles: (Role::Menu, Role::MenuItem),
+                    },
+                };
+                Some(match &self.pictures {
+                    Some(pictures) => overlay::Element::new(Box::new(Pictured { open, pictures })),
+                    None => overlay::Element::new(Box::new(open)),
+                })
+            }
             _ => {
                 let content = self.content.as_widget_mut();
                 content.overlay(&mut tree.children[0], layout, renderer, viewport, moved)

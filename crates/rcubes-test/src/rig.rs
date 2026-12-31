@@ -109,6 +109,28 @@ impl<App, Message: Send + 'static> Rig<App, Message> {
         self.frame();
     }
 
+    /// Lets the window have another size as a system does it while somebody drags its edge: the view that is
+    /// there is laid out again, and only then comes a new one. [`resize`](Self::resize) begins with that.
+    pub fn stretch(&mut self, size: impl Into<Size>) {
+        let cache = std::mem::take(&mut self.cache);
+        let view = (self.view)(&self.app);
+        let page = UserInterface::build(view, self.size, cache, &mut self.renderer);
+        self.size = size.into();
+        let mut page = page.relayout(self.size, &mut self.renderer);
+        let mut messages = Vec::new();
+        let event = Event::Window(window::Event::RedrawRequested(self.now));
+        let _ = page.update(
+            &[event],
+            self.cursor,
+            &mut self.renderer,
+            &mut self.clipboard,
+            &mut messages,
+        );
+        self.cache = page.into_cache();
+        self.carry_out(messages);
+        self.frame();
+    }
+
     /// Shows events to the view as it is now. Returns its messages, which events it used and
     /// when it wants to be drawn again.
     fn show(

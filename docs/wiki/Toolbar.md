@@ -67,6 +67,7 @@ A tool is a [`Button`](Buttons.md) as it stands alone. The bar gives it its heig
 | `.upright()` | From the top to the bottom |
 | `.framed()` | An edge round each tool |
 | `.icon_size(16 to 48)` | How large the icons are. Larger ones make the bar higher. |
+| `.pictures(Pictures)` | Makes a `Pictured`, the bar with the pictures of tools that have one, `.picture(number)` on the button, also in the menus. Call it last. See [Icons](Icons.md) |
 | `.density(Density)` | How high it is, see [distances](Distances-and-density.md) |
 | `.look(look::Toolbar)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `room_for(lengths, more, spacing, room)` | How many of the first tools show. The bar asks the same function; it is there for a program that wants to know it, too. |

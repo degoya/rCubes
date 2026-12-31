@@ -63,6 +63,7 @@
 - [Properties](Properties.md)
 - [Names and values](Names-and-values.md)
 - [Tiles](Tiles.md)
+- [Brief list](Brief-list.md)
 
 **Parts of a window**
 

@@ -41,7 +41,7 @@ fn alone(connected: bool) -> Element<'static, Message> {
 }
 ```
 
-The words take what the other parts leave. They are shortened there and stand whole in a hint. When next to nothing is left for them, they get a line of their own and the parts go below it.
+The words take what the other parts leave. They are shortened there and stand whole in a hint. When next to nothing is left for them, they get a line of their own and the parts go below it. A bar with `.one_line()` never does that.
 
 ## Settings
 
@@ -54,6 +54,7 @@ The words take what the other parts leave. They are shortened there and stand wh
 | `.before(block)` | At the left, before the words |
 | `.beside(block)` | Right behind the words |
 | `.middle(block)` | In the middle, never shortened. The words end before it. With little room it moves aside, then goes below with the others. |
+| `.one_line()` | Never gets a second line. The words are shortened however little is left for them, down to their sign and the ellipsis. Where even that has no room, the last of the other parts are left out. |
 | `.look(look::StatusBar)`, `.look(look::Sign)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 
 ## Keyboard

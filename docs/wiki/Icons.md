@@ -7,13 +7,15 @@ Pictures for what programs do again and again. Each one is named by its meaning,
 | ![A folder, a file, a lock and a button, each with its words, in light colours](pictures/icons-light.png) | ![The same icons in dark colours](pictures/icons-dark.png) |
 
 ```rust
-use iced::widget::{column, row, text};
+use iced::widget::{column, image, row, text};
 use iced::{Center, Font};
 use rcubes::Element;
-use rcubes::icon::{Glyph, Icon, icon, labelled};
+use rcubes::icon::{Glyph, Icon, Pictures, icon, labelled};
+use rcubes::image::Handle;
 use rcubes::input;
 use rcubes::text::{Cut, shortened};
 use rcubes::theme::space;
+use rcubes::toolbar::{Tool, toolbar};
 
 #[derive(Debug, Clone, PartialEq)]
 enum Message {
@@ -99,6 +101,36 @@ fn own_icon<'a>() -> Element<'a, Message> {
 ```
 
 `icon`, `labelled` and `.icon(…)` take such a `Glyph` like an `Icon`.
+
+## Pictures instead of icons
+
+A picture that is no letter of a font, such as the icon of another program, has a number at its button or entry. `Pictures` makes it from the number and the size:
+
+```rust
+/// The icons of other programs, which this one has loaded, in a bar and in the menu of what has no room.
+fn programs(icons: &[Handle]) -> Element<'_, Message> {
+    let pictures = Pictures::new(|number, size| {
+        let icon = usize::try_from(number).ok().and_then(|at| icons.get(at));
+        let icon = icon.map(|icon| image(icon.clone()).width(size).height(size));
+        iced::widget::container(icon).into()
+    });
+    let program = |(number, name)| {
+        let button = input::icon_button(Icon::Open, name, Some(Message::Open));
+        Tool::new(button.picture(number))
+    };
+    let all = (0..).zip(["Painter", "Player", "Mail"]).map(program);
+    toolbar("Programs", "More programs", all)
+        .icon_size(32)
+        .pictures(pictures)
+        .into()
+}
+```
+
+| Light | Dark |
+| --- | --- |
+| ![Three buttons in a bar, each with a coloured picture of its own](pictures/icons-pictures-light.png) | ![The same in dark colours](pictures/icons-pictures-dark.png) |
+
+`Toolbar::pictures` shows them in the bar and in its menus, `Menu::pictures` in a menu, and `Button::pictured` makes one button with its picture. Where none of them is called, the icon of the button shows. Load the images before: what is not loaded yet is missing for a moment.
 
 ## Keyboard
 

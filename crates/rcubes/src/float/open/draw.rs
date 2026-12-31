@@ -5,7 +5,7 @@ use iced_core::{Color, Font, Point, Rectangle, Size, Theme, border, renderer, te
 use super::{Open, lead};
 use crate::float::{Entry, Item, paint};
 use crate::focus::{mark, place as label_place};
-use crate::icon::Glyph;
+use crate::icon::{Glyph, Pictures};
 use crate::input::dots;
 use crate::look::{self, BarStatus, Letters, MenuStyle, draw_bar};
 use crate::shortcut::caps;
@@ -66,14 +66,14 @@ impl<Message: Clone> Open<'_, Message> {
         columns
     }
 
-    pub(super) fn draw_level<Renderer>(
+    pub(super) fn draw_level<'p, Renderer>(
         &self,
         renderer: &mut Renderer,
         theme: &Theme,
-        at: usize,
-        menu: Rectangle,
+        (at, menu): (usize, Rectangle),
+        pictures: Option<&Pictures<'p, Renderer>>,
     ) where
-        Renderer: text::Renderer<Font = Font>,
+        Renderer: text::Renderer<Font = Font> + 'p,
     {
         let colors = Colors::of(theme);
         let look = self.shape.look;
@@ -132,7 +132,13 @@ impl<Message: Clone> Open<'_, Message> {
                             // Not by colour alone. A little smaller, so that two of them do not touch.
                             dots::draw(renderer, &colors, place.shrink(1.0), RADIUS);
                         }
-                        self.draw_entry(renderer, paint, (entry, widths), columns, line);
+                        self.draw_entry(
+                            renderer,
+                            paint,
+                            (entry, widths),
+                            columns,
+                            (line, pictures),
+                        );
                         if let Some(reason) = entry.hindrance().filter(|_| look.reasons) {
                             let left = place.x + look.sides + columns.0.lead;
                             let room = self.reason_place(at, row, left, place);
@@ -184,15 +190,15 @@ impl<Message: Clone> Open<'_, Message> {
         }
     }
 
-    fn draw_entry<Renderer>(
+    fn draw_entry<'p, Renderer>(
         &self,
         renderer: &mut Renderer,
         (theme, style, lit): (&Theme, &MenuStyle, bool),
         (entry, (width, keys)): (&Entry<Message>, (f32, f32)),
         (columns, covered): (&Columns, f32),
-        place: Rectangle,
+        (place, pictures): (Rectangle, Option<&Pictures<'p, Renderer>>),
     ) where
-        Renderer: text::Renderer<Font = Font>,
+        Renderer: text::Renderer<Font = Font> + 'p,
     {
         let look = self.shape.look;
         let plain = self.set(false, renderer.default_font());
@@ -245,6 +251,11 @@ impl<Message: Clone> Open<'_, Message> {
                 ..renderer::Quad::default()
             };
             renderer.fill_quad(spot, color);
+        } else if let Some((number, pictures)) = entry.more().picture.zip(pictures) {
+            let corner = Point::new(picture, middle - icon_size.0 / 2.0);
+            let spot = Rectangle::new(corner, Size::new(icon_size.0, icon_size.0));
+            let style = renderer::Style { text_color: ink };
+            pictures.draw(renderer, theme, &style, (number, spot), &place);
         } else if let Some(icon) = entry.icon {
             sign(picture, icon, ink);
         }
@@ -257,7 +268,8 @@ impl<Message: Clone> Open<'_, Message> {
         };
         let room = end - behind - words;
         let label = &entry.label.text;
-        let shown = if width - indent > room + 0.5 {
+        let detail = self.detail::<Renderer>(entry, plain);
+        let shown = if width - indent - detail > room + 0.5 {
             paint::fitted::<Renderer>(label, set, room)
         } else {
             label.clone()
@@ -287,6 +299,16 @@ impl<Message: Clone> Open<'_, Message> {
             }
         }
         let at = Point::new(words, middle);
+        if detail > 0.0 {
+            let from = paint::width::<Renderer>(&shown, set) + look.icon.1;
+            // Less than a letter and its dots says nothing.
+            if room - from > size.0 {
+                let more = &entry.more().detail;
+                let more = paint::fitted::<Renderer>(more, plain, room - from);
+                let at = Point::new(words + from, middle);
+                paint::write(renderer, more, plain, (at, soft), place);
+            }
+        }
         paint::write(renderer, shown, set, (at, ink), place);
         let underlined = match look.letters {
             // Like the ring.

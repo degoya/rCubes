@@ -74,6 +74,7 @@ pages! {
     compare "Comparison",
     properties "Properties",
     pairs "Names-and-values",
+    brief "Brief-list",
     tiles "Tiles",
     path_bar "Path-bar",
     tabs "Tabs",
@@ -374,6 +375,7 @@ fn every_public_block_has_a_page() {
         "timeline",
         "title",
         "toolbar",
+        "tree",
         "wave",
     ] {
         let file = root().join(format!("crates/rcubes/src/{module}.rs"));

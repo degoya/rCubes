@@ -104,13 +104,73 @@ impl<'a, T, Message> Radio<'a, T, Message> {
     }
 }
 
-impl<'a, T, Message, R> From<Radio<'a, T, Message>> for Element<'a, Message, R>
+/// The group as a stop.
+#[derive(Clone)]
+struct Group<Message> {
+    label: String,
+    letter: Option<char>,
+    words: Option<String>,
+    before: Option<Message>,
+    after: Option<Message>,
+    id: Option<Id>,
+    enabled: bool,
+    focus: Option<look::Focus>,
+}
+
+impl<Message: Clone> Group<Message> {
+    fn stop<'a, R>(self, content: Element<'a, Message, R>) -> Stop<'a, Message, R>
+    where
+        Message: 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
+        let mut stop = Stop::choice(content, self.label, self.before, self.after)
+            .role(Role::Radio)
+            .enabled(self.enabled)
+            .letter(self.letter);
+        if let Some(focus) = self.focus {
+            stop = stop.look(focus);
+        }
+        if let Some(words) = self.words {
+            stop = stop.value(words);
+        }
+        if let Some(id) = self.id {
+            stop = stop.id(id);
+        }
+        stop
+    }
+}
+
+impl<'a, T, Message> Radio<'a, T, Message>
 where
     T: Clone + PartialEq,
     Message: Clone + 'a,
-    R: Renderer<Font = Font> + 'a,
 {
-    fn from(radio: Radio<'a, T, Message>) -> Self {
+    /// Each option on its own, in their order, for a program that puts them where it wants, such as
+    /// with a field below each. They stay one group with one stop: the ring is round the chosen one,
+    /// or round the first while there is none, and the arrows choose. The program shows the label, and
+    /// a screen reader says it.
+    pub fn apart<R>(self) -> Vec<Element<'a, Message, R>>
+    where
+        R: Renderer<Font = Font> + 'a,
+    {
+        let (options, group, chosen) = self.parts(true);
+        let options = options.into_iter().enumerate();
+        let options = options.map(|(nth, option)| {
+            let stop = group.clone().stop(option);
+            if nth == chosen.unwrap_or(0) {
+                stop.into()
+            } else {
+                stop.passes().into()
+            }
+        });
+        options.collect()
+    }
+
+    /// The options, what they are together, and which one is chosen.
+    fn parts<R>(self, snug: bool) -> (Vec<Element<'a, Message, R>>, Group<Message>, Option<usize>)
+    where
+        R: Renderer<Font = Font> + 'a,
+    {
         let Radio {
             label,
             options,
@@ -119,10 +179,9 @@ where
             id,
             density,
             text,
-            bare,
-            beside,
             look,
-        } = radio;
+            ..
+        } = self;
         // iced has no disabled ones.
         let look = look.filter(|_| on_choose.is_some());
         let send = |value: &T| on_choose.as_ref().map(|choose| choose(value.clone()));
@@ -130,18 +189,18 @@ where
         let values: Vec<T> = options.iter().map(|(value, _)| value.clone()).collect();
         let (before, after) = neighbours(&values, chosen.as_ref());
         let (before, after) = (before.and_then(send), after.and_then(send));
-        let mut words = None;
         let chosen_at = values
             .iter()
             .position(|value| Some(value) == chosen.as_ref());
-        let own = look.clone();
+        let mut words = None;
         let buttons = options.into_iter().enumerate().map(|(nth, (value, name))| {
             let on = chosen.as_ref() == Some(&value);
             if on {
                 words = Some(name.clone());
             }
-            if let (Some(look), Some(message)) = (&own, send(&value)) {
-                return painted(look, name, (nth, chosen_at), message, beside.is_some());
+            if let (Some(look), Some(message)) = (&look, send(&value)) {
+                let snug = snug || look.snug;
+                return painted(look, name, (nth, chosen_at), message, snug);
             }
             pressed(
                 circle(on, disabled),
@@ -150,26 +209,38 @@ where
                 send(&value),
             )
         });
+        let buttons = buttons.collect();
+        let group = Group {
+            label: label.text,
+            letter: label.letter,
+            words,
+            before,
+            after,
+            id,
+            enabled: !disabled,
+            focus: look.map(|look| look.focus),
+        };
+        (buttons, group, chosen_at)
+    }
+}
+
+impl<'a, T, Message, R> From<Radio<'a, T, Message>> for Element<'a, Message, R>
+where
+    T: Clone + PartialEq,
+    Message: Clone + 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    fn from(radio: Radio<'a, T, Message>) -> Self {
+        let (label, text, bare, beside) =
+            (radio.label.clone(), radio.text, radio.bare, radio.beside);
+        let look = radio.look.as_ref().filter(|_| radio.on_choose.is_some());
+        let below = look.map_or(0.0, |look| look.spacing);
+        let (buttons, group, _) = radio.parts(beside.is_some());
         let buttons: Element<'a, Message, R> = match beside {
             Some(spacing) => Row::with_children(buttons).spacing(spacing).wrap().into(),
-            None => {
-                let spacing = look.as_ref().map_or(0.0, |look| look.spacing);
-                Column::with_children(buttons).spacing(spacing).into()
-            }
+            None => Column::with_children(buttons).spacing(below).into(),
         };
-        let mut stop = Stop::choice(buttons, &label.text, before, after)
-            .role(Role::Radio)
-            .enabled(!disabled)
-            .letter(label.letter);
-        if let Some(look) = &look {
-            stop = stop.look(look.focus);
-        }
-        if let Some(words) = words {
-            stop = stop.value(words);
-        }
-        if let Some(id) = id {
-            stop = stop.id(id);
-        }
+        let stop = group.stop(buttons);
         if bare {
             return stop.into();
         }
@@ -187,7 +258,7 @@ fn painted<'a, Message, R>(
     name: String,
     (nth, chosen): (usize, Option<usize>),
     message: Message,
-    beside: bool,
+    snug: bool,
 ) -> Element<'a, Message, R>
 where
     Message: Clone + 'a,
@@ -199,7 +270,7 @@ where
         .size(look.size)
         .spacing(look.gap)
         .text_wrapping(Wrapping::WordOrGlyph)
-        .width(if beside { Length::Shrink } else { Length::Fill })
+        .width(if snug { Length::Shrink } else { Length::Fill })
         .style(move |theme, status| paint.style(theme, status));
     if let Some(size) = look.text {
         one = one.text_size(size);

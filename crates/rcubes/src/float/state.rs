@@ -133,6 +133,8 @@ impl ClosedBy {
 
 #[derive(Debug, Default)]
 pub(crate) struct State {
+    /// The entry that did something with a key of its own, until the program has answered.
+    pub keyed: Option<u64>,
     pub open: bool,
     /// The last thing that went down was a button or a finger and no key.
     pub pointer: bool,
@@ -302,6 +304,7 @@ impl State {
         self.signature = now;
         self.pressed = None;
         self.rest = None;
+        let last = self.levels.len().saturating_sub(1);
         for at in 0..self.levels.len() {
             let Some(items) = rows(items, &self.levels, at) else {
                 self.levels.truncate(at);
@@ -309,7 +312,10 @@ impl State {
             };
             let level = &mut self.levels[at];
             let usable = |at: &usize| items.get(*at).and_then(Item::entry).is_some();
-            level.cursor = level.cursor.filter(usable);
+            level.cursor = match (level.cursor, self.keyed.take_if(|_| at == last)) {
+                (Some(from), Some(who)) => found(items, from, who),
+                (cursor, _) => cursor.filter(usable),
+            };
             level.forget();
         }
         // The last one that is left has nothing open beside it.
@@ -334,6 +340,20 @@ impl State {
         self.pressed = None;
         self.rest = None;
     }
+}
+
+/// Where the keyboard goes on after a key of the entry that was at `from`: with it, wherever it is now,
+/// or, when it is gone, on the one in its place or else the last one before.
+fn found<M>(items: &[Item<M>], from: usize, who: u64) -> Option<usize> {
+    let entries = || {
+        let entries = items.iter().enumerate();
+        entries.filter_map(|(at, item)| Some((at, item.entry()?)))
+    };
+    let same = entries().filter(|(_, entry)| entry.who() == who);
+    let same = same.min_by_key(|(at, _)| at.abs_diff(from));
+    let next = || entries().find(|(at, _)| *at >= from);
+    let last = || entries().last();
+    same.or_else(next).or_else(last).map(|(at, _)| at)
 }
 
 /// The entries whose submenus the program has open, one inside the other.

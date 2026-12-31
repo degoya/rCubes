@@ -18,6 +18,7 @@ pub mod annotate;
 mod bar;
 #[cfg(feature = "board")]
 pub mod board;
+pub mod brief;
 pub mod calendar;
 #[cfg(feature = "chart")]
 pub mod chart;

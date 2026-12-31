@@ -1,6 +1,6 @@
 # Moving rows
 
-The rows of a [List](List.md) or a [Table](Table.md) go to another place, or into another list: with the mouse, a finger or the keyboard.
+The rows of a [List](List.md) or a [Table](Table.md) go to another place, or into another list: with the mouse, a finger or the keyboard. Those of a [Tree](Tree.md) go into each other, too, as that page says.
 
 | Light | Dark |
 | --- | --- |

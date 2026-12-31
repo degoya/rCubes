@@ -1,5 +1,6 @@
 //! The look of a checkbox and of a switch.
 
+use iced_core::text::Wrapping;
 use iced_core::{Font, Pixels, Theme};
 use iced_widget::{checkbox, toggler};
 
@@ -21,6 +22,7 @@ pub struct Tick {
     pub(crate) text: Option<Pixels>,
     pub(crate) font: Option<Font>,
     pub(crate) letters: bool,
+    pub(crate) breaks: Wrapping,
     pub(crate) partly: Option<Glyph>,
     pub(crate) tells_all: bool,
     pub(crate) focus: Focus,
@@ -36,6 +38,7 @@ impl Tick {
             text: None,
             font: None,
             letters: false,
+            breaks: Wrapping::WordOrGlyph,
             partly: None,
             tells_all: false,
             focus: Focus::default(),
@@ -83,6 +86,22 @@ impl Tick {
     #[must_use]
     pub fn font(mut self, font: Font) -> Self {
         self.font = Some(font);
+        self
+    }
+
+    /// The words go on in another line only between two of them, as with iced, and a word is never
+    /// broken. One that is too long for its room stands out of it.
+    #[must_use]
+    pub fn whole_words(mut self) -> Self {
+        self.breaks = Wrapping::Word;
+        self
+    }
+
+    /// The words stay on one line, and what has no room is cut off. A screen reader still says all
+    /// of them.
+    #[must_use]
+    pub fn one_line(mut self) -> Self {
+        self.breaks = Wrapping::None;
         self
     }
 

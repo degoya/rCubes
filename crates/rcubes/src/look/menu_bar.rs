@@ -58,6 +58,7 @@ pub struct MenuBar {
     pub(crate) shaping: Shaping,
     pub(crate) focus: Focus,
     pub(crate) dots: bool,
+    pub(crate) letters: bool,
     pub(crate) stands: Option<(f32, f32)>,
     pub(crate) menu: Menu,
 }
@@ -81,6 +82,7 @@ impl MenuBar {
             shaping: Shaping::Advanced,
             focus: Focus::Ring(ring),
             dots: true,
+            letters: false,
             stands: None,
             menu: Menu::usual(density),
         }
@@ -138,6 +140,14 @@ impl MenuBar {
     #[must_use]
     pub fn kerning(mut self) -> Self {
         self.shaping = Shaping::Advanced;
+        self
+    }
+
+    /// The letters of the titles are always underlined, not only while Alt is held or the keyboard is in
+    /// the bar. For the entries there is [`Menu::letters`]. A bar that no key leads into has none.
+    #[must_use]
+    pub fn letters(mut self) -> Self {
+        self.letters = true;
         self
     }
 

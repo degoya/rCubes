@@ -134,6 +134,9 @@ Where the window is narrow, the columns first get narrower. Then those go that c
 | `.around((before, behind), row)` | Puts the cells of a row into something: a mark before them, a line of text below them. The numbers say how much of the width that takes. |
 | `.widths(rule)` | Your own rule for the widths: from the room, which columns are shown, in which order and how wide |
 | `.rename(column, rename)`, `.slow_clicks()` | See [Renaming](Renaming.md) |
+| `.top(row, message)`, `.on_room(message)`, `.chosen_by(is_chosen)`, `.keeps_choice()`, `.tells_beside()`, `.stays()`, `.on_scroll(message)` | As with a [List](List.md) |
+| `.fixed_order()` | The columns keep their order: a dragged title goes nowhere |
+| `.tells_more()` | The head tells also when a width is let go, `Event::Held`, and of a right click beside the titles, `Event::Beside` |
 | `.head(look::Head)` | Your own style for the head, see [Look of your program](Look-of-your-program.md) |
 | `.groups(groups, heading)`, `.heights(heights)`, `.single()`, `.id(id)`, `.density(Density)`, `.row_style(style)`, `.sortable()`, `.gives(hand)`, `.takes(hand)`, `.drag_words(words)`, `.look(look::List)` | As with a [List](List.md) |
 
@@ -143,6 +146,8 @@ Where the window is narrow, the columns first get narrower. Then those go that c
 | `.right()` | Title and cells stand at the right, for numbers |
 | `.sign(icon, size)` | An icon in place of the title, which is then its hint |
 | `.unsorted()` | A click on the title does nothing |
+| `.fixed_width()` | Nobody can drag its width or change it with a key. It still gives way in a narrow window. |
+| `.tip(words)` | Words over the title while the pointer rests there: why the column is empty |
 | `.leaves(order)` | Where it is narrow, the lowest number goes first. A fixed column has 0, `None` always stays. |
 
 | `Width` | How wide it is |

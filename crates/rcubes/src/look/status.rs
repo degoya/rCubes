@@ -1,5 +1,6 @@
 //! The look of a state and of the line at the bottom.
 
+use iced_core::text::Shaping;
 use iced_core::{Color, Font, Padding, Pixels, Theme};
 use iced_widget::container::{self, Style};
 
@@ -22,6 +23,7 @@ pub struct Sign {
     pub(crate) paint: Paint<Option<Kind>, SignStyle>,
     pub(crate) text: Option<Pixels>,
     pub(crate) font: Option<Font>,
+    pub(crate) shaping: Shaping,
     pub(crate) icon: Pixels,
     pub(crate) dot: f32,
     pub(crate) gap: f32,
@@ -49,6 +51,7 @@ impl Sign {
             paint: Paint::new(style),
             text: None,
             font: None,
+            shaping: Shaping::Advanced,
             icon: Pixels(16.0),
             dot: 8.0,
             gap: 6.0,
@@ -67,6 +70,13 @@ impl Sign {
     #[must_use]
     pub fn font(mut self, font: Font) -> Self {
         self.font = Some(font);
+        self
+    }
+
+    /// Sets the words as iced does it by default, which leaves out the kerning of simple letters.
+    #[must_use]
+    pub fn no_kerning(mut self) -> Self {
+        self.shaping = Shaping::default();
         self
     }
 

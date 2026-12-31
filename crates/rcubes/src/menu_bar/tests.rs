@@ -14,6 +14,7 @@ use super::{Lead, MenuBar, State, Title};
 use crate::access::{self, Node, Role};
 use crate::float::{Entry, Item};
 use crate::focus::{Area, HELD, Stop, Window};
+use crate::look;
 
 #[derive(Default)]
 struct App {
@@ -893,4 +894,30 @@ mod beside {
             assert_eq!(rig.app.text, "");
         }
     }
+}
+
+/// A program can have them always.
+#[test]
+fn the_letters_can_stay_underlined() {
+    let shown = |app: &App| -> Element<'_, Message> {
+        let look = look::MenuBar::new(look::TitleStyle::of, look::Menu::new(look::MenuStyle::of));
+        let look = if app.long { look.letters() } else { look };
+        MenuBar::new("Menu", titles(), app.menu, Message::Menu)
+            .look(look)
+            .into()
+    };
+    let picture = |always: bool, alt: bool| {
+        load_font(crate::icon::FONT);
+        let app = App {
+            long: always,
+            ..App::default()
+        };
+        let mut rig = Rig::new(app, shown, update, (600.0, 60.0));
+        if alt {
+            rig.send(Event::Keyboard(keyboard::Event::ModifiersChanged(HELD)));
+        }
+        rig.picture(&Theme::Light, 1.0).1
+    };
+    assert_eq!(picture(true, false), picture(false, true));
+    assert_ne!(picture(true, false), picture(false, false));
 }

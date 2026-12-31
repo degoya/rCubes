@@ -15,6 +15,7 @@ pub struct Radio {
     pub(crate) size: f32,
     pub(crate) gap: f32,
     pub(crate) spacing: f32,
+    pub(crate) snug: bool,
     pub(crate) text: Option<Pixels>,
     pub(crate) font: Option<Font>,
     pub(crate) focus: Focus,
@@ -28,6 +29,7 @@ impl Radio {
             size: 16.0,
             gap: 8.0,
             spacing: 0.0,
+            snug: false,
             text: None,
             font: None,
             focus: Focus::default(),
@@ -52,6 +54,14 @@ impl Radio {
     #[must_use]
     pub fn spacing(mut self, spacing: f32) -> Self {
         self.spacing = spacing;
+        self
+    }
+
+    /// An option is only as wide as its circle and its words, else those below each other take the
+    /// whole width, and a click right of the words chooses, too.
+    #[must_use]
+    pub fn snug(mut self) -> Self {
+        self.snug = true;
         self
     }
 

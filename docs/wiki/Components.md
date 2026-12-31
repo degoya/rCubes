@@ -64,6 +64,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Properties](Properties.md)**<br>what a thing is like, to change where it stands | [![The properties of a circle](pictures/properties-light.png)](Properties.md) |
 | **[Names and values](Names-and-values.md)**<br>pairs that somebody adds, switches off and moves | [![The heads of a request](pictures/pairs-light.png)](Names-and-values.md) |
 | **[Tiles](Tiles.md)**<br>pictures beside and below each other | [![Pictures in three columns](pictures/tiles-light.png)](Tiles.md) |
+| **[Brief list](Brief-list.md)**<br>short rows that go on in the next column | [![Names of files in three columns](pictures/brief-light.png)](Brief-list.md) |
 
 ## Parts of a window
 

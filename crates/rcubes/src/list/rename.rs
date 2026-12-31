@@ -17,6 +17,7 @@ use iced_core::{
 use super::hand::{Places, Slot, State};
 use super::{Event, List};
 use crate::Element;
+use crate::float::Tooltip;
 use crate::focus::{Edge, Held, has_focus, key};
 use crate::input;
 use crate::look;
@@ -59,6 +60,8 @@ pub struct Rename<'a, Key, Message> {
     width: Option<f32>,
     marks: Option<usize>,
     look: Option<look::Field>,
+    /// Whether the program says when something is wrong, and what it is now.
+    error: Option<Option<String>>,
 }
 
 impl<Key: Clone, Message> Clone for Rename<'_, Key, Message> {
@@ -68,6 +71,7 @@ impl<Key: Clone, Message> Clone for Rename<'_, Key, Message> {
             label: self.label.clone(),
             say: Rc::clone(&self.say),
             look: self.look.clone(),
+            error: self.error.clone(),
             ..*self
         }
     }
@@ -92,6 +96,7 @@ impl<'a, Key, Message> Rename<'a, Key, Message> {
             width: None,
             marks: None,
             look: None,
+            error: None,
         }
     }
 
@@ -108,6 +113,10 @@ impl<'a, Key, Message> Rename<'a, Key, Message> {
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
+    }
+
+    pub(crate) fn label(&self) -> &str {
+        &self.label
     }
 
     pub(crate) fn key(&self) -> &Key {
@@ -130,6 +139,14 @@ impl<'a, Key, Message> Rename<'a, Key, Message> {
         self
     }
 
+    /// Why the row cannot have the name that stands there now. It stands below the field as long as the
+    /// program gives it. Call it also with `None` while all is well, so that the field stays the same one.
+    #[must_use]
+    pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
+        self.error = Some(error.map(Into::into));
+        self
+    }
+
     /// The field looks as the program says. Its label is never to be seen.
     #[must_use]
     pub fn look(mut self, look: look::Field) -> Self {
@@ -144,6 +161,20 @@ pub fn stem(name: &str) -> usize {
     let end = name.rfind('.').filter(|at| *at > 0).unwrap_or(name.len());
     // As the field counts them, which takes signs that belong together for one.
     iced_widget::text_input::Value::new(&name[..end]).len()
+}
+
+/// A field with the words below it that say what is wrong.
+fn with_error<'a, Message: 'a, R>(
+    field: impl Into<Element<'a, Message, R>>,
+    error: Option<String>,
+) -> Element<'a, Message, R>
+where
+    R: text::Renderer<Font = Font> + 'a,
+{
+    // Also without a word, or the first letter would send away what a later one has to say.
+    let tip = Tooltip::new(field, error.unwrap_or_default());
+    let look = look::Tooltip::default().delay(Duration::ZERO);
+    tip.look(look.stays()).into()
 }
 
 type Wrap<'a, Message, R> =
@@ -161,7 +192,7 @@ pub(crate) enum Next {
 /// What a list has of it.
 pub(crate) struct Renamed<'a, Key, Message, R> {
     pub key: Key,
-    gone: Rc<dyn Fn(Naming) -> Message + 'a>,
+    pub gone: Rc<dyn Fn(Naming) -> Message + 'a>,
     /// Puts the field over a row whose content begins there.
     pub wrap: Wrap<'a, Message, R>,
     /// What stands in it cannot be taken.
@@ -173,7 +204,7 @@ where
     Message: Clone + 'a,
     R: text::Renderer<Font = Font> + 'a,
 {
-    fn new(rename: Rename<'a, Key, Message>) -> Self {
+    pub(crate) fn new(rename: Rename<'a, Key, Message>) -> Self {
         let Rename {
             key,
             label,
@@ -183,6 +214,7 @@ where
             width,
             marks,
             look,
+            error,
         } = rename;
         let gone = Rc::clone(&say);
         let wrap = move |row, before| {
@@ -194,8 +226,12 @@ where
             let field = input::field(label.clone(), text)
                 .on_input(move |text| typed(Naming::Typed(text)))
                 .look(look);
+            let field = match error.clone() {
+                Some(error) => with_error(field.wrong(error.clone()), error),
+                None => field.into(),
+            };
             Element::new(Names {
-                parts: [row, field.into()],
+                parts: [row, field],
                 say: Rc::clone(&say),
                 from: before + from,
                 width,
