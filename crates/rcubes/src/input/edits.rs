@@ -374,6 +374,7 @@ impl Served {
     }
 
     /// Nothing that was written is there any more.
+    #[cfg(feature = "knob")]
     pub fn forgets(&mut self) {
         self.past = Past::default();
     }

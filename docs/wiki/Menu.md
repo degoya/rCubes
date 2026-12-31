@@ -202,6 +202,7 @@ An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries t
 | `.detail_right()` | The detail stands at the right edge, where the keys would be, and stays whole: the label is shortened first. With keys or a submenu it stays behind the label. |
 | `.inward(steps)` | Moves the words in, for entries below others as in a tree |
 | `.on_key(chord, message)` | What a key does while the keyboard is on this entry, such as Delete. The menu stays open and shows nothing of it. The keyboard stays with the entry when your program moves it, and goes to the next one when it is gone. |
+| `.on_right_click(message)` | What the right mouse button does with this entry, such as opening a menu for the thing that it stands for. The menu stays open and nothing is chosen. Say the same with `.on_key`, for example for Shift+F10, or nobody reaches it without a mouse. A finger has nothing for it. |
 | `.reason(words)` | Why it is disabled. Only a disabled one shows it. |
 
 ## Keyboard

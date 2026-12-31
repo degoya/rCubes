@@ -409,7 +409,8 @@ impl Menu {
     }
 
     /// Every click closes the menu but one with the left button on an entry that can be chosen: also one on a
-    /// line, on a disabled entry or with another button. A finger still has to be beside the menu.
+    /// line, on a disabled entry or with another button, unless the entry has
+    /// [something for that](crate::float::Entry::on_right_click). A finger still has to be beside the menu.
     #[must_use]
     pub fn any_click_closes(mut self) -> Self {
         self.idle_closes = true;

@@ -252,6 +252,11 @@ impl<Message: Clone> Open<'_, Message> {
         found.map(|(_, message)| (entry.who(), message.clone()))
     }
 
+    /// What the right button does with an entry.
+    fn right(&self, at: usize, row: usize) -> Option<&Message> {
+        self.rows(at).get(row)?.entry()?.right.as_deref()
+    }
+
     /// How high a row with words of this size is.
     fn line(&self, size: Pixels) -> f32 {
         let words = LineHeight::default().to_absolute(size).0;
@@ -579,6 +584,7 @@ impl<Message: Clone> Open<'_, Message> {
         if moved {
             // What went down there is somewhere else now.
             self.state.pressed = None;
+            self.state.right = None;
         }
         moved
     }
@@ -650,6 +656,7 @@ impl<Message: Clone> Open<'_, Message> {
         let to = extent.offset_at(track.height, y - on) as f32;
         self.state.levels[0].offset = to;
         self.state.pressed = None;
+        self.state.right = None;
         changed(shell);
         true
     }
@@ -678,6 +685,7 @@ impl<Message: Clone> Open<'_, Message> {
         drag.scrolls = true;
         // Also at the end of the way, where nothing moves any more.
         self.state.pressed = None;
+        self.state.right = None;
         if self.scroll(drag.level, menu, to.y - drag.last.y) {
             changed(shell);
         }
@@ -836,6 +844,16 @@ impl<Message: Clone> Open<'_, Message> {
         let under = |at| self.under(layout, at);
         if is_press(event) {
             let over = cursor.position().and_then(under);
+            self.state.right = None;
+            if *event == Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+                && let Some((level, Some(row))) = over
+                && self.right(level, row).is_some()
+            {
+                self.state.pressed = None;
+                self.state.right = Some((level, row));
+                shell.capture_event();
+                return;
+            }
             let left = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
             let idle = !matches!(over, Some((_, Some(_)))) || *event != left;
             let is_finger = matches!(event, Event::Touch(_));
@@ -871,6 +889,19 @@ impl<Message: Clone> Open<'_, Message> {
         }
         match event {
             Event::Window(window::Event::RedrawRequested(now)) => self.look(*now, shell),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right))
+                if self.state.right.is_some() =>
+            {
+                let over = cursor.position().and_then(under);
+                if let Some((level, row)) = self.state.right.take()
+                    && over == Some((level, Some(row)))
+                    && let Some(message) = self.right(level, row).cloned()
+                {
+                    self.state.pointer = true;
+                    shell.publish(message);
+                }
+                shell.capture_event();
+            }
             Event::Mouse(mouse::Event::ButtonReleased(_))
             | Event::Touch(touch::Event::FingerLifted { .. }) => {
                 let over = cursor.position().and_then(under);
@@ -885,6 +916,7 @@ impl<Message: Clone> Open<'_, Message> {
             }
             Event::Touch(touch::Event::FingerLost { .. }) => {
                 self.state.pressed = None;
+                self.state.right = None;
                 self.state.drag = None;
             }
             Event::Touch(touch::Event::FingerMoved { id, position }) => {

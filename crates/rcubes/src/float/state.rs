@@ -153,6 +153,8 @@ pub(crate) struct State {
     pub rest: Option<Rest>,
     /// Where a button went down: the level and the entry.
     pub pressed: Option<(usize, usize)>,
+    /// Where the right button went down, when the entry has something for it.
+    pub right: Option<(usize, usize)>,
     pub drag: Option<Drag>,
     pub hold: Option<Hold>,
     /// The finger that holds the scroll bar, or the pointer, and where on its thumb.
@@ -355,6 +357,7 @@ impl State {
         }
         self.signature = now;
         self.pressed = None;
+        self.right = None;
         self.rest = None;
         let last = self.levels.len().saturating_sub(1);
         for at in 0..self.levels.len() {
@@ -390,6 +393,7 @@ impl State {
         self.levels.truncate(at + 1);
         self.levels[at].open = None;
         self.pressed = None;
+        self.right = None;
         self.rest = None;
     }
 }

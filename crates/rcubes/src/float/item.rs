@@ -34,6 +34,8 @@ pub struct Entry<Message> {
     pub(super) expanded: Option<Box<(bool, [Message; 2])>>,
     /// What the keyboard can do with it besides.
     pub(super) keys: Vec<(Chord, Message)>,
+    /// What the right mouse button does with it.
+    pub(super) right: Option<Box<Message>>,
 }
 
 /// What few entries have. Beside the entry, so that the others stay small.
@@ -98,6 +100,7 @@ impl<Message> Entry<Message> {
             does,
             expanded: None,
             keys: Vec::new(),
+            right: None,
         }
     }
 
@@ -237,6 +240,16 @@ impl<Message> Entry<Message> {
         self
     }
 
+    /// What a click with the right mouse button on this entry does, such as opening a menu for the thing
+    /// that it stands for. The menu stays open, and the entry is not chosen. Without this the right button
+    /// does what it does in the whole menu. Whoever has no mouse needs a way, too:
+    /// [`on_key`](Self::on_key) with Shift+F10, for example.
+    #[must_use]
+    pub fn on_right_click(mut self, message: Message) -> Self {
+        self.right = Some(Box::new(message));
+        self
+    }
+
     /// Why it is disabled. Stands small below its words, and only while it cannot be used.
     #[must_use]
     pub fn reason(mut self, words: impl Into<String>) -> Self {
@@ -364,6 +377,7 @@ impl<Message> Item<Message> {
                 .into_iter()
                 .map(|(chord, message)| (chord, to(message, true)))
                 .collect(),
+            right: entry.right.map(|message| Box::new(to(*message, true))),
             does: match entry.does {
                 Does::Nothing => Does::Nothing,
                 Does::Send(message) => Does::Send(to(message, entry.stays)),

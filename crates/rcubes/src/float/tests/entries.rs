@@ -878,3 +878,80 @@ fn paler_words_stand_behind_the_label_and_are_told() {
 fn entry_of(name: &str, detail: &str, inward: usize) -> Item<Message> {
     entry(name).detail(detail).inward(inward).into()
 }
+
+/// Drives. A right click on the first two is told, the last one has nothing for it.
+fn drives(app: &App) -> Vec<Item<Message>> {
+    let first = if app.done.iter().any(|done| done == "gone") {
+        "Moved"
+    } else {
+        "Music"
+    };
+    let own = |name: &str| {
+        let entry = entry(name);
+        entry.on_right_click(Message::Do(format!("menu {name}")))
+    };
+    let more = Entry::submenu("More", vec![entry("Tapes").into()]);
+    let more = more.on_right_click(Message::Do("menu More".to_owned()));
+    vec![own(first).into(), more.into(), entry("System").into()]
+}
+
+fn drives_with(look: Option<look::Menu>) -> Rig<App, Message> {
+    let mut rig = rig(drives, (600.0, 400.0));
+    rig.app.look = look;
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    rig
+}
+
+#[test]
+fn a_right_click_on_an_entry_is_told_and_the_menu_stays() {
+    let looks = [
+        None,
+        Some(look::Menu::new(look::MenuStyle::of).on_press()),
+        Some(look::Menu::new(look::MenuStyle::of).any_click_closes()),
+    ];
+    for look in looks {
+        let mut rig = drives_with(look);
+        let at = node(&mut rig, "Music").bounds.center();
+        rig.hold(at, Button::Right);
+        rig.let_go(Button::Right);
+        assert_eq!(rig.app.done, ["menu Music"], "told once and not chosen");
+        assert!(rig.app.open);
+        // One with a submenu does not open it.
+        let more = node(&mut rig, "More").bounds.center();
+        rig.hold(more, Button::Right);
+        rig.let_go(Button::Right);
+        assert_eq!(rig.app.done, ["menu Music", "menu More"]);
+        // The left button chooses as ever.
+        rig.click(at);
+        assert_eq!(rig.app.done.last().map(String::as_str), Some("Music"));
+        assert!(!rig.app.open);
+    }
+}
+
+#[test]
+fn a_right_click_that_ends_elsewhere_does_nothing() {
+    let mut rig = drives_with(None);
+    let [music, system] = ["Music", "System"].map(|name| node(&mut rig, name).bounds.center());
+    rig.hold(music, Button::Right);
+    rig.point(system);
+    rig.let_go(Button::Right);
+    assert!(rig.app.done.is_empty() && rig.app.open);
+    // Another entry has come to its place meanwhile.
+    rig.hold(music, Button::Right);
+    rig.app.done.push("gone".to_owned());
+    rig.frame();
+    rig.let_go(Button::Right);
+    assert_eq!(rig.app.done, ["gone"]);
+    assert!(rig.app.open);
+}
+
+#[test]
+fn an_entry_without_its_own_right_click_is_as_before() {
+    let mut rig = drives_with(None);
+    let system = node(&mut rig, "System").bounds.center();
+    rig.hold(system, Button::Right);
+    rig.let_go(Button::Right);
+    assert_eq!(rig.app.done, ["System"]);
+    assert!(!rig.app.open);
+}

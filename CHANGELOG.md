@@ -4,6 +4,16 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-31
+
+### Added
+
+- `Entry::on_right_click`: what the right mouse button does with an entry of a menu. The menu stays open and nothing is chosen.
+
+### Fixed
+
+- No warning about code that is never used when a program builds the library without the feature `knob`.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added
