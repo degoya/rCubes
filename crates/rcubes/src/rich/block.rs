@@ -185,7 +185,7 @@ where
             let text = block.in_words(&super::doc::Picture::words);
             let text = text.text();
             if value.len() + text.len() > TOLD {
-                value.push_str(&text[..text.floor_char_boundary(TOLD - value.len())]);
+                value.push_str(&text[..text.floor_char_boundary(TOLD.saturating_sub(value.len()))]);
                 value.push('…');
                 break;
             }

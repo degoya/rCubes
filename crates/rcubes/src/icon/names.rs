@@ -86,6 +86,9 @@ pub enum Icon {
     Sort,
     SortDown,
     SortUp,
+    Star,
+    StarFull,
+    StarHalf,
     Stop,
     Strike,
     Subscript,
@@ -107,7 +110,7 @@ pub enum Icon {
 }
 
 /// How many there are.
-pub const COUNT: u32 = 100;
+pub const COUNT: u32 = 103;
 
 impl Icon {
     /// Its place in the font `icons.ttf`.

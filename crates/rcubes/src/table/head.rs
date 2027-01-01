@@ -6,12 +6,14 @@ use iced_core::alignment::Horizontal;
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::layout::{self, Limits, Node};
 use iced_core::mouse::{self, Button};
+use iced_core::time::Instant;
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Border, Clipboard, Color, Event as Input, Font, Layout, Length, Point, Rectangle, Shell, Size,
     Theme, Vector, Widget, overlay, renderer, text,
     touch::{self, Finger},
+    window,
 };
 use iced_widget::{Row, button::Status, container};
 
@@ -23,6 +25,7 @@ use crate::clock::Click;
 use crate::float::Tooltip;
 use crate::focus::Held;
 use crate::icon::{Icon, icon};
+use crate::list::Across;
 use crate::look;
 use crate::text::shortened;
 use crate::theme::{self, Colors};
@@ -31,6 +34,9 @@ use crate::theme::{self, Colors};
 const FAR: f32 = 6.0;
 /// What a key adds to a width.
 const STEP: f32 = 8.0;
+/// So near to an end a dragged title moves the others along, and so far in a second.
+const EDGE: f32 = 24.0;
+const SPEED: f32 = 360.0;
 
 /// A column that is in sight.
 pub(super) struct Title<Of> {
@@ -48,8 +54,12 @@ pub(super) struct Head<'a, Of, Message, R> {
     left: f32,
     look: look::Head,
     on_columns: Option<Tell<'a, Of, Message>>,
+    /// Where the places of [`Across`] begin, from the left.
+    pub across_left: f32,
     pub tells_more: bool,
     pub fixed_order: bool,
+    /// Where the titles are while some of them are scrolled to the side.
+    pub across: Option<Rc<Across>>,
 }
 
 /// A width that is being dragged.
@@ -71,11 +81,15 @@ struct Press<Of> {
 
 struct State<Of> {
     focused: bool,
+    /// It had the keyboard before.
+    led: bool,
     /// The title that the keyboard is on.
     at: Option<Of>,
     over: Option<usize>,
     grip: Option<Grip<Of>>,
     press: Option<Press<Of>>,
+    /// The last picture in which the dragged title moved the others along.
+    scrolled: Option<Instant>,
     click: Option<(Click, Of)>,
     pointer: Point,
     /// What holds the border or the title, when it is no mouse.
@@ -124,8 +138,10 @@ where
             left,
             look,
             on_columns,
+            across_left: 0.0,
             tells_more: false,
             fixed_order: false,
+            across: None,
         }
     }
 
@@ -152,8 +168,9 @@ where
     fn place(&self, at: usize, bounds: Rectangle) -> Rectangle {
         let before = self.titles[..at].iter();
         let before: f32 = before.map(|title| title.width + self.look.gap).sum();
+        let moved = self.across.as_ref().map_or(0.0, |across| across.moved(at));
         Rectangle {
-            x: bounds.x + self.left + before,
+            x: bounds.x + self.left + before - moved,
             y: bounds.y,
             width: self.titles[at].width,
             height: self.look.height,
@@ -161,7 +178,78 @@ where
     }
 
     fn title_at(&self, point: Point, bounds: Rectangle) -> Option<usize> {
-        (0..self.titles.len()).find(|at| self.place(*at, bounds).contains(point))
+        (0..self.titles.len()).find(|at| {
+            let seen = self.seen(*at, self.place(*at, bounds), bounds);
+            seen.is_some_and(|seen| seen.contains(point))
+        })
+    }
+
+    /// The columns, while some of them scroll.
+    fn loose(&self) -> Option<&Rc<Across>> {
+        self.across.as_ref().filter(|across| across.scrolls())
+    }
+
+    /// Where the titles that scroll are to be seen, with the border behind the last one.
+    fn window(&self, bounds: Rectangle) -> Option<Rectangle> {
+        let across = self.loose()?;
+        // The rows begin where the first title does, less what stands before the cells.
+        let before = self.across_left;
+        let window = across.window_in(bounds.x + before, bounds);
+        let end = (bounds.x + bounds.width).min(window.x + window.width + self.look.gap);
+        Some(Rectangle {
+            width: end - window.x,
+            ..window
+        })
+    }
+
+    /// What is to be seen of something in the column at `at`, which may be behind those that stay.
+    fn seen(&self, at: usize, place: Rectangle, bounds: Rectangle) -> Option<Rectangle> {
+        match self.window(bounds) {
+            Some(window) if at >= self.stays() => place.intersection(&window),
+            _ => Some(place),
+        }
+    }
+
+    fn stays(&self) -> usize {
+        self.across.as_ref().map_or(0, |across| across.stays())
+    }
+
+    fn show(&self, at: usize) {
+        if let Some(across) = self.loose() {
+            across.show(at);
+        }
+    }
+
+    /// While a title is dragged to one end of those that scroll, they go on. Whether it is there.
+    fn goes_on(&self, state: &mut State<Of>, now: Instant, bounds: Rectangle) -> bool {
+        let is_dragged = state.press.as_ref().is_some_and(|press| press.moves);
+        let Some((across, window)) = self.loose().zip(self.window(bounds)) else {
+            state.scrolled = None;
+            return false;
+        };
+        let (from_left, from_right) = (
+            state.pointer.x - window.x,
+            window.x + window.width - state.pointer.x,
+        );
+        let speed = if !is_dragged || from_left < 0.0 && self.stays() > 0 {
+            0.0
+        } else if from_left < EDGE && across.wanted() > 0.0 {
+            -SPEED
+        } else if from_right < EDGE && across.wanted() < across.farthest() {
+            SPEED
+        } else {
+            0.0
+        };
+        if speed == 0.0 {
+            state.scrolled = None;
+            return false;
+        }
+        if let Some(last) = state.scrolled.replace(now) {
+            // After a long pause between two pictures it does not leap.
+            let passed = now.duration_since(last).as_secs_f32().min(0.05);
+            across.by(speed * passed);
+        }
+        true
     }
 
     /// The column whose width the border before the title at `at` sets, and whether it stands at that
@@ -170,6 +258,8 @@ where
     fn held_by(&self, at: usize) -> Option<(usize, bool)> {
         let is_rest = |title: &Title<Of>| matches!(title.column.width, Width::Rest { .. });
         let rest = self.titles.iter().position(is_rest);
+        // Where the columns scroll, none of them takes what others leave.
+        let rest = rest.filter(|_| self.loose().is_none());
         let (one, right) = match rest {
             Some(rest) if at > rest => (at, false),
             _ => (at.checked_sub(1)?, true),
@@ -189,14 +279,23 @@ where
                 width: self.look.gap,
                 ..before
             };
+            let place = self.seen(at - 1, place, bounds)?;
             Some((place, one, right))
         })
     }
 
     /// Where a dragged title would go: before the title of this number.
     fn goal(&self, x: f32, bounds: Rectangle) -> usize {
-        let middles = (0..self.titles.len()).map(|at| self.place(at, bounds).center_x());
-        middles.take_while(|middle| *middle < x).count()
+        let stays = self.stays();
+        let is_loose = |window: Rectangle| stays == 0 || x >= window.x;
+        let columns = match self.window(bounds) {
+            Some(window) if is_loose(window) => stays..self.titles.len(),
+            Some(_) => 0..stays,
+            None => 0..self.titles.len(),
+        };
+        let from = columns.start;
+        let middles = columns.map(|at| self.place(at, bounds).center_x());
+        from + middles.take_while(|middle| *middle < x).count()
     }
 
     fn move_to(&self, id: &Of, goal: usize, shell: &mut Shell<'_, Message>) {
@@ -231,7 +330,10 @@ where
             return false;
         };
         let last = self.titles.len() - 1;
-        let mut go = |to: usize| state.at = Some(self.titles[to].column.id.clone());
+        let mut go = |to: usize| {
+            state.at = Some(self.titles[to].column.id.clone());
+            self.show(to);
+        };
         let way = match key {
             Named::ArrowLeft => -1.0,
             Named::ArrowRight => 1.0,
@@ -263,9 +365,13 @@ where
             }
         } else if modifiers == Modifiers::COMMAND && way != 0.0 {
             go(at);
-            if way > 0.0 {
+            if self.fixed_order {
+                // It stays, and so does what is in sight.
+            } else if way > 0.0 {
+                self.show((at + 1).min(last));
                 self.move_to(&id, (at + 2).min(last + 1), shell);
             } else {
+                self.show(at.saturating_sub(1));
                 self.move_to(&id, at.saturating_sub(1), shell);
             }
         } else {
@@ -277,6 +383,14 @@ where
 
     fn menu(&self, at: usize, bounds: Rectangle, shell: &mut Shell<'_, Message>) {
         let place = self.place(at, bounds);
+        // It may be cut off, or behind the columns that stay.
+        let place = match self.window(bounds) {
+            Some(window) if at >= self.stays() => Rectangle {
+                x: place.x.min(window.x + window.width).max(window.x),
+                ..place
+            },
+            _ => place,
+        };
         let id = self.titles[at].column.id.clone();
         let at = Point::new(place.x, place.y + place.height);
         self.tell(Event::Menu { id, at }, shell);
@@ -468,10 +582,12 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State::<Of> {
             focused: false,
+            led: false,
             at: None,
             over: None,
             grip: None,
             press: None,
+            scrolled: None,
             click: None,
             pointer: Point::ORIGIN,
             finger: None,
@@ -535,7 +651,7 @@ where
         let bounds = layout.bounds();
         let state = tree.state.downcast_mut::<State<Of>>();
         if self.takes_keys() {
-            operation.focusable(None, bounds, state);
+            crate::focus::no_text(operation, None, bounds, state);
         }
         if state.is_held() {
             operation.custom(None, bounds, &mut Held);
@@ -556,10 +672,21 @@ where
             let focused = state.focused && one == at;
             access::report(operation, None, self.place(one, bounds), &info, focused);
         }
+        let window = self.window(bounds);
+        let stays = window.map_or(count, |_| self.stays());
         let faces = self.faces.iter_mut().zip(&mut tree.children);
-        for ((face, child), place) in faces.zip(layout.children()) {
+        let mut faces = faces.zip(layout.children());
+        for ((face, child), place) in faces.by_ref().take(stays) {
             let face = face.as_widget_mut();
             face.operate(child, place, renderer, operation);
+        }
+        if let Some((window, across)) = window.zip(self.across.as_ref()) {
+            across.report(window, operation, &mut |operation| {
+                for ((face, child), place) in faces.by_ref() {
+                    let face = face.as_widget_mut();
+                    face.operate(child, place, renderer, operation);
+                }
+            });
         }
     }
 
@@ -574,15 +701,32 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         // For the hints: a title itself takes nothing.
+        let bounds = layout.bounds();
+        let window = self.window(bounds);
+        let stays = self.stays();
+        let hides = |at: usize| at >= stays && window.is_some_and(|window| !cursor.is_over(window));
         let faces = self.faces.iter_mut().zip(&mut tree.children);
-        for ((face, child), place) in faces.zip(layout.children()) {
+        for (at, ((face, child), place)) in faces.zip(layout.children()).enumerate() {
             let face = face.as_widget_mut();
+            let cursor = if hides(at) { cursor.levitate() } else { cursor };
             face.update(
                 child, event, place, cursor, renderer, clipboard, shell, viewport,
             );
         }
         let state = tree.state.downcast_mut::<State<Of>>();
+        if state.led != state.focused {
+            state.led = state.focused;
+            if state.focused {
+                self.show(self.at(state));
+            }
+        }
+        if let Input::Window(window::Event::RedrawRequested(now)) = event
+            && self.goes_on(state, *now, bounds)
+        {
+            shell.request_redraw();
+        }
         // Also when something else took the press.
         if matches!(
             event,
@@ -595,7 +739,6 @@ where
         if self.on_columns.is_none() || shell.is_event_captured() {
             return;
         }
-        let bounds = layout.bounds();
         let within = cursor.position_over(bounds);
         let over = within.and_then(|at| self.title_at(at, bounds));
         if over != state.over {
@@ -767,25 +910,36 @@ where
         let faces = self.faces.iter().zip(&tree.children);
         for (at, ((face, child), inner)) in faces.zip(layout.children()).enumerate() {
             let place = self.place(at, bounds);
+            let Some(shown) = self.seen(at, place, bounds) else {
+                continue;
+            };
             let title = self.look.title.style(theme, self.status(state, at));
-            if title.background.is_some() || title.border.width > 0.0 {
-                let quad = renderer::Quad {
-                    bounds: Rectangle {
-                        y: place.y + self.look.inset,
-                        height: (place.height - 2.0 * self.look.inset).max(0.0),
-                        ..place
-                    },
-                    border: title.border,
-                    ..renderer::Quad::default()
-                };
-                let none = Color::TRANSPARENT.into();
-                renderer.fill_quad(quad, title.background.unwrap_or(none));
-            }
+            let ground = |renderer: &mut R| {
+                if title.background.is_some() || title.border.width > 0.0 {
+                    let quad = renderer::Quad {
+                        bounds: Rectangle {
+                            y: place.y + self.look.inset,
+                            height: (place.height - 2.0 * self.look.inset).max(0.0),
+                            ..place
+                        },
+                        border: title.border,
+                        ..renderer::Quad::default()
+                    };
+                    let none = Color::TRANSPARENT.into();
+                    renderer.fill_quad(quad, title.background.unwrap_or(none));
+                }
+            };
             let style = renderer::Style {
                 text_color: title.text_color,
             };
+            let is_whole = shown.width >= place.width;
+            if is_whole {
+                ground(renderer);
+            } else {
+                renderer.with_layer(shown, ground);
+            }
             let face = face.as_widget();
-            let seen = place.intersection(viewport).unwrap_or_default();
+            let seen = shown.intersection(viewport).unwrap_or_default();
             renderer.with_layer(seen, |renderer| {
                 face.draw(child, renderer, theme, &style, inner, cursor, &seen);
             });
@@ -795,8 +949,9 @@ where
                     || Colors::of(theme).get(theme::Role::Text).into(),
                     |color| color(theme),
                 );
+                let wide = [0.0, ring.gap + ring.width];
                 let quad = renderer::Quad {
-                    bounds: place.expand([0.0, ring.gap + ring.width]),
+                    bounds: place.expand(wide),
                     border: Border {
                         color,
                         width: ring.width,
@@ -804,7 +959,12 @@ where
                     },
                     ..renderer::Quad::default()
                 };
-                renderer.fill_quad(quad, Color::TRANSPARENT);
+                let ring = |renderer: &mut R| renderer.fill_quad(quad, Color::TRANSPARENT);
+                if is_whole {
+                    ring(renderer);
+                } else {
+                    renderer.with_layer(shown.expand(wide), ring);
+                }
             }
         }
         let moves = |press: &&Press<Of>| press.moves && !self.titles.is_empty();
@@ -813,11 +973,22 @@ where
             let is_new = self
                 .find(&press.id)
                 .is_some_and(|at| goal != at && goal != at + 1);
-            let edge = if goal < self.titles.len() {
+            // Between those that stay and those that scroll it is where the pointer is.
+            let window = self.window(bounds);
+            let is_before = |window: Rectangle| state.pointer.x < window.x;
+            let stays = self.stays();
+            let ends = goal == stays && stays > 0 && window.is_some_and(is_before);
+            let edge = if goal < self.titles.len() && !ends {
                 self.place(goal, bounds).x - self.look.gap / 2.0
             } else {
                 let last = self.place(goal - 1, bounds);
                 last.x + last.width + self.look.gap / 2.0
+            };
+            let edge = match window {
+                Some(window) if goal > stays || !ends && goal == stays => {
+                    edge.min(window.x + window.width).max(window.x)
+                }
+                _ => edge,
             };
             if is_new {
                 let mark = Rectangle::new(

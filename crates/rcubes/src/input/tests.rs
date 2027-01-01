@@ -26,6 +26,7 @@ mod pressed;
 mod range;
 mod search;
 mod slider;
+mod stars;
 mod words;
 mod zoom;
 

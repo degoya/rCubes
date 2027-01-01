@@ -9,13 +9,14 @@ use iced_core::{Font, Length, Point, Theme, text};
 use iced_widget::{Column as Below, Row, container, responsive};
 
 use super::cells::{Cells, Stands};
-use super::fit::{Width, Wish, fit};
+use super::fit::{Width, Wish, fit, needed};
 use super::head::{Head, Title};
+use super::wide::{LEAST, Lane, Wide, who};
 use crate::Element;
 use crate::icon::Glyph;
 use crate::list::{
-    self, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle, Room, Scrolled,
-    Sight, Top, Ways,
+    self, Across, Chosen, Group, Hand, Heights, Keys, List, Moves, Place, Rename, Restyle, Room,
+    Scrolled, Side, Sight, Swipe, Top, Ways,
 };
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::Density;
@@ -170,7 +171,7 @@ pub struct Table<'a, Key, Of, Message, Renderer = iced_widget::Renderer> {
     name: Name<'a>,
     cell: Cell<'a, Of, Message, Renderer>,
     sorted: Option<(Of, bool)>,
-    on_event: Option<Tell<'a, list::Event<Key>, Message>>,
+    on_event: Option<Tell<'a, list::Event<Key>, Option<Message>>>,
     on_sight: Option<Tell<'a, Sight, Message>>,
     on_columns: Option<Tell<'a, Event<Of>, Message>>,
     on_scroll: Option<Tell<'a, Scrolled, Message>>,
@@ -188,12 +189,14 @@ pub struct Table<'a, Key, Of, Message, Renderer = iced_widget::Renderer> {
     moves: Moves<'a, Key>,
     around: Option<Around<'a, Message, Renderer>>,
     widths: Option<Widths<'a, Of>>,
-    rename: Option<(Of, Renames<'a, Key, Message, Renderer>)>,
+    rename: Option<(Of, Renames<'a, Key, Message, Renderer>, Key)>,
     slow_clicks: bool,
     cells: Option<Cells<'a, Key, Of, Message, Renderer>>,
     level: Option<Rc<dyn Fn(usize) -> Level + 'a>>,
     sign: Option<Part<'a, usize, Message, Renderer>>,
     shape: look::Tree,
+    /// So many columns stay while the others scroll.
+    wide: Option<usize>,
 }
 
 impl<'a, Key, Of, Message, Renderer> Table<'a, Key, Of, Message, Renderer>
@@ -246,6 +249,7 @@ where
             level: None,
             sign: None,
             shape: look::Tree::default(),
+            wide: None,
         }
     }
 
@@ -259,7 +263,31 @@ where
     /// What is sent when somebody does something with the rows, as with [`List::on_event`].
     #[must_use]
     pub fn on_event(mut self, on_event: impl Fn(list::Event<Key>) -> Message + 'a) -> Self {
+        self.on_event = Some(Rc::new(move |event| Some(on_event(event))));
+        self
+    }
+
+    /// As [`List::on_event_maybe`]: an event may also give no message.
+    #[must_use]
+    pub fn on_event_maybe(
+        mut self,
+        on_event: impl Fn(list::Event<Key>) -> Option<Message> + 'a,
+    ) -> Self {
         self.on_event = Some(Rc::new(on_event));
+        self
+    }
+
+    /// As [`List::opens_with_keys`]. Not when single [cells](Self::cells) are chosen.
+    #[must_use]
+    pub fn opens_with_keys(mut self) -> Self {
+        self.ways.opens_with = true;
+        self
+    }
+
+    /// As [`List::swipes`].
+    #[must_use]
+    pub fn swipes(mut self, swipe: impl Fn(usize, Side) -> Option<Swipe> + 'a) -> Self {
+        self.ways.swipes = Some(Rc::new(swipe));
         self
     }
 
@@ -474,6 +502,7 @@ where
         Message: Clone,
     {
         self.rename = rename.map(|rename| {
+            let key = rename.key().clone();
             let renames =
                 move |list: List<'a, Key, Message, Renderer>, place, named: &Named<Key>| {
                     list.rename(Some(match place {
@@ -486,7 +515,7 @@ where
                     }))
                 };
             let renames: Renames<'a, Key, Message, Renderer> = Rc::new(renames);
-            (column, renames)
+            (column, renames, key)
         });
         self
     }
@@ -534,6 +563,23 @@ where
         self
     }
 
+    /// No column gives way or is left out in a narrow table. Where they have no room beside each other, so many
+    /// of the first ones stay, and the others scroll to the side: with a bar below the rows, the wheel with
+    /// Shift or a touchpad, a finger, and with Left and Right, with Ctrl as far as they go. In a
+    /// [tree](Self::tree) these open and close the rows, so there it is Shift with them, and at least the first
+    /// column stays.
+    ///
+    /// The title and the [cell](Self::cells) that the keyboard is on, and the field of an edit, come into sight
+    /// by themselves. Where the table has room for all columns nothing scrolls, and it stands there as ever. In
+    /// one that is hardly wider than the columns that are to stay, fewer of them do.
+    ///
+    /// A finger that goes sideways moves the columns then, and [swipes](Self::swipes) nothing.
+    #[must_use]
+    pub fn wide(mut self, stays: usize) -> Self {
+        self.wide = Some(stays);
+        self
+    }
+
     /// The columns that have room in a table so wide, with their widths.
     fn shown(&self, width: f32) -> Vec<(Column<Of>, f32)> {
         let sorted = self.sorted.as_ref().map(|(by, _)| by);
@@ -541,31 +587,91 @@ where
             width: column.width,
             // Else nobody could see any more why the rows stand as they do.
             leaves: match column.leaves {
+                _ if self.wide.is_some() => None,
                 Some(_) if sorted == Some(&column.id) => Some(i32::MAX),
                 leaves => leaves,
             },
         });
         let wishes: Vec<_> = wishes.collect();
-        let look = &self.look;
-        let mut taken = 2.0 * (look.padding.1 + look.sides) + look.bar.room();
-        if let Some((before, behind, _)) = &self.around {
-            taken += before + behind;
-        }
+        let room = self.room(width);
         if let Some(widths) = &self.widths {
-            let own = widths((width - taken).max(0.0)).into_iter();
+            let own = widths(room.max(0.0)).into_iter();
             let own = own.filter_map(|(id, width)| {
                 let column = self.columns.iter().find(|column| column.id == id)?;
                 Some((column.clone(), width))
             });
             return own.collect();
         }
-        let shown = fit(&wishes, width - taken, self.head.gap).into_iter();
+        let room = if self.wide.is_some() {
+            room.max(needed(&wishes, self.head.gap))
+        } else {
+            room
+        };
+        let shown = fit(&wishes, room, self.head.gap).into_iter();
         let shown = shown.map(|(at, width)| (self.columns[at].clone(), width));
         shown.collect()
     }
 
+    /// The room for the columns in a table so wide.
+    fn room(&self, width: f32) -> f32 {
+        let look = &self.look;
+        let mut taken = 2.0 * (look.padding.1 + look.sides) + look.bar.room();
+        if let Some((before, behind, _)) = &self.around {
+            taken += before + behind;
+        }
+        width - taken
+    }
+
+    /// Which columns stay and how far the others go, in a table so wide. The first column of a tree gets
+    /// narrower where it leaves no room for others.
+    fn across(&self, shown: &mut [(Column<Of>, f32)], width: f32) -> Option<Rc<Across>> {
+        let (mut stays, gap, room) = (self.wide?.min(shown.len()), self.head.gap, self.room(width));
+        let before = self.around.as_ref().map_or(0.0, |(before, ..)| *before);
+        let is_tree = self.level.is_some();
+        stays = stays.max(usize::from(is_tree && !shown.is_empty()));
+        let wide = |shown: &[(Column<Of>, f32)]| -> f32 {
+            shown.iter().map(|(_, width)| width + gap).sum()
+        };
+        if wide(shown) - gap > room + 0.5 {
+            while stays > usize::from(is_tree) && room - wide(&shown[..stays]) < LEAST {
+                stays -= 1;
+            }
+            // The others may need less than that.
+            let others = wide(shown.get(1..).unwrap_or_default()).min(gap + LEAST);
+            if let Some((_, first)) = shown.first_mut().filter(|_| is_tree && stays == 1) {
+                *first = first.min((room - others).max(24.0));
+            }
+        }
+        let mut from = before;
+        let places = shown.iter().map(|(_, width)| {
+            let left = from;
+            from += width + gap;
+            (left, *width)
+        });
+        let places = places.collect();
+        Some(Rc::new(Across::new(places, stays, gap, before + room)))
+    }
+
+    /// The cell that has to be in sight.
+    fn shows(&self, columns: &[(Of, Horizontal, f32)]) -> Option<(Key, Of, usize)> {
+        let cell = self.cells.as_ref().and_then(Cells::shows);
+        let named = || {
+            let (of, _, key) = self.rename.as_ref()?;
+            Some((key.clone(), of.clone()))
+        };
+        let (key, of) = cell.or_else(named)?;
+        let at = columns.iter().position(|(id, ..)| *id == of)?;
+        Some((key, of, at))
+    }
+
+    /// Whether somebody types in a cell.
+    fn is_edited(&self) -> bool {
+        self.cells.as_ref().is_some_and(Cells::is_edited)
+    }
+
     fn view(&self, width: f32) -> Element<'a, Message, Renderer> {
-        let shown = self.shown(width);
+        let mut shown = self.shown(width);
+        let across = self.across(&mut shown, width);
         let titles = shown.iter().map(|(column, width)| Title {
             sorted: (self.sorted.as_ref())
                 .filter(|(by, _)| *by == column.id)
@@ -585,6 +691,7 @@ where
         let stands: Stands<Of> = stands.collect();
         let mut head = Head::new(titles, left, self.head.clone(), self.on_columns.clone());
         (head.tells_more, head.fixed_order) = (self.tells_more, self.fixed_order);
+        (head.across, head.across_left) = (across.clone(), left - before);
 
         let (cell, gap) = (Rc::clone(&self.cell), self.head.gap);
         let around = self.around.clone();
@@ -610,7 +717,8 @@ where
                 Some(shape.name(level(keys.find(key)?).depth, width))
             }
         };
-        let rename = self.rename.as_ref().map(|(of, rename)| {
+        let shows = self.shows(&columns);
+        let rename = self.rename.as_ref().map(|(of, rename, _)| {
             let at = columns.iter().position(|(id, ..)| id == of);
             let place = at.map(|at| {
                 let left = columns[..at].iter().map(|(.., width)| width + gap);
@@ -619,6 +727,10 @@ where
             (Rc::clone(rename), place)
         });
         let (nested, sign) = (tree.clone(), self.sign.clone());
+        let lane = across.clone().map(|across| {
+            let widths: Rc<[f32]> = columns.iter().map(|(.., width)| *width).collect();
+            (across, widths)
+        });
         let row = move |at: usize| -> Element<'a, Message, Renderer> {
             let mut nested = nested.as_ref();
             let cells = columns.iter().map(|(id, align, width)| {
@@ -637,7 +749,17 @@ where
                     .into()
             });
             let cells: Vec<Element<'a, Message, Renderer>> = cells.collect();
-            let cells = Row::with_children(cells).spacing(gap).into();
+            let cells = match &lane {
+                Some((across, widths)) => Lane {
+                    cells,
+                    widths: Rc::clone(widths),
+                    gap,
+                    across: Rc::clone(across),
+                    before,
+                }
+                .into(),
+                None => Row::with_children(cells).spacing(gap).into(),
+            };
             match &around {
                 Some((_, _, around)) => around(at, cells),
                 None => cells,
@@ -665,17 +787,19 @@ where
             list = rename(list, place, &named);
         }
         if let Some(cells) = self.cells.clone() {
-            let (mode, edit) = cells.mode(self.keys.clone(), stands, gap, &named);
+            let (mode, edit) = cells.mode(self.keys.clone(), stands, gap, &named, across.clone());
             list.cells = Some(mode);
             list.renamed = edit;
             list.moves = Moves::default();
         }
         list.tree = tree;
+        list.across = across.clone();
+        list.beside = across.is_some().then(|| self.head.clone());
         if let Some(id) = &self.id {
             list = list.id(id.clone());
         }
         if let Some(on_event) = self.on_event.clone() {
-            list = list.on_event(move |event| on_event(event));
+            list = list.on_event_maybe(move |event| on_event(event));
         }
         if let Some(on_sight) = self.on_sight.clone() {
             list = list.on_sight(move |sight| on_sight(sight));
@@ -687,7 +811,21 @@ where
             list = list.empty(empty(()));
         }
         let parts: [Element<'a, Message, Renderer>; 2] = [head.into(), list.into()];
-        Below::with_children(parts).into()
+        let content = Below::with_children(parts).into();
+        let Some(across) = across else {
+            return content;
+        };
+        let wide = Wide {
+            who: who(self.id.as_ref(), &self.label),
+            content,
+            across,
+            left: left - before,
+            typed: shows.is_some() && (self.rename.is_some() || self.is_edited()),
+            shows,
+            look: self.look.clone(),
+            head: self.head.clone(),
+        };
+        wide.into()
     }
 }
 

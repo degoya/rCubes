@@ -126,6 +126,7 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State>();
         let card = if self.whole {
             layout.children().next().unwrap_or(layout)

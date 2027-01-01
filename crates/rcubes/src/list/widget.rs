@@ -10,6 +10,7 @@ use iced_core::{
     Vector, Widget, mouse, overlay, renderer, text,
 };
 
+use super::across::Both;
 use super::bar::Extent;
 use super::hand::{Slot, State, With};
 use super::plan::Item;
@@ -143,6 +144,11 @@ where
     fn around(&self) -> (f32, f32) {
         let (above, below) = self.look.around;
         (above as f32, below.max(0.0) as f32)
+    }
+
+    /// Whether the keyboard is on the row of the cursor: that of the list, or of a field above it.
+    fn has_keys(&self, state: &State<Key>) -> bool {
+        state.focused || self.ways.led.as_ref().is_some_and(|led| led.get())
     }
 
     fn fresh(&self) -> State<Key> {
@@ -336,14 +342,14 @@ impl Operation for Words<'_> {
     }
 
     fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
-        if state.is::<access::Node>() {
+        if state.is::<access::Node>() || state.is::<crate::focus::NoText>() {
             self.0.custom(id, bounds, state);
         }
     }
 }
 
 /// Tells an operation all places so far away.
-struct Moved<'o>(&'o mut dyn Operation, Vector);
+pub(crate) struct Moved<'o>(pub &'o mut dyn Operation, pub Vector);
 
 impl Operation for Moved<'_> {
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
@@ -560,7 +566,7 @@ where
         };
         let info = Info::new(role, self.label.clone());
         if self.takes_keys() {
-            operation.focusable(id, bounds, state);
+            crate::focus::no_text(operation, id, bounds, state);
         }
         access::report(operation, id, bounds, &info, state.focused);
         if self.holds(state) {
@@ -573,6 +579,9 @@ where
                 width: self.plan().total() as f32,
                 ..places.rows
             }
+        } else if self.is_bare() {
+            // What stands there without rows has all the room, and nothing scrolls.
+            places.rows
         } else {
             Rectangle {
                 y: places.seen(0.0),
@@ -595,13 +604,26 @@ where
                 0.0
             },
         );
-        operation.scrollable(id, places.rows, content + moved, moved, state);
+        match self.across.as_ref().filter(|across| across.scrolls()) {
+            Some(across) => {
+                // The columns, too, stand where they are seen.
+                let content = Rectangle {
+                    x: content.x - across.now(),
+                    width: content.width + across.farthest(),
+                    ..content
+                };
+                let mut both = Both(state, across);
+                operation.scrollable(id, places.rows, content + moved, moved, &mut both);
+            }
+            None => operation.scrollable(id, places.rows, content + moved, moved, state),
+        }
         let renamed = self.renamed.as_ref().map(|one| &one.key);
         let choice = (
             self.chosen,
             self.cells.is_some(),
             self.ways.is_chosen.as_deref(),
         );
+        let focused = self.has_keys(state);
         operation.traverse(&mut |operation| {
             let mut all = Moved(operation, moved);
             let operation: &mut dyn Operation = &mut all;
@@ -620,7 +642,10 @@ where
                     part.operate(child, inner, renderer, operation);
                     continue;
                 };
-                let status = status(self.pressed.as_ref(), choice, state, *row, key);
+                let status = RowStatus {
+                    focused,
+                    ..status(self.pressed.as_ref(), choice, state, *row, key)
+                };
                 let level = self.tree.as_ref().map(|(_, level)| level(*row));
                 let info = Info {
                     role: Role::Row,
@@ -756,6 +781,7 @@ where
                         held: held == Some(*row),
                         goal: goal == Some(*row),
                         naming: self.renamed.as_ref().is_some_and(|one| one.key == *key),
+                        focused: self.has_keys(state),
                         ..status(self.pressed.as_ref(), choice, state, *row, key)
                     };
                     has_cursor |= status.cursor;
@@ -787,14 +813,14 @@ where
                 }
                 let inner = content_of(&self.look, at);
                 if let Some(cell) = cell {
-                    self.draw_cells(renderer, theme, cell, inner, false);
+                    self.draw_cells(renderer, theme, cell, (inner, inside), false);
                 }
                 if let Some(place) = place.children().next() {
                     let part = part.as_widget();
                     part.draw(child, renderer, theme, &style, place, cursor, &inside);
                 }
                 if let Some(cell) = cell {
-                    self.draw_cells(renderer, theme, cell, inner, true);
+                    self.draw_cells(renderer, theme, cell, (inner, inside), true);
                 }
                 // Above the edge of the ground, which may lie between two dots.
                 if let (Slot::Row(..) | Slot::Draft(_), Some((line, color))) =
@@ -815,6 +841,8 @@ where
                 }
             }
         });
+        self.draw_beside(state, renderer, theme, layout, (places.rows, seen));
+        self.draw_swipe(state, renderer, theme, layout, seen);
         self.draw_hand(state, renderer, theme, &places, pointer, viewport);
         if places.extent.scrolls() {
             let status = match (state.grip, state.over_thumb) {

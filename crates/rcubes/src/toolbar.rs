@@ -601,6 +601,8 @@ impl<Message> Toolbar<Message> {
                 is_line,
                 enabled,
                 on,
+                lit: false,
+                hover: None,
                 dot: None,
                 make: Box::new(move |now| match &own.0 {
                     Kind::Button(tool) => {

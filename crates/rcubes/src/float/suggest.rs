@@ -596,6 +596,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let inside = layout.child(0);
         let kept = tree.state.downcast_mut::<Kept>();
         if kept.list.closed.swallows(event) {
@@ -767,6 +768,7 @@ where
                 look: &self.look.list,
                 wide: true,
                 most: None,
+                foot: None,
                 typed: Some(Typed {
                     gap: self.look.gap,
                     iced: false,

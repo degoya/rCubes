@@ -660,3 +660,15 @@ fn it_tells_which_rows_are_in_sight() {
     rig.frame();
     assert!(rig.app.sight.len() > before);
 }
+
+#[test]
+fn the_comma_of_the_keypad_leaves_a_column_as_wide_as_it_is() {
+    let mut rig = rig(WIDE);
+    rig.named(Named::Tab);
+    rig.named(Named::ArrowRight);
+    rig.press(Key::Named(Named::ArrowRight), Modifiers::SHIFT);
+    for event in crate::focus::keypad::num_lock(Named::Delete, ",") {
+        rig.send(event);
+    }
+    assert_eq!(place(&mut rig, "Kind").width, 88.0);
+}

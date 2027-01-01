@@ -782,3 +782,61 @@ fn a_new_row_has_no_edge_of_the_program() {
     rig.point(Point::new(60.0, ROW * (shown as f32 + 0.5)));
     rig.click(Point::new(60.0, ROW * (shown as f32 + 0.5)));
 }
+
+#[test]
+fn what_the_program_says_of_a_row_keeps_its_number_below_a_new_one() {
+    type Heard = (Chosen<u32>, Vec<Event<u32>>);
+    fn view(app: &Heard) -> Element<'_, Option<Event<u32>>> {
+        let keys = Keys::new(100, |row| 10 * (row as u32 + 1));
+        let keys = keys.found_by(|key| (*key as usize / 10).checked_sub(1));
+        let level = |_| Level {
+            depth: 0,
+            open: None,
+        };
+        let name = |row: usize| row.to_string();
+        let row = move |row| text(name(row)).into();
+        let swipe = |row: usize, _| {
+            let swipe = || crate::list::Swipe::new(crate::icon::Icon::Delete, "Away");
+            (row == 1).then(swipe)
+        };
+        let field = Rename::new((), "New", "", |_| None);
+        let tree = Tree::new("Places", keys, &app.0, level, name, row)
+            .look(look::List::new(|_, _| look::RowStyle::default()).row(ROW, 4.0))
+            .on_event(Some)
+            .swipes(swipe)
+            .stays()
+            .draft(Some(Draft::new(1, 0, field)));
+        Window::new(tree).into()
+    }
+    let update = |app: &mut Heard, event: Option<Event<u32>>| {
+        app.1.extend(event);
+        Task::none()
+    };
+    let app = (Chosen::one(20), Vec::new());
+    let mut rig = Rig::new(app, view, update, (300.0, 200.0));
+    // 20 stands third, below the field.
+    for (y, x) in [(2.5, 100.0), (3.5, 100.0)] {
+        let id = touch::Finger(1);
+        let at = |x| Point::new(x, y * ROW);
+        let down = touch::Event::FingerPressed {
+            id,
+            position: at(280.0),
+        };
+        rig.send(Input::Touch(down));
+        let position = at(x);
+        rig.send(Input::Touch(touch::Event::FingerMoved { id, position }));
+        rig.send(Input::Touch(touch::Event::FingerLifted { id, position }));
+    }
+    let side = crate::list::Side::Left;
+    assert_eq!(rig.app.1, [Event::Swiped { key: 20, side }]);
+    rig.app.1.clear();
+    // While the field is in sight it keeps the keyboard.
+    rig.wheel(Point::new(100.0, 100.0), -999.0);
+    rig.click(Point::new(200.0, 130.0));
+    rig.app.0 = Chosen::one(20);
+    rig.frame();
+    rig.app.1.clear();
+    rig.named(Named::ArrowDown);
+    let is_next = matches!(rig.app.1[..], [Event::Go { key: 30, .. }]);
+    assert!(is_next, "{:?}", rig.app.1);
+}

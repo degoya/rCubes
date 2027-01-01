@@ -50,6 +50,8 @@ system = ["dep:mundy"]
 timeline = ["iced_widget/canvas"]
 # The waveform. A running one only moves what is painted, and only the canvas can do that.
 wave = ["iced_widget/canvas"]
+# Ready words in four languages. The library has none unless a program takes them.
+words = []
 
 [package.metadata.docs.rs]
 all-features = true

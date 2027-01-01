@@ -9,7 +9,7 @@ use iced_core::widget::Operation;
 use iced_core::{Padding, Rectangle, Shell};
 
 use super::hand::{Slot, State};
-use super::{Group, List, Naming, Sight};
+use super::{Group, List, Naming, Sight, Ways};
 use crate::Element;
 use crate::access::{self, Info, Role};
 use crate::tree::Level;
@@ -51,6 +51,10 @@ impl<'a, Key: 'a, Message: 'a, R: 'a> List<'a, Key, Message, R> {
         let own = move |row: usize| row - usize::from(row > at);
         let theirs = Rc::clone(&keys.key);
         keys.key = Rc::new(move |row| theirs(own(row)));
+        keys.search = keys.search.map(|search| {
+            let find = move |key: &Key| search(key).map(|row| row + usize::from(row >= at));
+            Rc::new(find) as Rc<_>
+        });
         keys.len += 1;
         keys.draft = Some(at);
         let depth = draft.level;
@@ -67,6 +71,7 @@ impl<'a, Key: 'a, Message: 'a, R: 'a> List<'a, Key, Message, R> {
                 name(own(row))
             }
         };
+        let swipes = self.ways.swipes.clone();
         let (row_style, row_edge, on_sight) = (self.row_style, self.row_edge, self.on_sight);
         Self {
             groups: Cow::Owned(vec![Group {
@@ -100,6 +105,13 @@ impl<'a, Key: 'a, Message: 'a, R: 'a> List<'a, Key, Message, R> {
                 Box::new(tell) as Box<_>
             }),
             draft: Some(draft),
+            ways: Ways {
+                swipes: swipes.map(|swipes| {
+                    let swipe = move |row, side| swipes(own(row), side);
+                    Rc::new(swipe) as Rc<_>
+                }),
+                ..self.ways
+            },
             ..self
         }
     }

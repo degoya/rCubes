@@ -507,6 +507,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let place = layout.child(0);
         if text_of(tree).served.swallows(event) {
             shell.capture_event();
@@ -676,6 +677,7 @@ where
                 look: &self.look.list,
                 wide: true,
                 most: None,
+                foot: None,
                 typed: Some(Typed {
                     gap: self.look.gap,
                     iced: self.look.eager,

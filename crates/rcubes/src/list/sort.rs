@@ -394,10 +394,13 @@ where
     /// Those of these rows that the list has now.
     fn carry(&self, all: BTreeSet<Key>) -> Option<Carried<Key>> {
         let len = self.keys.len();
-        let rows = (0..len).filter_map(|row| Some((row, self.keys.get(row)?)));
+        let mut rows = self.keys.found(all.iter()).unwrap_or_else(|| {
+            let rows = (0..len).filter_map(|row| Some((row, self.keys.get(row)?)));
+            rows.filter(|(_, key)| all.contains(key)).collect()
+        });
         let mut is_out = self.outermost();
-        let rows = rows.filter(|(row, key)| all.contains(key) && is_out(*row));
-        let (rows, keys): (Vec<_>, Vec<_>) = rows.unzip();
+        rows.retain(|(row, _)| is_out(*row));
+        let (rows, keys): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
         Some(Carried {
             ends: (*rows.first()?, *rows.last()?),
             all: keys.iter().cloned().collect(),
@@ -883,7 +886,7 @@ where
     }
 }
 
-fn one_line<Words>(
+pub(super) fn one_line<Words>(
     content: Words,
     height: f32,
     size: Pixels,

@@ -6,7 +6,7 @@ use rcubes_test::{Element, Rig};
 
 use super::Tiles;
 use crate::focus::Window;
-use crate::list::{Arrows, Chosen, Event, Keys, Sight};
+use crate::list::{Arrows, Chosen, Event, Group, Keys, Sight};
 use crate::look;
 
 struct App {
@@ -557,4 +557,97 @@ mod dots {
         rig.app.by_dots = false;
         assert_eq!(told(&mut rig), (0.0, 4.0 * line - offset));
     }
+}
+
+fn grouped(app: &App) -> Element<'_, Message> {
+    let tile = |at: usize, _| text(format!("Tile {at}")).size(12).into();
+    let look = look::List::new(|_, _| look::RowStyle::default()).row(20.0, 0.0);
+    let group = |start, len| Group { start, len };
+    // The second one is folded.
+    let groups = vec![group(0, 5), group(5, 0), group(5, app.count - 5)];
+    let keys = Keys::new(app.count, |at| at);
+    let tiles = Tiles::new(
+        "Pictures",
+        keys,
+        &app.chosen,
+        |at| format!("Tile {at}"),
+        tile,
+    )
+    .groups(groups, |at| text(format!("Group {at}")).size(12).into())
+    .on_event(Message::Tiles)
+    .on_sight(Message::Sight)
+    .shape(look::Tiles::new(90.0, 20.0).gap(10.0))
+    .look(look.heading(30.0));
+    Window::new(tiles).into()
+}
+
+#[test]
+fn without_a_group_it_says_that_there_is_nothing_and_folded_ones_keep_their_headings() {
+    fn view(app: &App) -> Element<'_, Message> {
+        let tile = |at: usize, _| text(format!("Tile {at}")).size(12).into();
+        let keys = Keys::new(0, |at| at);
+        let groups = vec![Group { start: 0, len: 0 }; app.count];
+        let tiles = Tiles::new("Pictures", keys, &app.chosen, |_| String::new(), tile)
+            .groups(groups, |at| text(format!("Group {at}")).size(12).into())
+            .empty(|| text("No pictures").size(12).into());
+        Window::new(tiles).into()
+    }
+    for (groups, wanted) in [(0, vec!["No pictures"]), (2, vec!["Group 0", "Group 1"])] {
+        let app = App {
+            count: groups,
+            chosen: Chosen::default(),
+            heard: Vec::new(),
+            sights: Vec::new(),
+        };
+        let mut rig = Rig::new(app, view, update, (402.0, 420.0));
+        let texts = rig.texts();
+        let words: Vec<_> = texts.iter().map(|(words, _)| &**words).collect();
+        assert_eq!(words, wanted);
+    }
+}
+
+#[test]
+fn each_group_begins_a_line_below_its_heading() {
+    let app = App {
+        count: 100_000,
+        chosen: Chosen::one(3),
+        heard: Vec::new(),
+        sights: Vec::new(),
+    };
+    // The bar has 12 and four stand in a line, each line 120 high with its gap.
+    let mut rig = Rig::new(app, grouped, update, (402.0, 420.0));
+    let top = |rig: &mut Rig<App, Message>, wanted: &str| {
+        let texts = rig.texts();
+        let found = texts.iter().find(|(words, _)| words == wanted);
+        found.unwrap_or_else(|| panic!("{wanted} in {texts:?}")).1
+    };
+    let (fifth, sixth) = (place(&mut rig, 4), place(&mut rig, 5));
+    assert_eq!((fifth.x, sixth.x), (0.0, 0.0));
+    // Two headings lie between them.
+    assert!(
+        (sixth.y - fifth.y - 180.0).abs() < 1.0,
+        "{fifth:?} {sixth:?}"
+    );
+    assert!(top(&mut rig, "Group 2").y > top(&mut rig, "Group 1").y);
+    rig.named(Named::Tab);
+    assert_eq!(goes(&mut rig, Named::ArrowDown), 4, "the shorter last line");
+    assert_eq!(goes(&mut rig, Named::ArrowDown), 5, "into the next group");
+    assert_eq!(goes(&mut rig, Named::ArrowRight), 6);
+    assert_eq!(goes(&mut rig, Named::ArrowUp), 4);
+    assert_eq!(goes(&mut rig, Named::ArrowRight), 5);
+    rig.app.chosen = Chosen::one(4);
+    rig.frame();
+    let at = place(&mut rig, 6).center();
+    rig.click(at);
+    assert_eq!(rig.app.chosen, Chosen::one(6));
+    let heading = top(&mut rig, "Group 0").center();
+    rig.click(heading);
+    assert_eq!(rig.app.heard.last(), Some(&Event::Fold(0)));
+    rig.named(Named::End);
+    rig.frame();
+    let sight = rig.app.sights.last().expect("told");
+    assert!(
+        sight.rows.end == 100_000 && sight.rows.len() <= 32,
+        "{sight:?}"
+    );
 }

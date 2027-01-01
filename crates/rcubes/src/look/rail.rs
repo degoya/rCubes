@@ -4,7 +4,7 @@ use iced_core::border::rounded;
 use iced_core::{Color, Padding, Pixels, Point, Size, Theme};
 use iced_widget::container::{self, Style};
 
-use super::{Button, Focus, Menu, Paint, Tooltip};
+use super::{Button, Focus, Menu, Paint, Ring, Tooltip};
 use crate::icon::{Glyph, Icon};
 use crate::input;
 use crate::theme::{Colors, Density, Role, space};
@@ -18,6 +18,7 @@ pub struct Rail {
     pub(crate) one: Button,
     pub(crate) chosen: Button,
     pub(crate) aimed: Option<Button>,
+    pub(crate) ring: Ring,
     pub(crate) size: Size,
     pub(crate) named_size: Size,
     pub(crate) spacing: f32,
@@ -43,6 +44,7 @@ impl Rail {
             one,
             chosen,
             aimed: None,
+            ring: input::ring_inside(),
             size: Size::new(44.0, 44.0),
             named_size: Size::new(76.0, 56.0),
             spacing: space::TINY,
@@ -100,6 +102,14 @@ impl Rail {
     #[must_use]
     pub fn aimed(mut self, aimed: Button) -> Self {
         self.aimed = Some(aimed);
+        self
+    }
+
+    /// The ring round the place that a program with the keyboard has [lit](crate::rail::Place::lit), else one
+    /// inside of its edge. For the keyboard of the rail itself there is that of the button.
+    #[must_use]
+    pub fn ring(mut self, ring: Ring) -> Self {
+        self.ring = ring;
         self
     }
 

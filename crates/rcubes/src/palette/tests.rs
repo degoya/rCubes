@@ -96,6 +96,29 @@ fn a_disabled_entry_is_shown_and_does_nothing() {
 }
 
 #[test]
+fn a_program_learns_which_of_its_entries_were_found() {
+    let entries = commands();
+    let names: Vec<String> = entries
+        .iter()
+        .map(|entry| entry.label().to_owned())
+        .collect();
+    let last = entries[3].action().cloned().expect("an action");
+    let mut finder = Finder::new(entries).recent(&[last]);
+    for text in ["", "paste", "sort"] {
+        typed(&mut finder, text);
+        let places: Vec<usize> = finder.found_places().collect();
+        let found: Vec<&str> = places.iter().map(|at| names[*at].as_str()).collect();
+        assert_eq!(found, labels(&finder), "{text}");
+    }
+    finder.update(Event::Step(1));
+    assert_eq!(finder.chosen_at(), Some(1));
+    finder.behind(vec![Entry::new("A setting", None)]);
+    assert_eq!(finder.found_places().last(), Some(names.len()));
+    typed(&mut finder, "nothing has this");
+    assert_eq!(finder.chosen_at(), None);
+}
+
+#[test]
 fn what_was_used_last_stands_first_and_what_is_gone_nowhere() {
     let mut finder = Finder::new(commands()).recent(&["size", "gone", "copy", "size"]);
     let all = ["Sort by size", "Copy", "Delete", "Paste", "Sort by name"];

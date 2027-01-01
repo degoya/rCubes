@@ -8,10 +8,10 @@ use std::borrow::Cow;
 use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::text::{self, LineHeight, Shaping};
 use iced_core::time::Instant;
-use iced_core::widget::Operation;
+use iced_core::widget::{Operation, Tree};
 use iced_core::{
-    Clipboard, Event, Font, Layout, Overlay, Pixels, Point, Rectangle, Shell, Size, Theme, layout,
-    mouse, renderer, touch, window,
+    Clipboard, Event, Font, Layout, Overlay, Pixels, Point, Rectangle, Shell, Size, Theme, Vector,
+    layout, mouse, renderer, touch, window,
 };
 use iced_widget::scrollable;
 
@@ -20,11 +20,12 @@ use super::keys::{Below, Step, below_field, next, step};
 use super::menu::Field;
 use super::paint::Set;
 use super::place::{self, GAP, Side, beside};
-use super::state::{Drag, State, Stood, rows};
+use super::state::{Drag, State, Stood, rows, way};
 use super::{Entry, Item, REACH, is_press, paint, seek};
+use crate::Element;
 use crate::access::{self, Info, Role};
 use crate::focus::{PAUSE, pressed};
-use crate::icon::Pictures;
+use crate::icon::{Glyph, Pictures};
 use crate::list::{Extent, Hit};
 use crate::look::{self, Bar, BarStatus, ICED_NOTCH, Letters, Paint};
 use crate::search::Query;
@@ -41,6 +42,8 @@ pub(crate) struct Shape<'b> {
     pub look: &'b look::Menu,
     /// At least as wide as its control.
     pub wide: bool,
+    /// Stays below the rows of the first menu.
+    pub foot: Option<&'b Foot>,
     /// Room for this many entries, before it scrolls.
     pub most: Option<f32>,
     /// It stands at a field that keeps the focus and the letters.
@@ -53,6 +56,13 @@ pub(crate) struct Shape<'b> {
     /// A click and Space also send the value that is chosen already, because the control may show it
     /// in another way.
     pub again: bool,
+}
+
+/// Words that stay below the rows, with a sign before them.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Foot {
+    pub words: String,
+    pub sign: Option<Glyph>,
 }
 
 /// How a list goes with the field above it.
@@ -104,11 +114,6 @@ fn lead<M>(items: &[Item<M>], icon: f32, ticks: bool) -> f32 {
     f32::from(signs.max().unwrap_or(0)) * icon
 }
 
-/// The part of a menu in which its rows show.
-fn inner(menu: Rectangle, look: &look::Menu) -> Rectangle {
-    menu.shrink(look.padding)
-}
-
 /// Whether a key takes what the field above leads to.
 fn takes(event: &Event) -> bool {
     matches!(event, Event::Keyboard(keyboard::Event::KeyPressed {
@@ -124,8 +129,64 @@ impl<Message: Clone> Open<'_, Message> {
         rows(self.items, &self.state.levels, at).unwrap_or(&[])
     }
 
-    fn inner(&self, menu: Rectangle) -> Rectangle {
-        inner(menu, self.shape.look)
+    /// The part of a menu in which its rows show.
+    fn inner(&self, at: usize, menu: Rectangle) -> Rectangle {
+        let inner = menu.shrink(self.shape.look.padding);
+        Rectangle {
+            height: (inner.height - self.foot(at)).max(0.0),
+            ..inner
+        }
+    }
+
+    /// The words below the rows of a level, while there is room for them.
+    fn footed(&self, at: usize) -> Option<&Foot> {
+        self.shape.foot.filter(|_| at == 0 && !self.state.low)
+    }
+
+    /// Whether the foot would leave less than one row to see. The rows go first then.
+    fn is_low(&self, window: Size) -> bool {
+        let (_, edge) = self.shape.stands.unwrap_or((GAP, GAP));
+        let gap = self.shape.typed.map_or(GAP, |typed| typed.gap);
+        let tall = Size::new(0.0, f32::INFINITY);
+        let room = place::at_edge(self.face, tall, window, (Side::Below, gap), false, edge).height;
+        let rows = room.min(self.shape.look.highest) - 2.0 * self.shape.look.padding - self.foot(0);
+        rows < self.line(self.state.size).min(self.top(0, usize::MAX))
+    }
+
+    /// How high the foot of a level is.
+    fn foot(&self, at: usize) -> f32 {
+        if self.footed(at).is_none() {
+            return 0.0;
+        }
+        let look = self.shape.look;
+        let words = LineHeight::default().to_absolute(self.foot_size()).0;
+        // The line above it lies in it.
+        look.foot.0.unwrap_or(look.row).max(words.ceil() + 1.0)
+    }
+
+    /// Below the rows, inside of the edge.
+    fn foot_place(&self, at: usize, menu: Rectangle) -> Rectangle {
+        let inner = self.inner(at, menu);
+        Rectangle {
+            y: inner.y + inner.height,
+            height: self.foot(at),
+            ..inner
+        }
+    }
+
+    fn foot_words(&self, at: usize) -> Option<&str> {
+        self.footed(at).map(|foot| foot.words.as_str())
+    }
+
+    fn foot_size(&self) -> Pixels {
+        let usual = || TextSize::Note.of(self.state.size);
+        self.shape.look.foot.1.unwrap_or_else(usual)
+    }
+
+    /// The room of the sign in the foot, with the gap behind it.
+    fn foot_sign(&self) -> f32 {
+        let sign = self.shape.foot.and_then(|foot| foot.sign);
+        sign.map_or(0.0, |_| self.icon().0 + self.shape.look.icon.1)
     }
 
     fn lead(&self, items: &[Item<Message>]) -> f32 {
@@ -267,7 +328,13 @@ impl<Message: Clone> Open<'_, Message> {
     fn height(&self, at: usize, row: usize, item: &Item<Message>) -> f32 {
         match item {
             Item::Line => self.shape.look.line.0,
-            Item::Heading(_) => self.line(self.state.size),
+            Item::Heading(_) => match self.shape.look.heading_height {
+                Some(height) => {
+                    let size = self.shape.look.heading.0.unwrap_or(self.state.size);
+                    height.max(LineHeight::default().to_absolute(size).0.ceil())
+                }
+                None => self.line(self.state.size),
+            },
             Item::Entry(entry) => {
                 let size = entry.more().font.and_then(|(_, size)| size);
                 self.line(size.unwrap_or(self.state.size)) + self.state.levels[at].reason(row)
@@ -306,7 +373,7 @@ impl<Message: Clone> Open<'_, Message> {
             width: bar.width,
             height: menu.height - 2.0 * bar.ends,
         };
-        let page = f64::from(self.inner(menu).height);
+        let page = f64::from(self.inner(at, menu).height);
         let extent = Extent {
             offset: f64::from(self.state.levels[at].offset),
             page,
@@ -319,14 +386,14 @@ impl<Message: Clone> Open<'_, Message> {
 
     /// What the bar covers of the rows. They go on below it, as in iced.
     fn covered(&self, at: usize, menu: Rectangle) -> f32 {
-        let inner = self.inner(menu);
+        let inner = self.inner(at, menu);
         let bar = self.bar(at, menu);
         bar.map_or(0.0, |(track, _)| (inner.x + inner.width - track.x).max(0.0))
     }
 
     /// All rows with their places in the window, one after the other.
     fn places(&self, at: usize, menu: Rectangle) -> impl Iterator<Item = (usize, Rectangle)> {
-        let inner = self.inner(menu);
+        let inner = self.inner(at, menu);
         let first = inner.y - self.state.levels[at].offset;
         let mut above = 0.0_f64;
         self.rows(at).iter().enumerate().map(move |(row, item)| {
@@ -340,7 +407,7 @@ impl<Message: Clone> Open<'_, Message> {
 
     /// The place of a row in the window, also when it is scrolled out of sight.
     fn place(&self, at: usize, menu: Rectangle, row: usize) -> Rectangle {
-        let inner = self.inner(menu);
+        let inner = self.inner(at, menu);
         let y = inner.y + self.top(at, row) - self.state.levels[at].offset;
         let item = self.rows(at).get(row);
         let height = item.map_or(0.0, |item| self.height(at, row, item));
@@ -348,14 +415,14 @@ impl<Message: Clone> Open<'_, Message> {
     }
 
     fn farthest(&self, at: usize, menu: Rectangle) -> f32 {
-        (self.top(at, usize::MAX) - self.inner(menu).height).max(0.0)
+        (self.top(at, usize::MAX) - self.inner(at, menu).height).max(0.0)
     }
 
     /// The entry under a point that can be used, and its level. The menu on top counts.
     fn under(&self, layout: Layout<'_>, point: Point) -> Option<(usize, Option<usize>)> {
         let menus: Vec<_> = layout.children().map(|menu| menu.bounds()).collect();
         let at = menus.iter().rposition(|menu| menu.contains(point))?;
-        let inside = self.inner(menus[at]).contains(point);
+        let inside = self.inner(at, menus[at]).contains(point);
         let hit =
             |(_, place): &(usize, Rectangle)| (place.y..place.y + place.height).contains(&point.y);
         let items = self.rows(at);
@@ -367,18 +434,29 @@ impl<Message: Clone> Open<'_, Message> {
     /// Scrolls until the row of the cursor is in sight.
     fn reveal(&mut self, at: usize, menu: Rectangle) {
         let level = &self.state.levels[at];
-        let Some(row) = level.cursor.or(level.near) else {
+        let row = match &self.state.lit {
+            Some(_) => level.lit,
+            None => level.cursor.or(level.near),
+        };
+        let Some(row) = row else {
             return;
         };
-        let room = self.inner(menu).height;
+        let room = self.inner(at, menu).height;
         let top = self.top(at, row);
         let bottom = self.top(at, row + 1);
         // The first entry also shows the heading above it.
         let first = next(self.rows(at), None, false) == Some(row);
         let top = if first { 0.0 } else { top };
         let farthest = self.farthest(at, menu);
+        let middle = self.state.middle && !first;
         let offset = &mut self.state.levels[at].offset;
-        *offset = offset.max(bottom - room).min(top).clamp(0.0, farthest);
+        let is_out = top < *offset || bottom > *offset + room;
+        let to = if middle && is_out {
+            f32::midpoint(top, bottom - room)
+        } else {
+            offset.max(bottom - room).min(top)
+        };
+        *offset = to.clamp(0.0, farthest);
     }
 
     fn close(&mut self, shell: &mut Shell<'_, Message>) {
@@ -723,7 +801,7 @@ impl<Message: Clone> Open<'_, Message> {
                 clippy::cast_sign_loss,
                 reason = "a small number of rows"
             )]
-            let page = (self.inner(menu).height / self.line(self.state.size)) as usize;
+            let page = (self.inner(last, menu).height / self.line(self.state.size)) as usize;
             let step = below_field(self.rows(last), level.cursor, event, page, typed.iced);
             if self.state.behind && !typed.own && is_key(event, &[Named::Enter]) {
                 // Nobody has seen yet what this would take. The next Enter does it.
@@ -777,7 +855,7 @@ impl<Message: Clone> Open<'_, Message> {
                 clippy::cast_sign_loss,
                 reason = "a small number of rows"
             )]
-            let page = (self.inner(layout.child(last).bounds()).height / row) as usize;
+            let page = (self.inner(last, layout.child(last).bounds()).height / row) as usize;
             match below_field(self.rows(last), on, event, page, false) {
                 Some(Below::Step(step)) => {
                     self.state.by_typing = false;
@@ -972,6 +1050,12 @@ impl<Message: Clone> Open<'_, Message> {
         self.tell(&before, shell);
     }
 
+    /// The entries whose submenus are open.
+    fn opened(&self) -> Vec<usize> {
+        let levels = self.state.levels.iter();
+        levels.map_while(|level| level.open).collect()
+    }
+
     /// Says which submenus closed and opened since then.
     pub(super) fn tell(&self, before: &[Told<Message>], shell: &mut Shell<'_, Message>) {
         if !self.state.open {
@@ -1022,6 +1106,8 @@ where
                 level.forget();
             }
         }
+        self.state.low = false;
+        self.state.low = self.shape.foot.is_some() && self.is_low(window);
         let mut menus: Vec<Rectangle> = Vec::new();
         let words = self.set(false, renderer.default_font());
         let heading = self.set(true, renderer.default_font());
@@ -1049,7 +1135,7 @@ where
                 (level.widths, level.wish) = (widths, wish);
             }
             let columns = self.columns(at);
-            let least = if self.shape.wide {
+            let least = if self.shape.wide && at == 0 {
                 self.face.width
             } else {
                 0.0
@@ -1057,7 +1143,19 @@ where
             let (narrow, wide) = look.width;
             let width = match self.shape.typed {
                 Some(_) => self.face.width,
-                None => columns.width(look).max(narrow).min(wide).max(least),
+                None => {
+                    let foot = self.footed(at).map_or(0.0, |foot| {
+                        let set = (self.foot_size(), words.1, words.2);
+                        let words = paint::width::<Renderer>(&foot.words, set).ceil() + 1.0;
+                        words + self.foot_sign() + 2.0 * (look.padding + look.sides)
+                    });
+                    columns
+                        .width(look)
+                        .max(foot)
+                        .max(narrow)
+                        .min(wide)
+                        .max(least)
+                }
             };
             // While somebody types it gets no narrower and stays on its side, or it would jump about.
             let stood = self.state.stood.filter(|stood| {
@@ -1078,7 +1176,7 @@ where
                 .map_or(f32::INFINITY, |most| most * self.line(self.state.size));
             let height = match self.shape.typed {
                 Some(typed) if typed.fixed => typed.highest,
-                _ => rows.min(most) + 2.0 * look.padding,
+                _ => rows.min(most) + 2.0 * look.padding + self.foot(at),
             };
             let size = Size::new(
                 width,
@@ -1142,7 +1240,7 @@ where
             let info = Info {
                 role: self.shape.roles.0,
                 label: self.shape.label.to_owned(),
-                description: None,
+                description: self.foot_words(at).map(str::to_owned),
                 state: access::State {
                     value: typed.map(str::to_owned),
                     ..access::State::default()
@@ -1159,7 +1257,7 @@ where
                 let item = &items[row];
                 // Of thousands only those in sight, each with its number.
                 let few = self.shape.typed.is_some();
-                if few && place.intersection(&self.inner(menu)).is_none() {
+                if few && place.intersection(&self.inner(at, menu)).is_none() {
                     continue;
                 }
                 let words = match item {
@@ -1198,14 +1296,17 @@ where
                         // The letters still go to the field while only the pointer is on a row.
                         let away =
                             self.state.pointer && self.shape.typed.is_some_and(|typed| typed.own);
-                        let here = at == last && level.cursor == Some(row) && !away;
+                        let here = match &self.state.lit {
+                            Some(_) => self.state.ends(at, row),
+                            None => at == last && level.cursor == Some(row) && !away,
+                        };
                         access::report(operation, None, place, &info, here);
                         &entry.label.text
                     }
                     Item::Heading(words) => words,
                     Item::Line => continue,
                 };
-                let inner = self.inner(menu);
+                let inner = self.inner(at, menu);
                 if let Some(seen) = place.intersection(&inner) {
                     operation.text(None, seen, words);
                 }
@@ -1221,6 +1322,9 @@ where
                     }
                 }
             }
+            if let Some(words) = self.foot_words(at) {
+                operation.text(None, self.foot_place(at, menu), words);
+            }
         }
     }
 
@@ -1233,6 +1337,7 @@ where
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         self.listen(event, layout, cursor, shell);
     }
 
@@ -1283,11 +1388,37 @@ impl<Message: Clone> Open<'_, Message> {
     }
 }
 
-/// An open menu with the pictures of the program, or one in which typing searches.
+/// The message for where the pointer went, when the program has the keyboard.
+pub(super) type OnLit<'a, Message> = Box<dyn Fn(&[usize]) -> Message + 'a>;
+
+/// What a menu stands at whose keyboard the program has.
+pub(super) struct Control<'b, 'a, Message, Renderer> {
+    pub content: &'b Element<'a, Message, Renderer>,
+    pub tree: &'b Tree,
+    pub place: Layout<'b>,
+    pub moved: Vector,
+    pub seen: Rectangle,
+}
+
+impl<Message, Renderer: iced_core::Renderer> Control<'_, '_, Message, Renderer> {
+    /// Whether the pointer is where a field takes text.
+    fn types(&self, cursor: mouse::Cursor, renderer: &Renderer) -> bool {
+        let cursor = cursor - self.moved;
+        let content = self.content.as_widget();
+        cursor.is_over(self.place.bounds())
+            && content.mouse_interaction(self.tree, self.place, cursor, &self.seen, renderer)
+                == mouse::Interaction::Text
+    }
+}
+
+/// An open menu with the pictures of the program, one in which typing searches, or one whose keyboard the
+/// program has.
 pub(super) struct Pictured<'b, 'a, Message, Renderer> {
     pub open: Open<'b, Message>,
     pub pictures: Option<&'b Pictures<'a, Renderer>>,
     pub on_type: Option<&'b seek::OnType<'a, Message>>,
+    pub on_lit: Option<&'b OnLit<'a, Message>>,
+    pub control: Option<Control<'b, 'a, Message, Renderer>>,
 }
 
 impl<'a, Message, Renderer> Overlay<Message, Theme, Renderer>
@@ -1309,16 +1440,38 @@ where
         event: &Event,
         layout: Layout<'_>,
         cursor: mouse::Cursor,
-        _: &Renderer,
+        renderer: &Renderer,
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         if let Some(on_type) = self.on_type
             && self.open.seek(event, on_type, shell)
         {
             return;
         }
+        let types = |control: &Control<'_, 'a, Message, Renderer>| control.types(cursor, renderer);
+        let over = |menu: Layout<'_>| cursor.is_over(menu.bounds());
+        let is_over = layout.children().any(over);
+        if is_press(event) && !is_over && self.control.as_ref().is_some_and(types) {
+            // The caret of the field goes there.
+            return;
+        }
+        let before = self.open.opened();
         self.open.listen(event, layout, cursor, shell);
+        let Some(on_lit) = self.on_lit.filter(|_| self.open.state.open) else {
+            return;
+        };
+        let moves = matches!(
+            event,
+            Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::WheelScrolled { .. })
+        );
+        if (moves && is_over || self.open.opened() != before)
+            && let Some(rows) = self.open.state.pointed()
+        {
+            shell.publish(on_lit(&way(self.open.items, &rows)));
+            shell.request_redraw();
+        }
     }
 
     fn mouse_interaction(
@@ -1327,7 +1480,12 @@ where
         cursor: mouse::Cursor,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        self.open.mouse_interaction(layout, cursor, renderer)
+        let shown = self.open.mouse_interaction(layout, cursor, renderer);
+        let types = |control: &Control<'_, 'a, Message, Renderer>| control.types(cursor, renderer);
+        if shown == mouse::Interaction::Idle && self.control.as_ref().is_some_and(types) {
+            return mouse::Interaction::None;
+        }
+        shown
     }
 
     fn draw(

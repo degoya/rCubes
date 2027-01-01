@@ -1,5 +1,6 @@
 //! A list whose first row belongs to the program.
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -7,6 +8,7 @@ use iced_core::{Point, Rectangle, Shell};
 
 use super::hand::{Places, State};
 use super::plan::{Plan, first_where};
+use super::swipe::Swipes;
 use super::{Extent, List};
 
 /// How much of a list is in sight, for a program that says itself where the list stands.
@@ -91,6 +93,12 @@ pub(crate) struct Ways<'a, Message> {
     pub keeps_choice: bool,
     /// [`Event::Beside`](super::Event::Beside) is told.
     pub tells_beside: bool,
+    /// [`Event::OpenWith`](super::Event::OpenWith) is told.
+    pub opens_with: bool,
+    pub swipes: Option<Swipes<'a>>,
+    /// Whether a field above it that keeps the keyboard leads through the rows now. The row of the cursor
+    /// is told and painted as the one with the keyboard then.
+    pub led: Option<Rc<Cell<bool>>>,
 }
 
 impl<Message> Default for Ways<'_, Message> {
@@ -101,6 +109,9 @@ impl<Message> Default for Ways<'_, Message> {
             is_chosen: None,
             keeps_choice: false,
             tells_beside: false,
+            opens_with: false,
+            swipes: None,
+            led: None,
         }
     }
 }
@@ -111,6 +122,8 @@ impl<Message> Clone for Ways<'_, Message> {
             top: self.top.clone(),
             on_room: self.on_room.clone(),
             is_chosen: self.is_chosen.clone(),
+            swipes: self.swipes.clone(),
+            led: self.led.clone(),
             ..*self
         }
     }

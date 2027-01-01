@@ -16,6 +16,7 @@ mod chart;
 mod chips;
 mod code;
 mod colours;
+mod commands;
 mod compare;
 mod compose;
 mod data;
@@ -41,6 +42,7 @@ mod number;
 mod order;
 mod panels;
 mod path;
+mod people;
 mod pick;
 mod print;
 mod properties;
@@ -49,6 +51,7 @@ mod rich;
 mod sections;
 pub mod seen;
 mod settings;
+mod signs;
 pub mod system;
 mod text;
 mod time;
@@ -57,6 +60,7 @@ mod title;
 mod tree;
 mod values;
 mod wizard;
+mod words;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
@@ -77,6 +81,7 @@ pub enum Page {
     Knob,
     Mixer,
     Pick,
+    Signs,
     Values,
     List,
     Order,
@@ -96,6 +101,7 @@ pub enum Page {
     MenuBar,
     Ribbon,
     Bars,
+    Commands,
     Compose,
     Dock,
     Grid,
@@ -110,6 +116,8 @@ pub enum Page {
     Form,
     Cards,
     Seen,
+    People,
+    Words,
     Wizard,
     Settings,
     System,
@@ -133,6 +141,7 @@ pub struct State {
     knob: knob::State,
     mixer: mixer::State,
     pick: pick::State,
+    signs: signs::State,
     values: values::State,
     list: list::State,
     order: order::State,
@@ -152,6 +161,7 @@ pub struct State {
     menu_bar: menu_bar::State,
     ribbon: ribbon::State,
     bars: bars::State,
+    commands: commands::State,
     compose: compose::State,
     dock: dock::State,
     grid: grid::State,
@@ -166,6 +176,8 @@ pub struct State {
     form: form::State,
     cards: cards::State,
     seen: seen::State,
+    people: people::State,
+    words: words::State,
     wizard: wizard::State,
     settings: settings::State,
     system: system::State,
@@ -188,6 +200,7 @@ pub enum Message {
     Knob(knob::Message),
     Mixer(mixer::Message),
     Pick(pick::Message),
+    Signs(signs::Message),
     Values(values::Message),
     List(list::Message),
     Order(order::Message),
@@ -207,6 +220,7 @@ pub enum Message {
     MenuBar(menu_bar::Message),
     Ribbon(ribbon::Message),
     Bars(bars::Message),
+    Commands(commands::Message),
     Compose(compose::Message),
     Dock(dock::Message),
     Grid(grid::Message),
@@ -221,6 +235,8 @@ pub enum Message {
     Form(form::Message),
     Cards(cards::Message),
     Seen(seen::Message),
+    People(people::Message),
+    Words(words::Message),
     Wizard(wizard::Message),
     Settings(settings::Message),
     System(system::Message),
@@ -244,6 +260,7 @@ impl State {
             Message::Knob(message) => self.knob.update(message),
             Message::Mixer(message) => self.mixer.update(message),
             Message::Pick(message) => self.pick.update(message),
+            Message::Signs(message) => self.signs.update(message),
             Message::Values(message) => self.values.update(message),
             Message::List(message) => self.list.update(message),
             Message::Order(message) => self.order.update(message),
@@ -263,6 +280,7 @@ impl State {
             Message::MenuBar(message) => self.menu_bar.update(message),
             Message::Ribbon(message) => self.ribbon.update(message),
             Message::Bars(message) => self.bars.update(message),
+            Message::Commands(message) => self.commands.update(message),
             Message::Compose(message) => {
                 return self.compose.update(message).map(Message::Compose);
             }
@@ -277,6 +295,8 @@ impl State {
             Message::Title(message) => return self.title.update(message).map(Message::Title),
             Message::Cards(message) => self.cards.update(message),
             Message::Seen(message) => self.seen.update(message),
+            Message::People(message) => self.people.update(message),
+            Message::Words(message) => self.words.update(message),
             Message::Dialog(message) => self.dialog.update(message),
             Message::Form(message) => return self.form.update(message).map(Message::Form),
             Message::Wizard(message) => self.wizard.update(message),
@@ -291,7 +311,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 57] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -308,6 +328,7 @@ impl Page {
         Self::Knob,
         Self::Mixer,
         Self::Pick,
+        Self::Signs,
         Self::Values,
         Self::List,
         Self::Order,
@@ -327,6 +348,7 @@ impl Page {
         Self::MenuBar,
         Self::Ribbon,
         Self::Bars,
+        Self::Commands,
         Self::Compose,
         Self::Dock,
         Self::Grid,
@@ -342,6 +364,8 @@ impl Page {
         Self::Wizard,
         Self::Cards,
         Self::Seen,
+        Self::People,
+        Self::Words,
         Self::Settings,
         Self::System,
         Self::Looks,
@@ -399,6 +423,12 @@ impl Page {
                 "Farbe wählen",
                 "Choisir une couleur",
                 "Elegir un color",
+            ],
+            Self::Signs => [
+                "Pick a sign",
+                "Zeichen wählen",
+                "Choisir un signe",
+                "Elegir un signo",
             ],
             Self::Values => [
                 "Range, font, path",
@@ -469,6 +499,12 @@ impl Page {
                 "Cinta propia",
             ],
             Self::Bars => ["Bars", "Leisten", "Barres", "Barras"],
+            Self::Commands => [
+                "Commands and undo",
+                "Befehle und Rückgängig",
+                "Commandes et annulation",
+                "Comandos y deshacer",
+            ],
             Self::Dock => [
                 "Columns and rows",
                 "Spalten und Zeilen",
@@ -527,6 +563,18 @@ impl Page {
                 "Images et fichiers",
                 "Imágenes y archivos",
             ],
+            Self::People => [
+                "People and stars",
+                "Personen und Sterne",
+                "Personnes et étoiles",
+                "Personas y estrellas",
+            ],
+            Self::Words => [
+                "Ready words",
+                "Fertige Wörter",
+                "Mots prêts à l’emploi",
+                "Palabras preparadas",
+            ],
             Self::Cards => [
                 "Cards and lines",
                 "Karten und Linien",
@@ -569,6 +617,7 @@ impl Page {
             Self::Knob => knob::view(app).map(Message::Knob),
             Self::Mixer => mixer::view(app).map(Message::Mixer),
             Self::Pick => pick::view(app).map(Message::Pick),
+            Self::Signs => signs::view(app).map(Message::Signs),
             Self::Values => values::view(app).map(Message::Values),
             Self::List => list::view(app).map(Message::List),
             Self::Order => order::view(app).map(Message::Order),
@@ -588,6 +637,7 @@ impl Page {
             Self::MenuBar => menu_bar::view(app).map(Message::MenuBar),
             Self::Ribbon => ribbon::view(app).map(Message::Ribbon),
             Self::Bars => bars::view(app).map(Message::Bars),
+            Self::Commands => commands::view(app).map(Message::Commands),
             Self::Compose => compose::view(app).map(Message::Compose),
             Self::Dock => dock::view(app).map(Message::Dock),
             Self::Grid => grid::view(app).map(Message::Grid),
@@ -601,6 +651,8 @@ impl Page {
             Self::Dialog => dialog::view(app).map(Message::Dialog),
             Self::Cards => cards::view(app).map(Message::Cards),
             Self::Seen => seen::view(app).map(Message::Seen),
+            Self::People => people::view(app).map(Message::People),
+            Self::Words => words::view(app).map(Message::Words),
             Self::Form => form::view(app).map(Message::Form),
             Self::Wizard => wizard::view(app).map(Message::Wizard),
             Self::Settings => settings::view(app).map(Message::Settings),

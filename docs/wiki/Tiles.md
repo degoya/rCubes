@@ -70,6 +70,7 @@ A tile gets the width that it has. With less room there are fewer in a line:
 | `.starts_at(dots)` | Where they begin when they come into the view, such as where they were last |
 | `.like_scrollable()` | They stay where they are in dots, whatever comes, goes or gets another width, as in a scrollable of iced. An operation hears how far they are moved. |
 | `.shape(look::Tiles)` | How wide a tile is at least, how much higher than wide, and the gaps, see [Look of your program](Look-of-your-program.md) |
+| `.groups(groups, heading)` | The tiles stand in groups, each on lines of its own below a heading, as in a [List](List.md). The headings are as high as the look of the list says. Folded groups keep their headings, and without any group `.empty(…)` stands there. |
 | `.top(tile, message)`, `.on_room(message)`, `.chosen_by(is_chosen)`, `.keeps_choice()`, `.tells_beside()` | As for a [List](List.md) |
 | `.empty(content)` | What stands there while there are no tiles, a function |
 | `.single()`, `.id(id)`, `.look(look::List)` | As for a [List](List.md) |
@@ -89,4 +90,5 @@ All other keys are those of a [List](List.md).
 - The tiles scroll by themselves and fill the room they get. Do not put them into a scrollable.
 - Only the lines in sight and one more on each side are built. Load a picture when `on_sight` names it. It also comes when other tiles stand at the same places.
 - When the window gets wider or narrower, the picture at the top stays at the top. With `.like_scrollable()` it does not.
-- Tiles have no groups and cannot be moved yet.
+- Tiles cannot be moved yet.
+- In groups the arrows go from one group into the next, and Down from above a shorter last line leads to the last tile of that group.

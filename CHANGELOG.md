@@ -4,6 +4,39 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
+### Added
+
+- `Menu::lit`: the program has the keyboard of a menu and says which entry it is on, also in submenus. The menu lights it, scrolls it into sight and tells it to a screen reader. `Menu::on_lit` says where the pointer goes, `Menu::lit_in_middle` brings an entry that was out of sight into the middle.
+- `Menu::as_wide`: a menu at least as wide as its control. `Menu::foot` and `Menu::foot_icon`: a line that stays below the entries when they scroll.
+- `look::Menu::heading_height`, `look::Menu::foot` and `look::Menu::hovered`: the height of headings, the foot, and another ground for the entry under the pointer than for the one with the keyboard.
+- `Dialog::fills_height`: as high as the window, and no wider than it says.
+- `rail::Place::lit`, `rail::Place::aimed` and `rail::Place::on_hover`: the program has the keyboard of the navigation bar, says what something is held over, and hears when the pointer comes and goes. `look::Rail::ring` is the ring for it.
+- `input::stars`: whole or half stars to rate something, with the mouse, a finger, the arrows and the digits. A press on the last full one takes all back. With `read_only` they only show, also a value such as 4.3.
+- `Icon::Star`, `Icon::StarHalf` and `Icon::StarFull`. A program that keeps a list of `icon::COUNT` icons has three more in it. The code of an icon belongs to one version of the library and is not for storing.
+- `person`: a round picture of a person, or the first letters of the name on a colour that belongs to it and can be read in every look. The same characters give the same colour on every system, so a program with names from several sources brings them into one form first. `person::photo` makes a round picture of the dots that a program has read.
+- The feature `words`: `words::Language` has the words that blocks ask for in English, German, French and Spanish, also as in the United States, Austria, Switzerland and Mexico: months and weekdays, the menu of the text fields, the names of keys, the tools of the text editor, the ribbon and more. `words::Word` has the usual words of buttons and fields. It is off by default, and no block has words of its own.
+- `Separators::SWISS`: numbers such as 1'234.5. Where thousands have an apostrophe, a number field reads the straight and the curly one.
+- `command::Command`: name, icon, shortcut, whether it can be used and whether it is on, said once. It makes the button, the tool, the entry of a menu, of a palette and of a ribbon. `command::Shortcuts` goes round a window and answers the keys of all commands; they rest while a text field needs them and while a dialog, a popover, a menu or a palette is open.
+- `undo::History`: undo for a whole program. Steps have names, those that belong together become one, and it knows whether the data are as they were saved, also after undo, redo and when the saved ones cannot be reached any more. The number of steps and their bytes have a limit.
+- `Button::keys`: the keys that do the same, for whoever cannot see the button.
+- `palette::Finder::found_places` and `chosen_at`: which of the entries of the program were found, also when they are disabled, and which one is chosen.
+- `Table::wide`: all columns keep their width, the first ones stay, and the others scroll to the side, with a bar, the wheel with Shift, a touchpad, a finger and the keys. What the keyboard goes to comes into sight.
+- `Keys::found_by`: the program finds the row of a key itself, and a list with very many rows no longer looks through all of them when others come or go, for the menu, for the arrows or for what is chosen.
+- `List::swipes`, also for a table and a tree: a finger swipes a row to the left or to the right, and a strip says what that does. `Event::Swiped` tells it, `look::List::swipe` and `look::Swipe` are its look.
+- `List::opens_with_keys`, also for a table, a tree and tiles: `Event::OpenWith` for a double click and Enter while Ctrl or Shift is held.
+- `on_event_maybe` for lists, tables, trees and tiles: an event may give no message.
+- `signs`: emojis or symbols to choose from, in groups and with a search, in a page or in a popover. The program brings the signs with their names, `Picker::recent` puts those used last first, and `Sign::variants` shows them in another way, such as another tone of the skin. The field keeps the keyboard while the arrows lead through the signs.
+- `Tiles::groups`: tiles in groups, each on lines of its own below a heading. The arrows go from one group into the next.
+
+### Fixed
+
+- With Num Lock on Linux the keypad only writes. Its comma no longer deletes the chosen appointment, clears a cell, closes a tab or takes out a chip, and its digits no longer move what is chosen or a slider, in any block. `shortcut::Chord::of` tells them as what they write, too.
+- `look::Tabs::steady`: a title is no longer cut off when the font of the other tabs is wider than that of the chosen one, also over several lines, and none is painted beyond the end of the row.
+- A link in the text editor writes out more signs that nobody can see, such as fillers and tags, so it shows where it leads. Blanks and such signs count as written out, so a link that is longer than 8 KiB with them is none.
+- The text editor no longer stops a program that is built for debugging when a paragraph ends just where the telling of a long text to a screen reader ends.
+
 ## [0.8.1] - 2026-12-31
 
 ### Added

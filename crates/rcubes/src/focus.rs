@@ -21,8 +21,10 @@ mod above;
 mod area;
 mod arrows;
 mod caret;
+mod cover;
 mod guard;
 mod held;
+pub(crate) mod keypad;
 mod label;
 mod letters;
 mod one;
@@ -35,6 +37,7 @@ mod window;
 
 pub use area::Area;
 pub(crate) use area::Edge;
+pub(crate) use cover::{Cover, NoText, no_text};
 pub(crate) use guard::PAUSE;
 pub use label::Label;
 pub(crate) use label::{mark, place};

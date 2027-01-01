@@ -664,6 +664,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let at = (layout, cursor, viewport);
         if self.takes(tree, event, at, renderer, clipboard, shell) {
             return;

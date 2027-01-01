@@ -10,7 +10,12 @@ pub struct Keys<'a, Key> {
     pub(super) key: Rc<dyn Fn(usize) -> Key + 'a>,
     /// A row that does not exist yet, and so has no key.
     pub(super) draft: Option<usize>,
+    /// How the program finds a key. Without it all rows are looked through.
+    pub(super) search: Option<Search<'a, Key>>,
 }
+
+/// The row of a key, as the program knows it.
+pub(super) type Search<'a, Key> = Rc<dyn Fn(&Key) -> Option<usize> + 'a>;
 
 impl<Key> Clone for Keys<'_, Key> {
     fn clone(&self) -> Self {
@@ -18,6 +23,7 @@ impl<Key> Clone for Keys<'_, Key> {
             len: self.len,
             key: Rc::clone(&self.key),
             draft: self.draft,
+            search: self.search.clone(),
         }
     }
 }
@@ -29,7 +35,19 @@ impl<'a, Key> Keys<'a, Key> {
             len,
             key: Rc::new(key),
             draft: None,
+            search: None,
         }
+    }
+
+    /// Finds the row of a key as the program does, such as with a map, instead of looking through all rows.
+    /// For lists with very many: a list looks for the key of its first row and of its cursor whenever others
+    /// come or go above.
+    ///
+    /// A row that has another key by now counts as not found.
+    #[must_use]
+    pub fn found_by(mut self, find: impl Fn(&Key) -> Option<usize> + 'a) -> Self {
+        self.search = Some(Rc::new(find));
+        self
     }
 
     /// How many rows there are.
@@ -54,8 +72,11 @@ impl<'a, Key> Keys<'a, Key> {
 
 impl<Key: PartialEq> Keys<'_, Key> {
     /// The row of a key. It looks at one after the other, so ask only when something happens and not
-    /// for every picture.
+    /// for every picture. With [`found_by`](Self::found_by) it asks the program instead.
     pub fn find(&self, key: &Key) -> Option<usize> {
+        if let Some(search) = &self.search {
+            return search(key).filter(|row| self.get(*row).as_ref() == Some(key));
+        }
         (0..self.len).find(|row| self.get(*row).as_ref() == Some(key))
     }
 }
@@ -63,6 +84,20 @@ impl<Key: PartialEq> Keys<'_, Key> {
 impl<'a, Key: Clone> From<&'a [Key]> for Keys<'a, Key> {
     fn from(keys: &'a [Key]) -> Self {
         Self::new(keys.len(), |row| keys[row].clone())
+    }
+}
+
+impl<Key: Ord + Clone> Keys<'_, Key> {
+    /// Those of these keys that have a row, in the order of the rows, if the program can find them.
+    pub(super) fn found<'k>(&self, keys: impl Iterator<Item = &'k Key>) -> Option<Vec<(usize, Key)>>
+    where
+        Key: 'k,
+    {
+        self.search.as_ref()?;
+        let rows = keys.filter_map(|key| Some((self.find(key)?, key.clone())));
+        let mut rows: Vec<_> = rows.collect();
+        rows.sort_unstable_by_key(|(row, _)| *row);
+        Some(rows)
     }
 }
 
@@ -144,7 +179,11 @@ impl<Key: Ord + Clone> Chosen<Key> {
     /// The chosen ones among these rows, in the order of the rows. When it is shorter than
     /// [`len`](Self::len), a filter hides the others.
     pub fn among(&self, keys: &Keys<'_, Key>) -> Vec<Key> {
-        keys.iter().filter(|key| self.contains(key)).collect()
+        let cursor = self.cursor.iter().filter(|_| self.marked.is_empty());
+        match keys.found(self.marked.iter().chain(cursor)) {
+            Some(rows) => rows.into_iter().map(|(_, key)| key).collect(),
+            None => keys.iter().filter(|key| self.contains(key)).collect(),
+        }
     }
 
     /// A click on a row. With `shift` the rows from the anchor to it are marked, and those already
@@ -362,5 +401,26 @@ mod tests {
         assert_eq!(among(&chosen), [2]);
         chosen.click(3, SHIFT, &keys());
         assert_eq!(among(&chosen), [2, 3]);
+    }
+
+    #[test]
+    fn a_program_that_finds_the_keys_gets_the_same_choice() {
+        let find = |key: &u32| (1..=5).contains(key).then(|| *key as usize - 1);
+        let own = keys().found_by(find);
+        let mut chosen = Chosen::one(3);
+        assert_eq!(chosen.among(&own), [3], "the cursor alone");
+        chosen.extend_to(5, false, &own);
+        chosen.toggle(1);
+        chosen.toggle(9);
+        assert_eq!(chosen.among(&own), [1, 3, 4, 5], "in the order of the rows");
+        assert_eq!((own.find(&4), own.find(&9)), (Some(3), None));
+        let wrong = keys().found_by(|_| Some(2));
+        assert_eq!(
+            (wrong.find(&3), wrong.find(&4)),
+            (Some(2), None),
+            "an old answer"
+        );
+        let far = keys().found_by(|_| Some(99));
+        assert_eq!(far.find(&1), None);
     }
 }

@@ -1402,3 +1402,248 @@ mod told_places {
         }
     }
 }
+
+mod many {
+    //! A hundred thousand rows whose program finds a key by itself.
+
+    use super::*;
+
+    const COUNT: usize = 100_000;
+    /// What comes above gets numbers from here on.
+    const NEW: usize = 1_000_000;
+
+    thread_local! {
+        /// How often the list asked for a key.
+        static ASKED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    struct Many {
+        above: usize,
+        finds: bool,
+        chosen: Chosen<usize>,
+        moved: Vec<Event<usize>>,
+    }
+
+    impl Many {
+        fn keys(&self) -> Keys<'_, usize> {
+            let above = self.above;
+            let keys = Keys::new(COUNT + above, move |row| {
+                ASKED.set(ASKED.get() + 1);
+                row.checked_sub(above).unwrap_or(NEW + row)
+            });
+            if !self.finds {
+                return keys;
+            }
+            keys.found_by(move |key| Some(key.checked_sub(NEW).unwrap_or(key + above)))
+        }
+    }
+
+    fn view(app: &Many) -> Element<'_, Event<usize>> {
+        let look = look::List::new(|_, _| look::RowStyle::default()).row(ROW, 4.0);
+        let name = |row: usize| format!("Row {row}");
+        let row = |row: usize| text(row).size(12).into();
+        let list = List::new("Many", app.keys(), &app.chosen, name, row).look(look);
+        Window::new(iced_widget::column![
+            list.sortable().on_event(|event| event)
+        ])
+        .into()
+    }
+
+    fn update(app: &mut Many, event: Event<usize>) -> Task<Event<usize>> {
+        let mut chosen = std::mem::take(&mut app.chosen);
+        chosen.follow(&event, Arrows::Choose, &app.keys());
+        app.chosen = chosen;
+        app.moved.push(event);
+        Task::none()
+    }
+
+    /// How often it was asked for a key while this was done.
+    fn asked(
+        rig: &mut Rig<Many, Event<usize>>,
+        act: impl FnOnce(&mut Rig<Many, Event<usize>>),
+    ) -> usize {
+        ASKED.set(0);
+        act(rig);
+        ASKED.get()
+    }
+
+    #[test]
+    fn a_list_whose_program_finds_the_keys_goes_over_all_rows_no_more() {
+        for finds in [false, true] {
+            let app = Many {
+                above: 0,
+                finds,
+                chosen: Chosen::one(COUNT - 20),
+                moved: Vec::new(),
+            };
+            let mut rig = Rig::new(app, view, update, SIZE);
+            rig.wheel(at(3), -30_000.0);
+            let few = |asked: usize, what: &str| {
+                assert_eq!(asked < 2_000, finds, "{what}: {asked} keys, finds: {finds}");
+            };
+            let place = |rig: &mut Rig<Many, Event<usize>>| {
+                let nodes = rig.result(access::tree()).expect("a tree").into_iter();
+                let mut rows = nodes.filter(|node| node.info.role == Role::Row);
+                rows.next().expect("a row").info.state.position
+            };
+            let before = place(&mut rig).expect("a place");
+            let count = asked(&mut rig, |rig| {
+                rig.app.above = 5;
+                rig.frame();
+            });
+            few(count, "others come above");
+            let after = (before.0 + 5, before.1 + 5);
+            assert_eq!(place(&mut rig), Some(after), "it stays where it is");
+            rig.click(at(1));
+            few(
+                asked(&mut rig, |rig| rig.named(Named::ArrowDown)),
+                "an arrow",
+            );
+            let menu = |rig: &mut Rig<_, _>| rig.press(Key::Named(Named::F10), Modifiers::SHIFT);
+            few(asked(&mut rig, menu), "the menu key");
+            let shift = |rig: &mut Rig<_, _>| {
+                rig.press(Key::Named(Named::ArrowDown), Modifiers::SHIFT);
+            };
+            few(asked(&mut rig, shift), "Shift and an arrow");
+            let dragged = |rig: &mut Rig<_, _>| {
+                rig.hold(at(1), Button::Left);
+                rig.point(at(4));
+                rig.let_go(Button::Left);
+            };
+            few(asked(&mut rig, dragged), "a row that is dragged");
+            let last = rig.app.moved.last();
+            assert!(matches!(last, Some(Event::Move { .. })), "{last:?}");
+        }
+    }
+}
+
+mod opened {
+    //! What is held while a row is opened.
+
+    use super::*;
+
+    struct Own {
+        app: App,
+        tells: bool,
+        held: bool,
+    }
+
+    fn view(own: &Own) -> Element<'_, Message> {
+        let look = look::List::new(|_, _| look::RowStyle::default()).row(ROW, 4.0);
+        let look = if own.held { look.opens_held() } else { look };
+        let name = |at: usize| format!("Row {at}");
+        let row = |at: usize| text(at).size(12).into();
+        let keys = Keys::from(&own.app.rows[..]);
+        let list = List::new("Rows", keys, &own.app.chosen, name, row).look(look);
+        let list = if own.tells {
+            list.opens_with_keys()
+        } else {
+            list
+        };
+        Window::new(iced_widget::column![list.on_event(Message::List)]).into()
+    }
+
+    fn rig(tells: bool, held: bool) -> Rig<Own, Message> {
+        let app = rows(100);
+        let update = |own: &mut Own, message| super::update(&mut own.app, message);
+        Rig::new(Own { app, tells, held }, view, update, SIZE)
+    }
+
+    fn opens(rig: &Rig<Own, Message>) -> Vec<Event<u32>> {
+        let heard = rig.app.app.heard.iter();
+        let is = |event: &&Event<u32>| matches!(event, Event::Open(_) | Event::OpenWith { .. });
+        heard.filter(is).cloned().collect()
+    }
+
+    #[test]
+    fn a_row_that_is_opened_with_ctrl_or_shift_says_so_on_wish() {
+        for (held, ctrl, shift) in [
+            (Modifiers::COMMAND, true, false),
+            (Modifiers::SHIFT, false, true),
+            (Modifiers::COMMAND | Modifiers::SHIFT, true, true),
+        ] {
+            let with = |key| Event::OpenWith { key, ctrl, shift };
+            for (tells, look, opened) in [
+                (true, false, vec![with(2)]),
+                (true, true, vec![with(2)]),
+                (false, true, vec![Event::Open(2)]),
+                (false, false, vec![]),
+            ] {
+                let mut rig = rig(tells, look);
+                let changed = iced_core::keyboard::Event::ModifiersChanged(held);
+                rig.send(Input::Keyboard(changed));
+                rig.click(at(2));
+                rig.click(at(2));
+                assert_eq!(opens(&rig), opened, "{held:?} {tells} {look}");
+                let clicks = |event: &&Event<u32>| matches!(event, Event::Click { .. });
+                assert_eq!(rig.app.app.heard.iter().filter(clicks).count(), 2);
+            }
+            for tells in [true, false] {
+                let mut rig = rig(tells, false);
+                rig.click(at(3));
+                rig.press(Key::Named(Named::Enter), held);
+                let opened = if tells { vec![with(3)] } else { vec![] };
+                assert_eq!(opens(&rig), opened, "Enter with {held:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_is_told_after_the_opening_where_a_click_counts_when_it_is_over() {
+        fn view(app: &App) -> Element<'_, Message> {
+            let name = |at: usize| format!("Row {at}");
+            let row = |at: usize| text(at).size(12).into();
+            let look = look::List::new(|_, _| look::RowStyle::default()).row(ROW, 4.0);
+            let list = List::new("Rows", Keys::from(&app.rows[..]), &app.chosen, name, row);
+            let list = list.look(look.on_release()).opens_with_keys();
+            Window::new(iced_widget::column![list.on_event(Message::List)]).into()
+        }
+        for held in [Modifiers::COMMAND, Modifiers::SHIFT] {
+            let mut rig = Rig::new(rows(100), view, super::update, SIZE);
+            let changed = iced_core::keyboard::Event::ModifiersChanged(held);
+            rig.send(Input::Keyboard(changed));
+            rig.click(at(2));
+            rig.click(at(2));
+            let (key, ctrl) = (2, held == Modifiers::COMMAND);
+            let shift = !ctrl;
+            let told = [
+                Event::Click { key, ctrl, shift },
+                Event::OpenWith { key, ctrl, shift },
+            ];
+            assert_eq!(rig.app.heard, told);
+            // The next click is one as ever.
+            rig.click(at(4));
+            assert_eq!(rig.app.heard.len(), 3);
+        }
+    }
+
+    #[test]
+    fn without_a_key_it_is_opened_as_ever() {
+        let mut rig = rig(true, false);
+        rig.click(at(2));
+        rig.click(at(2));
+        rig.named(Named::Enter);
+        assert_eq!(opens(&rig), [Event::Open(2), Event::Open(2)]);
+        assert_eq!(rig.app.app.heard.len(), 3, "one click and two openings");
+    }
+}
+
+#[test]
+fn an_event_may_give_no_message() {
+    fn view(app: &App) -> Element<'_, Message> {
+        let name = |at: usize| format!("Row {at}");
+        let row = |at: usize| text(at).size(12).into();
+        let look = look::List::new(|_, _| look::RowStyle::default()).row(ROW, 4.0);
+        let list = List::new("Rows", Keys::from(&app.rows[..]), &app.chosen, name, row);
+        let told = |event| matches!(event, Event::Open(_)).then_some(Message::List(event));
+        Window::new(column![list.look(look).on_event_maybe(told)]).into()
+    }
+    let mut rig = Rig::new(rows(100), view, update, SIZE);
+    rig.app.chosen = Chosen::one(4);
+    rig.click(at(2));
+    rig.named(Named::ArrowDown);
+    assert_eq!(rig.app.heard, []);
+    assert_eq!(rig.app.chosen, Chosen::one(4));
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.heard, [Event::Open(4)], "the list had the keyboard");
+}

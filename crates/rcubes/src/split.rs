@@ -620,7 +620,7 @@ where
         });
         // Between the two parts, as it is seen.
         if takes_keys {
-            operation.focusable(self.id.as_ref(), grip, hand);
+            crate::focus::no_text(operation, self.id.as_ref(), grip, hand);
         }
         access::report(operation, self.id.as_ref(), grip, &info, hand.focused);
         operation.traverse(&mut |operation| {
@@ -640,6 +640,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let bounds = layout.bounds();
         let hand = tree.state.downcast_mut::<Hand>();
         let grip = self.grip(hand.at, bounds);

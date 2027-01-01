@@ -477,6 +477,7 @@ where
         shell: &mut Shell<'_, Act<T, Message>>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let count = self.rows.len();
         let state = tree.state.downcast_mut::<State>();
         let mut lost = None;

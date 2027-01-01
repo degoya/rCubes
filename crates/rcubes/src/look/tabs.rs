@@ -249,8 +249,8 @@ impl Tabs {
         self
     }
 
-    /// Every tab has the width that it has when it is chosen, so nothing moves when the font of the
-    /// chosen one is wider.
+    /// Every tab has room for its title in the font of the chosen one and in that of the others, so
+    /// nothing moves when another one is chosen.
     #[must_use]
     pub fn steady(mut self) -> Self {
         self.steady = true;

@@ -9,7 +9,7 @@ Text with formats to write, such as a letter or a note: fonts, colours, lists, q
 It needs the feature `rich`, and `html` to read and to write HTML:
 
 ```toml
-rcubes = { version = "0.8", features = ["rich", "html"] }
+rcubes = { version = "0.9", features = ["rich", "html"] }
 ```
 
 ```rust

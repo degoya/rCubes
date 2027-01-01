@@ -16,6 +16,7 @@ mod fit;
 mod head;
 #[cfg(test)]
 mod tests;
+mod wide;
 
 pub use block::{Column, Event, Table};
 pub use cells::{CellChoice, CellEvent, CellTyping, Cells, Edit};

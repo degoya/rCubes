@@ -63,8 +63,8 @@ pub(crate) struct Told<'b> {
 #[derive(Debug, Clone)]
 pub struct Button<Message> {
     pub(crate) label: Marked,
-    /// What it is called for whoever cannot see it, where its words do not tell it from others.
-    name: Option<String>,
+    /// What few buttons have. Beside the button, so that the others stay small.
+    spoken: Option<Box<Spoken>>,
     icon: Option<Glyph>,
     /// A picture of the program in the place of the icon, by its number.
     pub(crate) picture: Option<u64>,
@@ -81,6 +81,15 @@ pub struct Button<Message> {
     pub(super) on: Option<bool>,
     pub(super) part: Part,
     pub(super) bar: InBar,
+}
+
+/// What is told to whoever cannot see a button.
+#[derive(Debug, Clone, Default)]
+struct Spoken {
+    /// What it is called, where its words do not tell it from others.
+    name: Option<String>,
+    /// The keys that do the same.
+    keys: Option<String>,
 }
 
 /// What a button has more in a [toolbar](crate::toolbar).
@@ -105,7 +114,7 @@ pub(crate) struct InBar {
 pub fn button<Message>(words: impl Into<Marked>, on_press: Option<Message>) -> Button<Message> {
     Button {
         label: words.into(),
-        name: None,
+        spoken: None,
         icon: None,
         picture: None,
         alone: false,
@@ -193,7 +202,7 @@ impl<Message> Button<Message> {
     /// somebody who speaks to the computer finds it by them.
     #[must_use]
     pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
+        self.spoken.get_or_insert_default().name = Some(name.into());
         self
     }
 
@@ -212,6 +221,15 @@ impl<Message> Button<Message> {
     #[must_use]
     pub fn on(mut self, on: bool) -> Self {
         self.on = Some(on);
+        self
+    }
+
+    /// The keys that do the same, in words, for whoever cannot see the button. Where they are to be seen,
+    /// a hint has them.
+    #[must_use]
+    pub fn keys(mut self, words: impl Into<String>) -> Self {
+        self.spoken.get_or_insert_default().keys =
+            Some(words.into()).filter(|keys| !keys.is_empty());
         self
     }
 
@@ -241,7 +259,7 @@ impl<Message> Button<Message> {
         R: Renderer<Font = Font> + 'a,
     {
         let (name, letter) = (self.label.text.clone(), self.label.letter);
-        let own = self.name.clone();
+        let Spoken { name: own, keys } = self.spoken.as_deref().cloned().unwrap_or_default();
         let on_press = self.on_press.clone();
         let focus = match &self.look {
             Some(look) => look.focus,
@@ -251,13 +269,16 @@ impl<Message> Button<Message> {
         let on = self.on;
         if let Some((_, label)) = self.shows.clone() {
             let label = own.unwrap_or(label);
-            return Stop::button(self.face_with(pictures), label, on_press)
+            let mut stop = Stop::button(self.face_with(pictures), label, on_press)
                 .value(name)
                 .look(focus);
+            stop.info.state.keys = keys;
+            return stop;
         }
-        let stop = Stop::button(self.face_with(pictures), own.unwrap_or(name), on_press)
+        let mut stop = Stop::button(self.face_with(pictures), own.unwrap_or(name), on_press)
             .letter(letter)
             .look(focus);
+        stop.info.state.keys = keys;
         match on {
             Some(on) => stop.checked(on),
             None => stop,
@@ -269,7 +290,7 @@ impl<Message> Button<Message> {
         Button {
             on_press: self.on_press.map(to),
             label: self.label,
-            name: self.name,
+            spoken: self.spoken,
             icon: self.icon,
             picture: self.picture,
             alone: self.alone,
@@ -316,7 +337,9 @@ impl<Message> Button<Message> {
     pub(crate) fn told(&self) -> Told<'_> {
         Told {
             label: &self.label,
-            name: self.name.as_deref().unwrap_or(&self.label.text),
+            name: (self.spoken.as_ref())
+                .and_then(|spoken| spoken.name.as_deref())
+                .unwrap_or(&self.label.text),
             alone: self.alone,
             icon: self.icon,
             picture: self.picture,
@@ -352,7 +375,7 @@ impl<Message> Button<Message> {
     {
         let Self {
             label,
-            name: _,
+            spoken: _,
             icon,
             picture,
             alone,

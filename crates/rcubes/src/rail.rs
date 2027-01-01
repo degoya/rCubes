@@ -32,7 +32,7 @@ use crate::focus::Stop;
 use crate::icon::{self, Glyph};
 use crate::layout::Placed;
 use crate::list::Hand;
-use crate::look;
+use crate::look::{self, Focus};
 use crate::theme::Density;
 
 /// One place in a [`rail`].
@@ -50,6 +50,9 @@ pub struct Place<Message> {
     put: Option<Message>,
     aim: Option<(Message, Message)>,
     aimed: bool,
+    /// Whether the program has the keyboard on it, when it has the keyboard at all.
+    lit: Option<bool>,
+    hover: Option<(Message, Message)>,
 }
 
 /// The menu of a right click.
@@ -77,6 +80,8 @@ impl<Message> Place<Message> {
             put: None,
             aim: None,
             aimed: false,
+            lit: None,
+            hover: None,
         }
     }
 
@@ -94,6 +99,40 @@ impl<Message> Place<Message> {
     #[must_use]
     pub fn on_aim(mut self, over: Message, left: Message) -> Self {
         self.aim = Some((over, left));
+        self
+    }
+
+    /// Whether something that the program itself drags is over this place and can be put here. It looks as
+    /// one that [takes](Self::on_put) what is in the hand of the rail, and needs none of that. Say it with
+    /// [`on_hover`](Self::on_hover).
+    #[must_use]
+    pub fn aimed(mut self, aimed: bool) -> Self {
+        self.aimed = aimed;
+        self
+    }
+
+    /// Says when the pointer or a finger comes over this place, and when it leaves it again.
+    ///
+    /// A finger that is lifted is nowhere, so `left` comes with the lift, before the program hears of that
+    /// from its own events. A program that drags keeps the last place until it has put down what it drags.
+    ///
+    /// When the program takes the place away or gives it another name while the pointer is on it, `left` does
+    /// not come: the program forgets it with the place.
+    #[must_use]
+    pub fn on_hover(mut self, over: Message, left: Message) -> Self {
+        self.hover = Some((over, left));
+        self
+    }
+
+    /// The program has the keyboard, and says whether that is on this place. Then it has the
+    /// [ring](look::Rail::ring) and is told to whoever cannot see it. As soon as this is called for one
+    /// place, also with `false`, none of the rail uses a key or takes the focus. Only the menu key and
+    /// Shift+F10 still open the [menu](Self::menu) of the place that is lit.
+    ///
+    /// Behind the last button, where the places without room are, that button has the ring.
+    #[must_use]
+    pub fn lit(mut self, lit: bool) -> Self {
+        self.lit = Some(lit);
         self
     }
 
@@ -252,6 +291,8 @@ impl<Message> Rail<Message> {
 struct Shape {
     named: bool,
     look: look::Rail,
+    /// The program has the keyboard.
+    led: bool,
 }
 
 impl Shape {
@@ -319,7 +360,13 @@ impl Shape {
             .width(size.width)
             .style(move |theme, status| paint.style(theme, status))
             .on_press_maybe(press.clone());
-        let stop = Stop::button(button, place.name.clone(), press).look(look.focus);
+        let focus = if self.led { Focus::Program } else { look.focus };
+        let stop = Stop::button(button, place.name.clone(), press).look(focus);
+        let stop = if place.lit == Some(true) {
+            stop.lit(all.ring)
+        } else {
+            stop
+        };
         let stop = match &place.dot {
             Some(means) => stop.description(means.clone()),
             None => stop,
@@ -385,6 +432,7 @@ impl Shape {
         let mut place = Place::<()>::new(self.look.more, words, None);
         place.chosen = behind.on || is_open;
         place.dot = behind.dot;
+        place.lit = Some(behind.lit);
         let hint = place.hints();
         let stop = self.button(&place, Some(opens.clone()), behind.least);
         let stop = stop.opens(Some(opens)).expanded(is_open);
@@ -447,9 +495,10 @@ where
         let look = look.unwrap_or_else(|| look::Rail::usual(density));
         let (ground, padding, spacing) = (look.ground.clone(), look.padding, look.spacing);
         let (apart_spacing, fills) = (look.apart_spacing.unwrap_or(spacing), look.fills);
-        let shape = Rc::new(Shape { named, look });
         let last = apart.len();
         let places: Vec<_> = places.into_iter().chain(apart).collect();
+        let led = places.iter().any(|place| place.lit.is_some());
+        let shape = Rc::new(Shape { named, look, led });
         let names = names(places.iter().map(|place| place.name.as_str()));
         let ones = places.into_iter().zip(names).map(|(place, name)| {
             let (own, shape) = (place.clone(), Rc::clone(&shape));
@@ -458,6 +507,8 @@ where
                 is_line: false,
                 enabled: place.on_press.is_some(),
                 on: place.chosen,
+                lit: place.lit == Some(true),
+                hover: place.hover.clone(),
                 dot: place.dot.clone(),
                 goal: { place.put.clone().filter(|_| place.on_press.is_some()) }.map(|put| Goal {
                     put,
@@ -465,7 +516,7 @@ where
                 }),
                 make: Box::new(move |Now { aimed, least, .. }| {
                     let place = Place {
-                        aimed,
+                        aimed: aimed || own.aimed,
                         ..own.clone()
                     };
                     shape.place(&place, least)

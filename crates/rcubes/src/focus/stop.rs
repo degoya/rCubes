@@ -57,6 +57,8 @@ pub struct Stop<'a, Message, Renderer = iced_widget::Renderer> {
     safe: bool,
     passes: bool,
     look: Focus,
+    /// The program has the keyboard and says that it is here, with this ring.
+    lit: Option<Ring>,
     live: Option<Rc<Live>>,
 }
 
@@ -82,6 +84,7 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
             safe: false,
             passes: false,
             look: Focus::default(),
+            lit: None,
             live: None,
         }
     }
@@ -200,6 +203,13 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
     #[must_use]
     pub fn look(mut self, look: Focus) -> Self {
         self.look = look;
+        self
+    }
+
+    /// The program has the keyboard itself, and it is here.
+    #[must_use]
+    pub(crate) fn lit(mut self, ring: Ring) -> Self {
+        self.lit = Some(ring);
         self
     }
 
@@ -581,7 +591,7 @@ where
             content.operate(child, layout, renderer, operation);
             return;
         } else if state.enabled && is_reached {
-            operation.focusable(id, bounds, state);
+            super::no_text(operation, id, bounds, state);
         }
         if is_reached {
             operation.custom(id, bounds, state);
@@ -590,7 +600,8 @@ where
             self.info.state.expanded = live.open.get();
             focused.0 &= !live.below.get();
         }
-        access::report(operation, id, bounds, &self.info, focused.0);
+        let has_keys = focused.0 || self.lit.is_some();
+        access::report(operation, id, bounds, &self.info, has_keys);
         if self.kind != Kind::Field {
             content.operate(child, layout, renderer, operation);
         }
@@ -607,6 +618,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State>();
         if std::mem::take(&mut state.armed)
             && let Some(message) = &self.on_press
@@ -678,9 +690,12 @@ where
         let child = &tree.children[0];
         let content = self.content.as_widget();
         content.draw(child, renderer, theme, style, layout, cursor, viewport);
-        if let Focus::Ring(look) = self.look
-            && tree.state.downcast_ref::<State>().focused
-        {
+        let own = match self.look {
+            Focus::Ring(look) => Some(look),
+            Focus::Program => None,
+        };
+        let own = own.filter(|_| tree.state.downcast_ref::<State>().focused);
+        if let Some(look) = self.lit.or(own) {
             let Ring {
                 gap,
                 width,

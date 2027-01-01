@@ -26,6 +26,7 @@ pub mod chips;
 mod clock;
 #[cfg(feature = "code")]
 pub mod code;
+pub mod command;
 #[cfg(feature = "compare")]
 pub mod compare;
 pub mod data;
@@ -46,6 +47,7 @@ pub mod icon;
 pub mod image;
 pub mod input;
 pub mod layout;
+mod led;
 pub mod list;
 pub mod look;
 pub mod menu_bar;
@@ -56,6 +58,7 @@ pub mod pairs;
 pub mod palette;
 pub mod panels;
 pub mod path;
+pub mod person;
 #[cfg(feature = "print")]
 pub mod print;
 pub mod properties;
@@ -76,8 +79,8 @@ pub mod search;
 pub mod sections;
 mod sheet;
 pub mod shortcut;
-#[cfg(any(feature = "code", feature = "compare", feature = "rich"))]
 mod side;
+pub mod signs;
 pub mod split;
 pub mod status;
 #[cfg(feature = "system")]
@@ -93,8 +96,11 @@ pub mod timeline;
 pub mod title;
 pub mod toolbar;
 pub mod tree;
+pub mod undo;
 #[cfg(feature = "wave")]
 pub mod wave;
+#[cfg(feature = "words")]
+pub mod words;
 
 /// Whether the keys and signs are those of a Mac.
 const MAC: bool = cfg!(target_os = "macos");

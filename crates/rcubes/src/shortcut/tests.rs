@@ -523,3 +523,12 @@ fn in_a_dialog_and_a_popover_all_keys_belong_to_the_recording() {
         assert_eq!(rig.app.1.log.last().map(String::as_str), Some("close"));
     }
 }
+
+#[test]
+fn the_keypad_is_no_delete_while_it_writes() {
+    let [pressed, _] = crate::focus::keypad::num_lock(Named::Delete, ",");
+    let iced_core::Event::Keyboard(pressed) = pressed else {
+        unreachable!();
+    };
+    assert_eq!(Chord::of(&pressed), Some(read(",")));
+}

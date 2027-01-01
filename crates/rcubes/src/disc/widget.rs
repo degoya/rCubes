@@ -204,6 +204,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let bounds = layout.bounds();
         let mut parts = layout.children();
         let (stop, middle) = (parts.next().expect("two"), parts.next().expect("two"));

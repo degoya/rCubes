@@ -2,7 +2,8 @@
 
 use iced::widget::{column, container, text};
 use iced::{Element, Fill};
-use rcubes::list::{self, Arrows, Chosen, Keys, List};
+use rcubes::icon::Icon;
+use rcubes::list::{self, Arrows, Chosen, Keys, List, Side, Swipe};
 use rcubes::table::{self, Column, Table, Width};
 use rcubes::text::{heading, shortened};
 use rcubes::theme::space;
@@ -22,6 +23,22 @@ const NOTHING: Texts = [
     "Choisissez quelque chose ci-dessus.",
     "Elija algo arriba.",
 ];
+const TAKE_OUT: Texts = ["Take out", "Herausnehmen", "Retirer", "Quitar"];
+const HINT: Texts = [
+    "A finger to the left or Enter takes one out.",
+    "Ein Finger nach links oder die Eingabetaste nimmt eine heraus.",
+    "Un doigt vers la gauche ou Entrée en retire un.",
+    "Un dedo hacia la izquierda o Intro quita uno.",
+];
+const WATER: Texts = [
+    "Water in cubic metres, month by month",
+    "Wasser in Kubikmetern, Monat für Monat",
+    "Eau en mètres cubes, mois par mois",
+    "Agua en metros cúbicos, mes a mes",
+];
+const HOUSE: Texts = ["House", "Haus", "Maison", "Casa"];
+const HOUSES: usize = 40;
+const MONTHS: usize = 24;
 const KINDS: [(Texts, &str, Texts); 3] = [
     (
         ["Picture", "Bild", "Image", "Imagen"],
@@ -54,6 +71,9 @@ pub struct State {
     below: Chosen<usize>,
     sorted: (Of, bool),
     columns: Vec<(Of, Option<f32>)>,
+    houses: Chosen<usize>,
+    /// How wide each column with a month is, behind that of the houses.
+    widths: Vec<f32>,
 }
 
 impl Default for State {
@@ -64,6 +84,8 @@ impl Default for State {
             below: Chosen::default(),
             sorted: (Of::Name, true),
             columns: vec![(Of::Name, None), (Of::Kind, None), (Of::Size, None)],
+            houses: Chosen::default(),
+            widths: std::iter::once(120.0).chain([72.0; MONTHS]).collect(),
         }
     }
 }
@@ -73,6 +95,8 @@ pub enum Message {
     File(list::Event<usize>),
     Below(list::Event<usize>),
     Column(table::Event<Of>),
+    House(list::Event<usize>),
+    Month(table::Event<usize>),
 }
 
 /// Invented, and for each file the same every time.
@@ -91,6 +115,19 @@ impl State {
                 let chosen = self.chosen.among(&Keys::from(&self.files[..]));
                 let keys = Keys::from(&chosen[..]);
                 self.below.follow(&event, Arrows::Choose, &keys);
+                if let list::Event::Swiped { key, .. } | list::Event::Open(key) = event {
+                    self.chosen.toggle(key);
+                }
+            }
+            Message::House(event) => {
+                let keys = Keys::new(HOUSES, |row| row);
+                self.houses.follow(&event, Arrows::Choose, &keys);
+            }
+            Message::Month(event) => {
+                if let table::Event::Width(at, width) = event {
+                    let usual = if at == 0 { 120.0 } else { 72.0 };
+                    self.widths[at] = width.unwrap_or(usual);
+                }
             }
             Message::Column(event) => self.arrange(event),
         }
@@ -176,14 +213,55 @@ pub fn view(app: &App) -> Element<'_, Message> {
         move |row| shortened(name(app, chosen[row])).into(),
     )
     .empty(text(app.say(NOTHING)))
+    .swipes(|_, side| {
+        let takes = || Swipe::new(Icon::Close, app.say(TAKE_OUT)).danger();
+        (side == Side::Left).then(takes)
+    })
     .on_event(Message::Below);
     let body = iced::Settings::default().default_text_size;
     column![
         container(table).height(320),
         heading(app.say(CHOSEN), body),
         container(below).height(140),
+        text(app.say(HINT)),
+        heading(app.say(WATER), body),
+        container(wide(app)).height(240),
     ]
     .spacing(space::MEDIUM)
     .width(Fill)
+    .into()
+}
+
+/// Two years beside the houses, which stay.
+fn wide(app: &App) -> Element<'_, Message> {
+    let state = &app.pages.list;
+    let columns = state.widths.iter().enumerate().map(|(at, width)| {
+        let title = match at.checked_sub(1) {
+            None => app.say(HOUSE).to_owned(),
+            Some(month) => format!("{:02}/{}", month % 12 + 1, 2025 + month / 12),
+        };
+        let column = Column::new(at, title, Width::fixed(*width)).unsorted();
+        if at == 0 { column } else { column.right() }
+    });
+    let house = move |row: usize| format!("{} {}", app.say(HOUSE), row + 1);
+    let cell = move |row: usize, at: &usize| -> Element<'_, Message> {
+        match at {
+            0 => shortened(house(row)).into(),
+            month => shortened((kilobytes(row * MONTHS + month) % 30 + 4).to_string()).into(),
+        }
+    };
+    let keys = Keys::new(HOUSES, |row| row);
+    Table::new(
+        app.say(WATER),
+        keys,
+        &state.houses,
+        columns.collect(),
+        house,
+        cell,
+    )
+    .wide(1)
+    .fixed_order()
+    .on_event(Message::House)
+    .on_columns(Message::Month)
     .into()
 }

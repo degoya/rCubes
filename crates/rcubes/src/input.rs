@@ -38,6 +38,7 @@ mod search;
 mod segments;
 mod slider;
 mod split;
+mod stars;
 mod steps;
 #[cfg(test)]
 mod tests;
@@ -77,6 +78,7 @@ pub(crate) use segments::in_tools;
 pub use segments::{ButtonGroup, Segments, button_group, segments};
 pub use slider::{Slider, slider};
 pub use split::{SplitButton, split_button};
+pub use stars::{Stars, stars};
 pub(crate) use steps::Steps;
 pub(crate) use tick::MARK;
 #[cfg(feature = "ribbon")]

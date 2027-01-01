@@ -1,8 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use iced::widget::text;
 use rcubes::Element;
-use rcubes::list::{Arrows, Chosen, Event, Group, Keys, List};
+use rcubes::icon::Icon;
+use rcubes::list::{Arrows, Chosen, Event, Group, Keys, List, Side, Swipe};
 use rcubes::theme::row_height;
 
 struct Mail {
@@ -75,9 +76,29 @@ fn roomy(inbox: &Inbox, more: u8) -> Element<'_, Event<u64>> {
         .into()
 }
 
+/// To the left a mail goes away, to the right it is kept, with a finger or with the entries of a menu.
+fn swiped(inbox: &Inbox) -> Element<'_, Event<u64>> {
+    let subject = |row: usize| inbox.mails[row].subject;
+    let name = move |row| subject(row).to_owned();
+    let row = move |row| text(subject(row)).into();
+    List::new("Inbox", inbox.keys(), &inbox.chosen, name, row)
+        .swipes(|_, side| match side {
+            Side::Left => Some(Swipe::new(Icon::Delete, "Delete").danger()),
+            Side::Right => Some(Swipe::new(Icon::Confirm, "Keep")),
+        })
+        .on_event(|event| event)
+        .into()
+}
+
+/// The program knows where each mail is, so the list does not have to look through all of them.
+fn found<'a>(inbox: &'a Inbox, places: &'a HashMap<u64, usize>) -> Keys<'a, u64> {
+    inbox.keys().found_by(|id| places.get(id).copied())
+}
+
 // Below: only for the picture and the test.
 
 use iced::keyboard::key::Named;
+use iced::touch::{self, Finger};
 use iced::{Point, Task};
 use rcubes::access::{self, Role};
 use rcubes_test::Rig;
@@ -100,6 +121,7 @@ const SUBJECTS: [&str; 9] = [
 enum Shows {
     Plain,
     Groups,
+    Swiped,
     /// With so much more room.
     Roomy(u8),
 }
@@ -107,6 +129,7 @@ enum Shows {
 struct App {
     inbox: Inbox,
     shows: Shows,
+    swiped: Option<(u64, Side)>,
 }
 
 fn open(shows: Shows) -> Rig<App, Event<u64>> {
@@ -118,22 +141,30 @@ fn open(shows: Shows) -> Rig<App, Event<u64>> {
         chosen,
     };
     Rig::new(
-        App { inbox, shows },
+        App {
+            inbox,
+            shows,
+            swiped: None,
+        },
         |app| {
             framed(match app.shows {
                 Shows::Plain => app.inbox.view(),
                 Shows::Groups => grouped(&app.inbox, 3),
+                Shows::Swiped => swiped(&app.inbox),
                 Shows::Roomy(more) => roomy(&app.inbox, more),
             })
         },
         |app, event| {
             app.inbox.update(&event);
+            if let Event::Swiped { key, side } = event {
+                app.swiped = Some((key, side));
+            }
             Task::none()
         },
         (
             360.0,
             match shows {
-                Shows::Plain => 284.0,
+                Shows::Plain | Shows::Swiped => 284.0,
                 Shows::Groups => 340.0,
                 Shows::Roomy(_) => 176.0,
             },
@@ -148,8 +179,47 @@ pub fn pictures(shoot: &mut Shoot) {
         rig
     });
     shoot.take("list-groups", || open(Shows::Groups));
+    shoot.take("list-swiped", || {
+        let mut rig = open(Shows::Swiped);
+        let place = rig.find(SUBJECTS[4]).y;
+        finger(&mut rig, &[(300.0, place), (160.0, place)]);
+        rig
+    });
     shoot.take("list-usual", || open(Shows::Roomy(0)));
     shoot.take("list-roomy", || open(Shows::Roomy(12)));
+}
+
+/// A finger goes down and through these points.
+fn finger(rig: &mut Rig<App, Event<u64>>, points: &[(f32, f32)]) {
+    let id = Finger(1);
+    for (at, (x, y)) in points.iter().enumerate() {
+        let position = Point::new(*x, *y);
+        rig.send(iced::Event::Touch(if at == 0 {
+            touch::Event::FingerPressed { id, position }
+        } else {
+            touch::Event::FingerMoved { id, position }
+        }));
+    }
+}
+
+#[test]
+fn a_mail_that_is_swiped_is_told_when_the_finger_is_lifted() {
+    let mut rig = open(Shows::Swiped);
+    let y = rig.find(SUBJECTS[4]).y;
+    finger(&mut rig, &[(300.0, y), (100.0, y)]);
+    assert_eq!(rig.app.swiped, None);
+    let (id, position) = (Finger(1), Point::new(100.0, y));
+    rig.send(iced::Event::Touch(touch::Event::FingerLifted { id, position }));
+    assert_eq!(rig.app.swiped, Some((5, Side::Left)));
+}
+
+#[test]
+fn a_mail_is_found_by_the_map_of_the_program() {
+    let rig = open(Shows::Plain);
+    let inbox = &rig.app.inbox;
+    let places = inbox.mails.iter().zip(0..).map(|(mail, row)| (mail.id, row)).collect();
+    assert_eq!(found(inbox, &places).find(&3), Some(2));
+    assert_eq!(inbox.chosen.among(&found(inbox, &places)), [2, 4]);
 }
 
 #[test]

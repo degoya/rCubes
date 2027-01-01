@@ -526,6 +526,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let bounds = layout.bounds();
         let plan = self.plan(bounds);
         let place = layout.children().next().expect("the place");

@@ -323,6 +323,7 @@ impl<Message, R: text::Renderer<Font = Font>> Widget<Message, Theme, R> for Bloc
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let moved = tree.state.downcast_mut::<Moved>();
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
             moved.shift = modifiers.shift();

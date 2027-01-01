@@ -288,6 +288,7 @@ impl Opened {
                 look: &menu.look,
                 wide: false,
                 most: None,
+                foot: None,
                 typed: None,
                 again: false,
                 roles: (Role::Menu, Role::MenuItem),

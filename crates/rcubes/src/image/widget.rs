@@ -381,6 +381,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let inside = layout.bounds().shrink(self.inset);
         let seen = inside.intersection(viewport).unwrap_or_default();
         let state = tree.state.downcast_mut::<State>();

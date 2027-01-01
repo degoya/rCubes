@@ -17,7 +17,9 @@ use iced_widget::{Row, container, space};
 
 use crate::Element;
 use crate::icon::{Icon, icon};
-use crate::list::{Chosen, Event, Heights, Keys, List, Nested, Rename, Scrolled, Sight};
+use crate::list::{
+    Chosen, Event, Heights, Keys, List, Nested, Rename, Scrolled, Side, Sight, Swipe,
+};
 use crate::look::{self, RowStatus, RowStyle};
 use crate::theme::{Colors, Density, Role};
 
@@ -99,6 +101,24 @@ impl<'a, Key, Message, Renderer> Tree<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn on_event(self, on_event: impl Fn(Event<Key>) -> Message + 'a) -> Self {
         self.with(|list| list.on_event(on_event))
+    }
+
+    /// As [`List::on_event_maybe`]: an event may also give no message.
+    #[must_use]
+    pub fn on_event_maybe(self, on_event: impl Fn(Event<Key>) -> Option<Message> + 'a) -> Self {
+        self.with(|list| list.on_event_maybe(on_event))
+    }
+
+    /// As [`List::opens_with_keys`].
+    #[must_use]
+    pub fn opens_with_keys(self) -> Self {
+        self.with(List::opens_with_keys)
+    }
+
+    /// As [`List::swipes`].
+    #[must_use]
+    pub fn swipes(self, swipe: impl Fn(usize, Side) -> Option<Swipe> + 'a) -> Self {
+        self.with(|list| list.swipes(swipe))
     }
 
     /// As [`List::on_sight`].

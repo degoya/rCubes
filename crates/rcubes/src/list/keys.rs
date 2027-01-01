@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use iced_core::keyboard::{Key, key::Named};
 
+use super::lines::Lines;
 use super::plan::Plan;
 
 /// After this long without a letter the next one begins another word.
@@ -35,12 +36,13 @@ pub(super) fn leads(
     Some(to.min(last))
 }
 
-/// The same for `len` tiles, `columns` in a line. The last line may be shorter.
+/// The same for `len` tiles in these lines. The last line of a group may be shorter.
 pub(super) fn leads_over(
     key: &Key,
     from: Option<usize>,
-    (len, columns): (usize, usize),
-    lines: &Plan<'_>,
+    len: usize,
+    lines: Lines<'_>,
+    plan: &Plan<'_>,
     page: f64,
 ) -> Option<usize> {
     let last = len.checked_sub(1)?;
@@ -48,7 +50,7 @@ pub(super) fn leads_over(
         return None;
     };
     let is_side = matches!(key, Named::ArrowLeft | Named::ArrowRight);
-    if is_side && columns == 1 {
+    if is_side && lines.columns == 1 {
         return None;
     }
     let Some(at) = from else {
@@ -58,19 +60,19 @@ pub(super) fn leads_over(
             _ => is_side.then_some(0),
         };
     };
-    let (line, column) = (at / columns, at % columns);
+    let (line, column) = lines.place(at);
+    let end = lines.count().saturating_sub(1);
     let to = match key {
         Named::Home => 0,
         Named::End => last,
-        Named::ArrowUp => at.checked_sub(columns).unwrap_or(at),
-        Named::ArrowDown if line < last / columns => at + columns,
-        Named::ArrowDown => at,
+        Named::ArrowUp if line > 0 => lines.beside(line - 1, column),
+        Named::ArrowDown if line < end => lines.beside(line + 1, column),
+        Named::ArrowUp | Named::ArrowDown => at,
         Named::ArrowLeft => at.saturating_sub(1),
         Named::ArrowRight => at + 1,
-        Named::PageDown if line < last / columns => lines.page_on(line, page) * columns + column,
-        Named::PageDown => at,
-        Named::PageUp if line > 0 => lines.page_back(line, page) * columns + column,
-        Named::PageUp => at,
+        Named::PageDown if line < end => lines.beside(plan.page_on(line, page), column),
+        Named::PageUp if line > 0 => lines.beside(plan.page_back(line, page), column),
+        Named::PageDown | Named::PageUp => at,
         _ => return None,
     };
     Some(to.min(last))

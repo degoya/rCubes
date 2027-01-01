@@ -986,7 +986,12 @@ where
         // Before a field the chips are a stop only while the keyboard is on them.
         let is_stop = at.is_some() || !is_field && !self.chips.is_empty() && !self.counts;
         if self.enabled && is_stop {
-            operation.focusable(self.id.as_ref(), bounds, state);
+            if is_field {
+                // Whoever is on a chip before a field still fills in the field.
+                operation.focusable(self.id.as_ref(), bounds, state);
+            } else {
+                crate::focus::no_text(operation, self.id.as_ref(), bounds, state);
+            }
         }
         let is_empty = self.chips.is_empty();
         if !is_empty || at.is_some() {
@@ -1066,6 +1071,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         if self.moves.is_some() {
             self.carried(tree, event, layout, cursor, shell);
         }

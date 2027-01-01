@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 iced.workspace = true
 png.workspace = true
-rcubes = { workspace = true, features = ["annotate", "board", "chart", "code", "compare", "disc", "html", "image", "knob", "pdf", "print", "ribbon", "rich", "ring", "system", "timeline", "wave"] }
+rcubes = { workspace = true, features = ["annotate", "board", "chart", "code", "compare", "disc", "html", "image", "knob", "pdf", "print", "ribbon", "rich", "ring", "system", "timeline", "wave", "words"] }
 
 [dev-dependencies]
 rcubes-test.workspace = true

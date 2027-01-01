@@ -500,6 +500,7 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let child = &mut tree.children[0];
         let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
             self.content.as_widget_mut().update(

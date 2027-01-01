@@ -68,12 +68,14 @@ mod rich;
 mod sections;
 mod segments;
 mod select;
+mod signs;
 mod slider;
 #[cfg(feature = "ring")]
 mod spinner;
 mod split;
 mod split_button;
 mod status;
+mod swipe;
 mod tabs;
 #[cfg(test)]
 mod tests;
@@ -148,12 +150,14 @@ pub use rich::{Rich, RichStyle};
 pub use sections::Sections;
 pub use segments::Segments;
 pub use select::Select;
+pub use signs::Signs;
 pub use slider::Slider;
 #[cfg(feature = "ring")]
 pub use spinner::{Spinner, SpinnerStyle};
 pub use split::{Split, SplitStatus};
 pub use split_button::SplitButton;
 pub use status::{Sign, SignStyle, StatusBar};
+pub use swipe::{Swipe, SwipeStatus, SwipeStyle};
 pub use tabs::{TabStatus, TabStyle, Tabs, TabsStyle};
 pub use tick::Tick;
 pub use tiles::Tiles;

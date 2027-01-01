@@ -34,6 +34,8 @@ pub struct Entry<Message> {
     pub(super) expanded: Option<Box<(bool, [Message; 2])>>,
     /// What the keyboard can do with it besides.
     pub(super) keys: Vec<(Chord, Message)>,
+    /// Its place in the list that the program gave, which also counts the lines that are left out.
+    pub(super) nth: usize,
     /// What the right mouse button does with it.
     pub(super) right: Option<Box<Message>>,
 }
@@ -100,6 +102,7 @@ impl<Message> Entry<Message> {
             does,
             expanded: None,
             keys: Vec::new(),
+            nth: 0,
             right: None,
         }
     }
@@ -368,6 +371,7 @@ impl<Message> Item<Message> {
             checked: entry.checked,
             stays: entry.stays,
             also: entry.also,
+            nth: entry.nth,
             expanded: entry.expanded.map(|told| {
                 let (open, says) = *told;
                 Box::new((open, says.map(|message| to(message, true))))
@@ -405,7 +409,10 @@ impl<Message> Item<Message> {
 /// Leaves out lines that separate nothing, and gives every entry a letter of its own.
 pub(crate) fn finish<Message>(items: Vec<Item<Message>>) -> Vec<Item<Message>> {
     let mut tidy: Vec<Item<Message>> = Vec::with_capacity(items.len());
-    for item in items {
+    for (nth, mut item) in items.into_iter().enumerate() {
+        if let Item::Entry(entry) = &mut item {
+            entry.nth = nth;
+        }
         let nothing_before = matches!(tidy.last(), None | Some(Item::Line));
         if !(matches!(item, Item::Line) && nothing_before) {
             tidy.push(item);

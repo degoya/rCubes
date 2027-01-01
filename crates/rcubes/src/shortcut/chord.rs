@@ -187,7 +187,7 @@ impl Chord {
             modifiers,
             repeat: false,
             ..
-        } = event
+        } = &*crate::focus::keypad::pressed(event)
         else {
             return None;
         };

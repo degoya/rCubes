@@ -124,6 +124,12 @@ const CLOSE_FOUR: Texts = [
     "Cerrar 4 pestañas",
 ];
 const KEEP: Texts = ["Keep them", "Behalten", "Les garder", "Conservarlas"];
+const FOOT: Texts = [
+    "All of them are on this computer",
+    "Alle liegen auf diesem Rechner",
+    "Tous sont sur cet ordinateur",
+    "Todos están en este equipo",
+];
 const LAST: Texts = ["Last:", "Zuletzt:", "Dernier :", "Último:"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -327,6 +333,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let items_of_places = is_open(Open::Places).then(|| places(app));
     let places = Menu::new(face, &place.text, items_of_places, Message::Close)
         .without_ticks()
+        .foot(app.say(FOOT))
+        .foot_icon(Icon::Info)
+        .as_wide()
         .on_type(&state.typed, Message::Typed);
     let face = press(others, Some(Message::Open(Open::Question))).expanded(is_open(Open::Question));
     let items_of_question = is_open(Open::Question).then(|| question(app));

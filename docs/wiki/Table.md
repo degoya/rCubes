@@ -135,6 +135,8 @@ Where the window is narrow, the columns first get narrower. Then those go that c
 | `.widths(rule)` | Your own rule for the widths: from the room, which columns are shown, in which order and how wide |
 | `.rename(column, rename)`, `.slow_clicks()` | See [Renaming](Renaming.md) |
 | `.top(row, message)`, `.on_room(message)`, `.chosen_by(is_chosen)`, `.keeps_choice()`, `.tells_beside()`, `.stays()`, `.on_scroll(message)` | As with a [List](List.md) |
+| `.wide(stays)` | All columns keep their width, and those behind the first ones scroll to the side, see [Wide table](Wide-table.md) |
+| `.on_event_maybe(message)`, `.opens_with_keys()`, `.swipes(swipe)` | As with a [List](List.md) |
 | `.fixed_order()` | The columns keep their order: a dragged title goes nowhere |
 | `.tells_more()` | The head tells also when a width is let go, `Event::Held`, and of a right click beside the titles, `Event::Beside` |
 | `.head(look::Head)` | Your own style for the head, see [Look of your program](Look-of-your-program.md) |

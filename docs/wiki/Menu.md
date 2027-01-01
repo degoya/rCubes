@@ -7,6 +7,8 @@ Things to do, at a button, with a right click or under a finger that rests.
 | ![An open menu with icons, keys, a disabled entry and a ticked one, beside it an open submenu, in light colours](pictures/menu-light.png) | ![The same menus in dark colours](pictures/menu-dark.png) |
 
 ```rust
+use iced::Event;
+use iced::keyboard::{self, key::Named};
 use rcubes::Element;
 use rcubes::float::{Entry, Item, Menu, Typed};
 use rcubes::icon::Icon;
@@ -166,6 +168,110 @@ fn tab_menu(open: bool, sure: bool) -> Element<'static, Message> {
 
 With `.asks(true)` the menu takes no click and no finger for 0.4 seconds after it opens or shows another `page`. Keys count at once.
 
+## A menu whose keyboard your program has
+
+| Light | Dark |
+| --- | --- |
+| ![A field with a list of sizes below it. One row has the light and a ring, the one under the pointer is paler, and below the rows stands "Or type another one", in light colours](pictures/menu-led-light.png) | ![The same in dark colours](pictures/menu-led-dark.png) |
+| ![The same in high contrast](pictures/menu-led-high-contrast.png) | ![The same in light high contrast](pictures/menu-led-high-contrast-light.png) |
+
+Below a field in which somebody types, or in a program that has all keys itself, the menu must not take them. With `.lit(…)` it uses none, and your program says which entry the keyboard is on:
+
+```rust
+/// A field with a list below it. Somebody types in the field, so the program has the keyboard.
+struct Sizes {
+    text: String,
+    open: bool,
+    /// The row that the keyboard is on.
+    at: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Key {
+    Up,
+    Down,
+    Enter,
+    Escape,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Change {
+    Text(String),
+    Take(&'static str),
+    Close,
+    Key(Key),
+}
+
+const SIZES: [&str; 6] = ["9", "10", "12", "14", "18", "24"];
+
+impl Sizes {
+    fn view(&self) -> Element<'_, Change> {
+        let entry = |size: &'static str| Entry::new(size, Some(Change::Take(size))).into();
+        let items = self.open.then(|| SIZES.into_iter().map(entry).collect());
+        let field = input::field("Size", &self.text).on_input(Change::Text);
+        Menu::new(field, "Sizes", items, Change::Close)
+            .lit(self.at)
+            .as_wide()
+            .foot("Or type another one")
+            .foot_icon(Icon::Info)
+            .into()
+    }
+
+    fn update(&mut self, change: Change) {
+        match change {
+            Change::Text(text) => {
+                self.at = SIZES.iter().position(|size| *size == text);
+                (self.text, self.open) = (text, true);
+            }
+            Change::Take(size) => size.clone_into(&mut self.text),
+            Change::Close | Change::Key(Key::Escape) => self.open = false,
+            Change::Key(Key::Down) => {
+                self.open = true;
+                self.at = Some(self.at.map_or(0, |at| (at + 1).min(SIZES.len() - 1)));
+            }
+            Change::Key(Key::Up) => self.at = self.at.map(|at| at.saturating_sub(1)),
+            Change::Key(Key::Enter) => {
+                if let Some(at) = self.at.filter(|_| self.open) {
+                    SIZES[at].clone_into(&mut self.text);
+                }
+                self.open = false;
+            }
+        }
+    }
+}
+
+/// What a key means.
+fn key(event: &Event) -> Option<Change> {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event else {
+        return None;
+    };
+    let key = match key {
+        keyboard::Key::Named(Named::ArrowUp) => Key::Up,
+        keyboard::Key::Named(Named::ArrowDown) => Key::Down,
+        keyboard::Key::Named(Named::Enter) => Key::Enter,
+        keyboard::Key::Named(Named::Escape) => Key::Escape,
+        _ => return None,
+    };
+    Some(Change::Key(key))
+}
+
+/// The keys come from what your program listens to. A field uses Escape itself, so that one always counts.
+fn keys() -> iced::Subscription<Change> {
+    iced::event::listen_with(|event, status, _| {
+        let is_free = status == iced::event::Status::Ignored;
+        key(&event).filter(|change| is_free || *change == Change::Key(Key::Escape))
+    })
+}
+```
+
+- Escape in a field also takes the keyboard out of it, as in every field of iced. Give it back if somebody should type on.
+- The number is the place in your own list, where headings and lines count, too. `None` lights nothing, and so does an entry that cannot be chosen. The submenu that such an entry is in stays open.
+- Inside of submenus say one place for each menu: `.lit([2, 0])` opens the submenu of the third entry and lights the first one in it. `.lit([2])` after that closes it again. Only another way than before does so: the same one again leaves a submenu open that the pointer has opened.
+- Another entry than before scrolls into sight. A menu that somebody scrolled stays there while only words, ticks or the state of its entries change. With `.lit_in_middle()` one that was out of sight comes into the middle, so that what stands round it shows, too.
+- With `.on_lit(message)` your program hears when the pointer goes to another entry, in the same way as a `&[usize]`. Take it over and the arrows go on from there. Say the new way at once, in the same update: when the answer comes after the pointer has gone on, it counts as one of the keyboard, scrolls the menu and closes submenus. Use `.on_lit` for each menu with submenus, because the pointer opens them, too. Without it the entry under the pointer is only paler, and the lit one stays.
+- A screen reader hears of the lit entry as of one that has the keyboard.
+- Clicks and fingers do what they always do, and a click beside the menu sends `on_close`. Only a click into the field that it stands at sets the caret there.
+
 ## Settings
 
 | Call | What it does |
@@ -177,6 +283,12 @@ With `.asks(true)` the menu takes no click and no finger for 0.4 seconds after i
 | `.on_type(typed, message)` | Typing searches, see above. `typed` is the text so far, `message` gets a `Typed`, which `change` does with your text. |
 | `.without_ticks()` | The entry that is on has a ground of its own in place of the tick |
 | `.asks(bool)` | Takes no click for the first 0.4 seconds |
+| `.lit(way)` | Your program has the keyboard, and it is on this entry, see above |
+| `.on_lit(message)` | Gets the way to the entry that the pointer went to |
+| `.lit_in_middle()` | A lit entry that was out of sight comes into the middle |
+| `.as_wide()` | At least as wide as its button or field |
+| `.foot(words)` | A line below the entries that stays when they scroll. It has to be short, and gives way where the window is so low that no entry would show. |
+| `.foot_icon(Icon)` | A sign before the words of the foot, such as one that they explain |
 | `.pictures(Pictures)` | Makes the pictures of the entries from their numbers, see [Icons](Icons.md) |
 | `.drawn_keys()` | The keys of the entries are [drawn as keys](Drawn-keys.md) |
 | `.density(Density)` | The height of the entries, see [Distances and density](Distances-and-density.md) |

@@ -14,7 +14,7 @@ use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Event, Font, Layout, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
-    mouse, overlay, renderer,
+    mouse, overlay, renderer, touch,
 };
 
 use crate::Element;
@@ -58,6 +58,10 @@ pub(crate) struct One<'a, Message, R> {
     pub is_line: bool,
     pub enabled: bool,
     pub on: bool,
+    /// The program has the keyboard, and it is here.
+    pub lit: bool,
+    /// What to say when the pointer comes and when it goes.
+    pub hover: Option<(Message, Message)>,
     /// What its dot means.
     pub dot: Option<String>,
     pub make: Box<dyn Fn(Now) -> Face<'a, Message, R> + 'a>,
@@ -73,6 +77,8 @@ pub(crate) struct Behind<Message> {
     pub items: Option<Items<Message>>,
     /// Something of it is on.
     pub on: bool,
+    /// The program has the keyboard on something of it.
+    pub lit: bool,
     /// What the dots there mean.
     pub dot: Option<String>,
     /// So long is the button at least.
@@ -130,6 +136,8 @@ struct Kept {
     /// The places among the parts of what shows, in the order of the arrows.
     shown: Vec<usize>,
     way: goal::Way,
+    /// The part that the pointer is on, if that wants to say so.
+    over: Cell<Option<u64>>,
 }
 
 /// So many of the first ones have room, each as long as `lengths` says, with `spacing` between them: all
@@ -236,6 +244,49 @@ impl<'a, Message, R> Line<'a, Message, R> {
     }
 }
 
+impl<Message: Clone, R> Line<'_, Message, R> {
+    /// Says when the pointer or a finger comes over a part and when it leaves it.
+    fn hover(
+        &self,
+        kept: &Kept,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let to = match event {
+            Event::Mouse(mouse::Event::CursorMoved { .. })
+            | Event::Touch(touch::Event::FingerPressed { .. } | touch::Event::FingerMoved { .. }) =>
+            {
+                let mut shown = kept.shown.iter().filter(|at| **at < self.ones.len());
+                let at = shown.find(|at| cursor.is_over(layout.child(**at).bounds()));
+                let one = at.map(|at| &self.ones[*at]);
+                one.filter(|one| one.hover.is_some()).map(|one| one.name)
+            }
+            // A finger that is gone is nowhere.
+            Event::Mouse(mouse::Event::CursorLeft)
+            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
+                None
+            }
+            _ => return,
+        };
+        let from = kept.over.replace(to);
+        if from == to {
+            return;
+        }
+        let says = |name: Option<u64>| {
+            let one = self.ones.iter().find(|one| Some(one.name) == name)?;
+            one.hover.clone()
+        };
+        if let Some((_, left)) = says(from) {
+            shell.publish(left);
+        }
+        if let Some((over, _)) = says(to) {
+            shell.publish(over);
+        }
+    }
+}
+
 /// Whether the menu with this name is one of the part with that name.
 fn belongs(open: u64, name: u64) -> bool {
     open == name || open == about(name)
@@ -305,6 +356,7 @@ where
             .chain([(self.more)(Behind {
                 items: None,
                 on: false,
+                lit: false,
                 dot: None,
                 least: 0.0,
             })])
@@ -352,6 +404,7 @@ where
             (self.more)(Behind {
                 items: is_open.then(|| out().flat_map(|at| (self.ones[at].items)()).collect()),
                 on: out().any(|at| self.ones[at].on),
+                lit: out().any(|at| self.ones[at].lit),
                 dot: (!dots.is_empty()).then(|| dots.join(", ")),
                 least,
             })
@@ -497,6 +550,7 @@ where
     ) {
         self.dragged(tree, event, layout, cursor, shell);
         let kept = tree.state.downcast_ref::<Kept>();
+        self.hover(kept, event, layout, cursor, shell);
         for at in &kept.shown {
             let part = self.parts[*at].as_widget_mut();
             let (tree, place) = (&mut tree.children[*at], layout.child(*at));

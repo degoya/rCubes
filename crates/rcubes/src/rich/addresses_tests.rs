@@ -177,4 +177,46 @@ fn a_link_tells_its_address_in_plain_text() {
     block.push("b.test", &link("https://b.test"));
     let text = to_linked_text(&Document::new(vec![block]));
     assert_eq!(text, "here <https://a.test/x> or b.test");
+    // The same address, only that a sign in it is written out in the target.
+    let words = "https://a.test/\u{2764}\u{fe0f}";
+    let target = crate::rich::url::link(words).expect("a link");
+    let mut block = Block::new(Shape::default());
+    block.push(words, &link(&target));
+    assert_eq!(to_linked_text(&Document::new(vec![block])), words);
+}
+
+#[test]
+fn what_cannot_be_seen_in_an_address_is_written_out() {
+    for c in [
+        '\u{34f}',
+        '\u{115f}',
+        '\u{1160}',
+        '\u{180b}',
+        '\u{180d}',
+        '\u{180f}',
+        '\u{3164}',
+        '\u{ffa0}',
+        '\u{fe00}',
+        '\u{fe0f}',
+        '\u{e0001}',
+        '\u{e0fff}',
+        '\u{2800}',
+        '\u{17b4}',
+        '\u{17b5}',
+        '\u{fff0}',
+        '\u{1bca0}',
+        '\u{1d173}',
+        '\u{1d17a}',
+        '\u{200b}',
+    ] {
+        let link = crate::rich::url::link(&format!("https://example.org/a{c}b")).expect("a link");
+        assert!(link.is_ascii() && link.contains("/a%"), "{c:?}: {link}");
+    }
+    // Written out it is three times as long, and too long.
+    let long = format!("https://example.org/{}", "\u{fe0f}".repeat(1000));
+    let long = format!(
+        "{long}{}",
+        "a".repeat(crate::rich::url::MAX_TARGET_BYTES - long.len())
+    );
+    assert_eq!(crate::rich::url::link(&long), None);
 }

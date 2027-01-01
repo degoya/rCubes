@@ -11,14 +11,14 @@ use iced_core::{
 };
 
 use super::item::finish;
-use super::open::{Open, Pictured, Shape};
+use super::open::{Control, Foot, OnLit, Open, Pictured, Shape};
 use super::over::over;
 use super::seek::OnType;
 use super::state::{Hold, State};
 use super::{Item, REACH, Typed, is_press};
 use crate::Element;
 use crate::access::{self, Role};
-use crate::icon::Pictures;
+use crate::icon::{Glyph, Pictures};
 use crate::input::edits::menu_open;
 use crate::look;
 use crate::theme::Density;
@@ -43,6 +43,12 @@ pub struct Menu<'a, Message, Renderer = iced_widget::Renderer> {
     pictures: Option<Pictures<'a, Renderer>>,
     on_type: Option<(String, OnType<'a, Message>)>,
     asks: bool,
+    /// Where the program has the keyboard.
+    lit: Option<Vec<usize>>,
+    on_lit: Option<OnLit<'a, Message>>,
+    middle: bool,
+    wide: bool,
+    foot: Option<Foot>,
 }
 
 /// The field that a menu stands at. It keeps the keyboard and all letters.
@@ -73,6 +79,11 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
             pictures: None,
             on_type: None,
             asks: false,
+            lit: None,
+            on_lit: None,
+            middle: false,
+            wide: false,
+            foot: None,
         }
     }
 
@@ -97,6 +108,30 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
     #[cfg(feature = "ribbon")]
     pub(crate) fn below_field(mut self, typed: String, on_submit: Option<Message>) -> Self {
         self.field = Some(Field { typed, on_submit });
+        self
+    }
+
+    /// At least as wide as the control, as below a field that shows a choice. Submenus are as wide as they
+    /// need to be.
+    #[must_use]
+    pub fn as_wide(mut self) -> Self {
+        self.wide = true;
+        self
+    }
+
+    /// A line of words that stays below the entries when they scroll, such as what a sign on them means. Keep
+    /// it short: without room it is shortened. Without words there is none, nor in a window so low that no
+    /// entry would show above it.
+    #[must_use]
+    pub fn foot(mut self, words: impl Into<String>) -> Self {
+        self.foot.get_or_insert_default().words = words.into();
+        self
+    }
+
+    /// A sign before the words of the [foot](Self::foot).
+    #[must_use]
+    pub fn foot_icon(mut self, icon: impl Into<Glyph>) -> Self {
+        self.foot.get_or_insert_default().sign = Some(icon.into());
         self
     }
 
@@ -152,6 +187,43 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
         self
     }
 
+    /// The program has the keyboard and says which entry that is on, by its place in `items`, where headings
+    /// and lines count, too. Inside of submenus it is one place for each menu: `[2, 0]` is the first entry in
+    /// the submenu of the third one, and opens that submenu. Nothing, as in `None`, lights none.
+    ///
+    /// The entry looks as with the keyboard of the menu, is told to whoever cannot see it, and scrolls into
+    /// sight when it is another one than before. An entry that cannot be chosen is never lit; the submenu that
+    /// it is in is open all the same.
+    ///
+    /// The menu uses no key then, as with [`look::Focus::Program`]: also Enter and Escape are up to the
+    /// program. Pointer and finger work as ever. The entry under the pointer is paler, unless
+    /// [`on_lit`](Self::on_lit) takes the light there. Where the control is a field, a click there sets the
+    /// caret and does not close the menu.
+    #[must_use]
+    pub fn lit(mut self, way: impl IntoIterator<Item = usize>) -> Self {
+        self.lit = Some(way.into_iter().collect());
+        self.look.keyboard = false;
+        self
+    }
+
+    /// Says when the pointer goes to another entry than the one that is [lit](Self::lit), in the same way, so
+    /// that the arrows go on from there. Without any it is on a heading or a line. It also comes when a
+    /// click opens a submenu. Say the new way in the same update, not after a task: when the pointer has
+    /// gone on by then, the answer counts as one of the keyboard. It scrolls, and closes what the pointer opened.
+    #[must_use]
+    pub fn on_lit(mut self, message: impl Fn(&[usize]) -> Message + 'a) -> Self {
+        self.on_lit = Some(Box::new(message));
+        self
+    }
+
+    /// A [lit](Self::lit) entry that was out of sight comes into the middle, so that what stands round it
+    /// shows, too. Else the menu scrolls no further than it has to.
+    #[must_use]
+    pub fn lit_in_middle(mut self) -> Self {
+        self.middle = true;
+        self
+    }
+
     /// The entry that is [on](super::Entry::checked) has a ground of its own in place of a tick, and there is
     /// no column for ticks. The keyboard begins on it, and Enter there sends as on any other entry. A program
     /// with a look of its own has [`look::Menu::without_ticks`] for it.
@@ -178,12 +250,14 @@ impl<'a, Message, Renderer> Menu<'a, Message, Renderer> {
     #[must_use]
     pub fn look(mut self, look: look::Menu) -> Self {
         self.look = look;
+        self.look.keyboard &= self.lit.is_none();
         self
     }
 }
 
 impl<Message, Renderer> Menu<'_, Message, Renderer> {
     fn turn(&self, state: &mut State, items: &[Item<Message>]) {
+        let before = state.signature();
         let is_new = state.turn(self.page, items);
         match &self.field {
             Some(field) if is_new => state.below(items, &field.typed),
@@ -194,6 +268,14 @@ impl<Message, Renderer> Menu<'_, Message, Renderer> {
             // Else all keys are the program's.
             Some((typed, _)) if self.look.keyboard => state.seek(items, typed),
             _ => state.seeks = false,
+        }
+        state.middle = self.middle;
+        match &self.lit {
+            Some(way) => {
+                let others = state.signature() != before;
+                state.light(items, way, self.on_lit.is_some(), others);
+            }
+            None => state.unlit(),
         }
         let since = state.asked.unwrap_or_else(crate::clock::now);
         state.asked = self.asks.then_some(since);
@@ -369,15 +451,27 @@ where
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds() + moved;
         let child = &mut tree.children[0];
+        // While the menu of a field shows, the one that the program leads waits.
+        let covers = self.lit.is_some() && menu_open(child);
         match &self.items {
-            Some(items) if state.open => {
+            Some(items) if state.open && !covers => {
                 // The menu of the field itself, for the right mouse button.
-                let edit = (self.field.is_some() && menu_open(child))
-                    .then(|| {
-                        let content = self.content.as_widget_mut();
-                        content.overlay(child, layout, renderer, viewport, moved)
-                    })
-                    .flatten();
+                let (edit, control) = if self.field.is_some() && menu_open(child) {
+                    let content = self.content.as_widget_mut();
+                    let edit = content.overlay(child, layout, renderer, viewport, moved);
+                    (edit, None)
+                } else {
+                    // A thing with a menu at the pointer has other places to click than its menu.
+                    let stands = self.lit.is_some() && self.on_open.is_none();
+                    let control = stands.then_some(Control {
+                        content: &self.content,
+                        tree: child,
+                        place: layout,
+                        moved,
+                        seen: *viewport,
+                    });
+                    (None, control)
+                };
                 let open = Open {
                     face: match state.anchor {
                         Some(anchor) => anchor + Vector::new(bounds.x, bounds.y),
@@ -392,7 +486,8 @@ where
                         in_place: false,
                         label: &self.label,
                         look: &self.look,
-                        wide: false,
+                        wide: self.wide,
+                        foot: self.foot.as_ref().filter(|foot| !foot.words.is_empty()),
                         most: None,
                         typed: None,
                         again: false,
@@ -400,12 +495,14 @@ where
                     },
                 };
                 let on_type = self.on_type.as_ref().map(|(_, on_type)| on_type);
-                let open = match (self.pictures.as_ref(), on_type) {
-                    (None, None) => overlay::Element::new(Box::new(open)),
-                    (pictures, on_type) => overlay::Element::new(Box::new(Pictured {
+                let open = match (self.pictures.as_ref(), on_type, &self.lit) {
+                    (None, None, None) => overlay::Element::new(Box::new(open)),
+                    (pictures, on_type, _) => overlay::Element::new(Box::new(Pictured {
                         open,
                         pictures,
                         on_type,
+                        on_lit: self.on_lit.as_ref().filter(|_| self.lit.is_some()),
+                        control,
                     })),
                 };
                 over(Some(open), edit, bounds)

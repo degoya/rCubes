@@ -32,6 +32,8 @@ pub struct Shortened<'a, R: Renderer> {
     /// What is told in their place when they are short.
     long: Option<String>,
     silent: bool,
+    /// Another font whose room it takes, too.
+    also: Option<Option<R::Font>>,
     shown: bool,
     as_is: bool,
     noted: Option<Rc<Cell<bool>>>,
@@ -53,6 +55,7 @@ pub fn shortened<'a, R: Renderer>(words: impl IntoFragment<'a>) -> Shortened<'a,
         words: words.into_fragment(),
         long: None,
         silent: false,
+        also: None,
         shown: false,
         as_is: false,
         noted: None,
@@ -112,6 +115,12 @@ impl<'a, R: Renderer> Shortened<'a, R> {
         self
     }
 
+    /// At least as large as its words are in this font, too, or in that of the window.
+    pub(crate) fn also_in(mut self, font: Option<R::Font>) -> Self {
+        self.also = Some(font);
+        self
+    }
+
     /// The size, from the default text size of the window.
     #[must_use]
     pub fn size(mut self, size: Size) -> Self {
@@ -160,6 +169,28 @@ impl<'a, R: Renderer> Shortened<'a, R> {
     }
 }
 
+/// How much room `words` take in this format, at most so many lines.
+fn taken<P: Paragraph>(
+    to: &mut Plain<P>,
+    format: Text<(), P::Font>,
+    words: &str,
+    cut: Cut,
+) -> iced_core::Size {
+    to.update(format.with_content(words));
+    let line = format.line_height.to_absolute(format.size).0;
+    let most = match cut {
+        Cut::Lines(lines) => line * f32::from(lines.max(1)),
+        _ => line,
+    };
+    iced_core::Size::new(to.min_width(), to.min_height().min(most))
+}
+
+fn larger(size: iced_core::Size, other: Option<iced_core::Size>) -> iced_core::Size {
+    other.map_or(size, |other| {
+        iced_core::Size::new(size.width.max(other.width), size.height.max(other.height))
+    })
+}
+
 /// What was measured last, so that a frame without a change measures nothing.
 struct State<P: Paragraph> {
     words: String,
@@ -170,6 +201,8 @@ struct State<P: Paragraph> {
     short: bool,
     room: f32,
     paragraph: Plain<P>,
+    /// The words in the other font whose room it takes, too.
+    other: Plain<P>,
 }
 
 #[cfg(test)]
@@ -197,6 +230,7 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
             short: false,
             room: 0.0,
             paragraph: Plain::default(),
+            other: Plain::default(),
         })
     }
 
@@ -224,12 +258,18 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
                 shaping: self.shaping,
                 wrapping,
             };
+            let also = self.also.map(|font| Text {
+                font: font.unwrap_or_else(|| renderer.default_font()),
+                ..format
+            });
             let paragraph = &mut state.paragraph;
             let same_words =
                 state.words == self.words && (state.cut, state.as_is) == (self.cut, self.as_is);
             // This also sees a font that was loaded later.
             if same_words && paragraph.raw().compare(format) == Difference::None {
-                return paragraph.min_bounds();
+                let other =
+                    also.map(|other| taken(&mut state.other, other, &state.whole, self.cut));
+                return larger(paragraph.min_bounds(), other);
             }
             if !same_words {
                 self.words.as_ref().clone_into(&mut state.words);
@@ -257,7 +297,8 @@ impl<Message, R: Renderer> Widget<Message, Theme, R> for Shortened<'_, R> {
             state.short = short.is_some();
             let shown = short.as_deref().unwrap_or(&state.whole);
             paragraph.update(format.with_content(shown));
-            paragraph.min_bounds()
+            let other = also.map(|other| taken(&mut state.other, other, &state.whole, self.cut));
+            larger(paragraph.min_bounds(), other)
         });
         if let Some(noted) = &self.noted {
             noted.set(state.short);

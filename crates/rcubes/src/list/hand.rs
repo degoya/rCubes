@@ -13,6 +13,7 @@ use super::cells::Remembered as Celled;
 use super::keys::{Written, leads, leads_across, leads_over};
 use super::rename::Remembered;
 use super::sort::Sort;
+use super::swipe::Goes;
 use super::top::{Told, farthest};
 use super::wheel::{NOTCH, Wheel};
 use super::{Event, List, Scrolled, Sight};
@@ -22,6 +23,8 @@ use crate::tree::Level;
 
 /// How far a finger goes before it is no tap any more.
 const FAR: f32 = 10.0;
+/// How far a key moves the columns of a wide table.
+const STEP: f32 = 48.0;
 
 /// What a built part is, to know it again in the next view.
 #[derive(Debug, Clone, PartialEq)]
@@ -60,13 +63,17 @@ pub(super) struct Press<Key> {
 pub(super) struct Touch<Key> {
     pub finger: Finger,
     pub on: Under<Key>,
-    from: Point,
-    last: Point,
+    pub from: Point,
+    pub last: Point,
     /// Where its last event was, and from there to where that is in here, less what the page around
     /// the list was scrolled.
     pub seen: Point,
     pub moved: Vector,
     pub scrolls: bool,
+    /// What it does since then.
+    pub goes: Goes,
+    /// Another one went down since, here or anywhere else. Then it swipes nothing.
+    pub joined: bool,
 }
 
 /// What a finger went down on, to tap nothing that came there since.
@@ -209,6 +216,14 @@ impl Places {
     /// Where something of the list is in the window.
     pub fn seen(&self, y: f64) -> f32 {
         (y - self.extent.offset) as f32 + self.rows.y
+    }
+}
+
+/// A row is opened, with Ctrl and Shift where that means something.
+fn opened<Key>(key: Key, with: Option<(bool, bool)>) -> Event<Key> {
+    match with {
+        Some((ctrl, shift)) => Event::OpenWith { key, ctrl, shift },
+        None => Event::Open(key),
     }
 }
 
@@ -402,6 +417,22 @@ where
         true
     }
 
+    /// Right and Left where the columns scroll, with Ctrl as far as they go. Whether it was one of them.
+    fn shifts(&self, named: Named, far: bool, shell: &mut Shell<'_, Message>) -> bool {
+        let Some(across) = self.across.as_ref().filter(|across| across.scrolls()) else {
+            return false;
+        };
+        let way = match named {
+            Named::ArrowLeft => -1.0,
+            Named::ArrowRight => 1.0,
+            _ => return false,
+        };
+        let step = if far { across.total() } else { STEP };
+        across.by(way * step);
+        shell.request_redraw();
+        true
+    }
+
     fn turned(&self, row: usize, open: bool, shell: &mut Shell<'_, Message>) -> bool {
         self.turn(row, open, shell);
         true
@@ -534,6 +565,7 @@ where
         cursor: mouse::Cursor,
         with: &mut With<'_, '_, Message, R>,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         if state.offset != state.laid.0 {
             // The program scrolled it. The rows in sight are built by the layout.
             with.shell.invalidate_layout();
@@ -543,6 +575,15 @@ where
         let places = self.places(layout.bounds(), state.laid.0);
         let cursor = self.follow(state, event, cursor, with.viewport);
         self.click_slowly(state, event, cursor, &places, with.shell);
+        if let Input::Touch(touch::Event::FingerPressed { id, .. }) = event
+            && let Some(first) = state.touch.as_mut().filter(|first| first.finger != *id)
+        {
+            first.joined = true;
+            if matches!(first.goes, Goes::Swipes(_)) {
+                first.goes = Goes::Nowhere;
+                with.shell.request_redraw();
+            }
+        }
         if let Input::Touch(touch) = event
             && (self.bar_touched(state, *touch, cursor, &places, with)
                 || self.touched(state, trees, (*touch, cursor), layout, &places, with))
@@ -868,7 +909,8 @@ where
                 let click = Click::new(at, button, before.map(|(click, _)| click));
                 state.click = Some((click, key.clone()));
                 let twice = click.is_double;
-                if twice && !ctrl && !shift && !handle {
+                let with_keys = self.opens_with(state.modifiers);
+                if twice && !ctrl && !shift && !handle && with_keys.is_none() {
                     // It may be dragged from here as after any other press.
                     state.press = Some(Press {
                         key: key.clone(),
@@ -882,25 +924,27 @@ where
                     let several = several && !(self.drags() && self.look.drag.alone);
                     let waits = several && !ctrl && !shift && self.chosen.contains(&key);
                     let waits = waits || self.look.on_release || handle;
+                    // After it is opened nothing more is told of it.
+                    let is_over = waits && twice && with_keys.is_some();
                     state.press = Some(Press {
                         key: key.clone(),
                         from: at,
                         drags: self.look.drag.any_key
                             || !state.modifiers.command() && !state.modifiers.shift(),
-                        waits,
+                        waits: waits && !is_over,
                     });
                     if handle {
                         // The next picture begins to count how long it is held.
                         state.sort.rests = None;
                         shell.request_redraw();
                     }
-                    let opens = (twice && self.look.opens_held && self.pressed.is_none())
-                        .then(|| key.clone());
+                    let opens = self.look.opens_held || with_keys.is_some();
+                    let opens = (twice && opens && self.pressed.is_none()).then(|| key.clone());
                     if !waits {
                         self.tell(Event::Click { key, ctrl, shift }, shell);
                     }
                     if let Some(key) = opens {
-                        self.tell(Event::Open(key), shell);
+                        self.tell(opened(key, with_keys), shell);
                     }
                 }
                 shell.capture_event();
@@ -918,6 +962,13 @@ where
     fn held(&self, state: &State<Key>) -> (bool, bool) {
         let held = state.modifiers;
         (self.several && held.command(), self.several && held.shift())
+    }
+
+    /// The same for a row that is opened, if the program wants to hear of it and one of them is held.
+    fn opens_with(&self, held: Modifiers) -> Option<(bool, bool)> {
+        let keys = (held.command(), held.shift());
+        let wants = self.ways.opens_with && self.pressed.is_none();
+        (wants && keys != (false, false)).then_some(keys)
     }
 
     /// The same for a click that counts when it is over. Without the look for it, it waited only
@@ -966,12 +1017,13 @@ where
         let cursor = self.chosen.cursor();
         let from = || cursor.and_then(|key| self.keys.find(key));
         let is = |named| *key == keyboard::Key::Named(named);
-        if is(Named::Enter) && !ctrl && !shift {
+        let with_keys = self.opens_with(modifiers);
+        if is(Named::Enter) && (with_keys.is_some() || !ctrl && !shift) {
             // What a filter hides is not opened unseen.
             let Some((_, key)) = from().zip(cursor) else {
                 return false;
             };
-            self.tell(Event::Open(key.clone()), shell);
+            self.tell(opened(key.clone(), with_keys), shell);
             return true;
         }
         if is(Named::ContextMenu) || (is(Named::F10) && shift) {
@@ -999,6 +1051,11 @@ where
             && !ctrl
             && !shift
             && self.steps(*named, from(), shell)
+        {
+            return true;
+        }
+        if let keyboard::Key::Named(named) = key
+            && self.shifts(*named, ctrl, shell)
         {
             return true;
         }
@@ -1030,11 +1087,13 @@ where
             }
             None => match self.tiles {
                 Some(tiles) if tiles.across => leads_across(key, from(), len, tiles.columns),
-                Some(tiles) => {
-                    let page = places.extent.page;
-                    leads_over(key, from(), (len, tiles.columns), &self.plan(), page)
+                _ => {
+                    let (plan, page) = (self.plan(), places.extent.page);
+                    match self.lines() {
+                        Some(lines) => leads_over(key, from(), len, lines, &plan, page),
+                        None => leads(key, from(), len, &plan, page),
+                    }
                 }
-                None => leads(key, from(), len, &self.plan(), places.extent.page),
             },
         };
         let to = to.map(|row| self.past_draft(row, from()));
@@ -1099,6 +1158,8 @@ where
                     seen,
                     moved: position - seen - page,
                     scrolls: false,
+                    goes: Goes::Along,
+                    joined: false,
                 });
                 true
             }
@@ -1111,8 +1172,22 @@ where
                 }
                 let position = at.unwrap_or(touch.last);
                 let way = position - touch.from;
-                touch.scrolls |= way.x.hypot(way.y) >= FAR;
-                if touch.scrolls {
+                if !touch.scrolls && way.x.hypot(way.y) >= FAR {
+                    touch.scrolls = true;
+                    touch.goes = match self.goes(touch.on.as_ref(), way) {
+                        Goes::Swipes(_) if touch.joined => Goes::Nowhere,
+                        goes => goes,
+                    };
+                }
+                if matches!(touch.goes, Goes::Swipes(_)) {
+                    touch.last = position;
+                } else if touch.goes == Goes::Across {
+                    let by = touch.last.x - position.x;
+                    touch.last = position;
+                    if let Some(across) = &self.across {
+                        across.by(by);
+                    }
+                } else if touch.goes == Goes::Along && touch.scrolls {
                     // From where it went down, or the rows would lag behind the finger.
                     let y = if self.is_across() {
                         position.x - touch.last.x
@@ -1132,6 +1207,11 @@ where
                 };
                 if state.sort.carried.is_some() {
                     return self.drop(state, cursor, places, with.shell);
+                }
+                if let Goes::Swipes(side) = touch.goes {
+                    let way = at.unwrap_or(touch.last) - touch.from;
+                    self.swiped(state, &touch, (side, way), layout, with.shell);
+                    return true;
                 }
                 let now = self.under(places, touch.from);
                 let same = match (&touch.on, &now) {

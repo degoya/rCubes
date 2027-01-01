@@ -58,7 +58,8 @@ pub struct Dialog<'a, Message, Renderer = iced_widget::Renderer> {
     pub(super) whole: Option<Option<Message>>,
     head: Option<Element<'a, Message, Renderer>>,
     fixed: bool,
-    fills: bool,
+    /// As high as the window lets it, and as wide.
+    fills: (bool, bool),
     look: look::Dialog,
 }
 
@@ -82,7 +83,7 @@ pub fn dialog<'a, Message, R>(
         whole: None,
         head: None,
         fixed: false,
-        fills: false,
+        fills: (false, false),
         look: look::Dialog::default(),
     }
 }
@@ -160,7 +161,15 @@ impl<'a, Message, R> Dialog<'a, Message, R> {
     /// [`fixed`](Self::fixed) then and can fill the height, too.
     #[must_use]
     pub fn fills(mut self) -> Self {
-        (self.fixed, self.fills) = (true, true);
+        (self.fixed, self.fills) = (true, (true, true));
+        self
+    }
+
+    /// As high as the window lets it and no wider than its [`width`](Self::width), for a long list. The
+    /// content is [`fixed`](Self::fixed) then and can fill the height.
+    #[must_use]
+    pub fn fills_height(mut self) -> Self {
+        (self.fixed, self.fills.0) = (true, true);
         self
     }
 
@@ -224,11 +233,8 @@ where
             .into()
         });
         let ring = if dialog.fixed { 0.0 } else { RING };
-        let height = if dialog.fills {
-            Length::Fill
-        } else {
-            Length::Shrink
-        };
+        let (fills, wide) = dialog.fills;
+        let height = if fills { Length::Fill } else { Length::Shrink };
         let content = Container::new(dialog.content)
             .padding(ring)
             .width(Length::Fill)
@@ -249,7 +255,7 @@ where
         });
         let mut buttons = dialog.buttons.density(dialog.density);
         buttons.looks = look.buttons;
-        let (spacing, fills) = (look.spacing, dialog.fills);
+        let spacing = look.spacing;
         let card = Placed {
             parts: vec![
                 title,
@@ -265,7 +271,7 @@ where
         };
         let card = Container::new(Self::new(card))
             .padding(look.padding)
-            .max_width(if fills { f32::INFINITY } else { dialog.width })
+            .max_width(if wide { f32::INFINITY } else { dialog.width })
             .style(move |theme| look.card.style(theme, ()));
         let behind = move |card: Self| {
             let whole = Container::new(card)
@@ -405,6 +411,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let pressed = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonPressed(_))

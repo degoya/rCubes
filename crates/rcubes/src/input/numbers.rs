@@ -10,7 +10,8 @@ use super::steps::Steps;
 pub struct Separators {
     /// Between the whole and its parts.
     pub point: char,
-    /// Between thousands. Spaces of every kind are read there in every language.
+    /// Between thousands. Spaces of every kind are read there in every language, and for an apostrophe both the
+    /// straight and the curly one.
     pub group: char,
 }
 
@@ -32,6 +33,16 @@ impl Separators {
     };
     /// 1.234,5
     pub const SPANISH: Self = Self::GERMAN;
+    /// 1'234.5, as German is written in Switzerland.
+    pub const SWISS: Self = Self {
+        point: '.',
+        group: '\'',
+    };
+
+    fn is_group(self, sign: char) -> bool {
+        let both = ['\'', '\u{2019}'];
+        sign == self.group || (both.contains(&sign) && both.contains(&self.group))
+    }
 }
 
 /// What is wrong with a text that should be a number. The program has the words for it.
@@ -142,12 +153,13 @@ impl<'a> Numbers<'a> {
     }
 
     fn parse(&self, text: &str) -> Result<f64, NumberError> {
-        let Separators { point, group } = self.separators;
+        let point = self.separators.point;
         let text = text.trim();
         let ends = |sign: char| {
             !(sign.is_ascii_digit()
                 || sign.is_whitespace()
-                || ['+', '-', '−', point, group].contains(&sign))
+                || ['+', '-', '−', point].contains(&sign)
+                || self.separators.is_group(sign))
         };
         let (number, unit) = text.split_at(text.find(ends).unwrap_or(text.len()));
         if !unit.is_empty() && !self.units.contains(&unit) {
@@ -160,7 +172,7 @@ impl<'a> Numbers<'a> {
         if whole.is_empty() && parts.is_empty() {
             return Err(NumberError::Unfinished);
         }
-        let whole = without_groups(whole, group).ok_or(NumberError::Unreadable)?;
+        let whole = without_groups(whole, self.separators).ok_or(NumberError::Unreadable)?;
         let digits = |text: &str| text.bytes().all(|digit| digit.is_ascii_digit());
         if !digits(&whole) || !digits(parts) {
             return Err(NumberError::Unreadable);
@@ -173,13 +185,13 @@ impl<'a> Numbers<'a> {
 }
 
 /// Takes away the signs between thousands, if they are all of one kind and where they belong.
-fn without_groups(whole: &str, group: char) -> Option<String> {
+fn without_groups(whole: &str, separators: Separators) -> Option<String> {
     let spaces = whole.contains(char::is_whitespace);
     let between = |sign: char| {
         if spaces {
             sign.is_whitespace()
         } else {
-            sign == group
+            separators.is_group(sign)
         }
     };
     let mut groups = whole.split(between);
@@ -203,6 +215,30 @@ mod tests {
     const FRENCH: Numbers = Numbers::new(Separators::FRENCH).units(&["Go", "GB"]);
     const SPANISH: Numbers = Numbers::new(Separators::SPANISH).units(&["GB"]);
     const ALL: [Numbers; 4] = [ENGLISH, GERMAN, FRENCH, SPANISH];
+
+    #[test]
+    fn swiss_numbers_have_either_apostrophe() {
+        let swiss = Numbers::new(Separators::SWISS);
+        for (text, wanted) in [
+            ("1'500.25", Ok(1500.25)),
+            ("1\u{2019}500.25", Ok(1500.25)),
+            ("1'234'567", Ok(1_234_567.0)),
+            ("1 500.25", Ok(1500.25)),
+            ("1.500", Ok(1.5)),
+            ("1,500", Err(Unreadable)),
+            ("1'50", Err(Unreadable)),
+        ] {
+            assert_eq!(swiss.read(text), wanted, "{text}");
+        }
+        let curly = Separators {
+            group: '\u{2019}',
+            ..Separators::SWISS
+        };
+        assert_eq!(Numbers::new(curly).read("1'500"), Ok(1500.0));
+        // Where it is no sign of the language it stays none.
+        assert_eq!(ENGLISH.read("1'500"), Err(Unreadable));
+        assert_eq!(FRENCH.read("1'500"), Err(Unreadable));
+    }
 
     #[test]
     fn numbers_are_read_as_the_language_writes_them() {

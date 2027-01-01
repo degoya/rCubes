@@ -9,7 +9,7 @@ A picture to look at. It fits into its room, or somebody enlarges it and moves i
 iced needs its own pictures for it, and a program without any need not build them. So it is a feature:
 
 ```toml
-rcubes = { version = "0.8", features = ["image"] }
+rcubes = { version = "0.9", features = ["image"] }
 ```
 
 ```rust

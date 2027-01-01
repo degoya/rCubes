@@ -45,6 +45,7 @@ pages! {
     calendar "Calendar",
     slider "Slider",
     range "Range",
+    stars "Stars",
     knob "Knob",
     colour_picker "Colour-picker",
     fonts "Font",
@@ -62,8 +63,10 @@ pages! {
     chips_in_a_line "Chips-in-a-line",
     filters "Filter-bar",
     palette "Command-palette",
+    signs "Signs",
     list "List",
     table "Table",
+    wide_table "Wide-table",
     choosing_columns "Choosing-columns",
     moving "Moving-rows",
     tree "Tree",
@@ -94,6 +97,8 @@ pages! {
     board "Board",
     shortcut "Shortcut",
     drawn_keys "Drawn-keys",
+    commands "Commands",
+    undo "Undo",
     message_bar "Message-bar",
     toasts "Toasts",
     progress "Progress",
@@ -126,6 +131,8 @@ pages! {
     geometry "Remembering-a-window",
     testing "Testing",
     looks "Look-of-your-program",
+    person "Person",
+    words "Ready-words",
 }
 
 /// What is held together with the letter of a control. A test that takes Alt is red on a Mac.
@@ -348,6 +355,7 @@ fn every_public_block_has_a_page() {
         "board",
         "chart",
         "chips",
+        "command",
         "data",
         "date",
         "dock",
@@ -367,6 +375,7 @@ fn every_public_block_has_a_page() {
         "pairs",
         "panels",
         "path",
+        "person",
         "pick",
         "print",
         "properties",
@@ -374,6 +383,7 @@ fn every_public_block_has_a_page() {
         "ribbon",
         "sections",
         "shortcut",
+        "signs",
         "status",
         "system",
         "table",
@@ -384,7 +394,9 @@ fn every_public_block_has_a_page() {
         "title",
         "toolbar",
         "tree",
+        "undo",
         "wave",
+        "words",
     ] {
         let file = root().join(format!("crates/rcubes/src/{module}.rs"));
         let source = fs::read_to_string(file).expect("a module");

@@ -3,6 +3,7 @@
 //! What is chosen, the keys, the wheel and the finger are those of a [`List`], and only the lines in
 //! sight are built.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use iced_core::widget::Id;
@@ -11,7 +12,7 @@ use iced_widget::responsive;
 
 use crate::Element;
 use crate::list::{
-    Chosen, Event, Group, Keys, List, Restyle, Room, Scrolled, Sight, Tiled, Top, Ways,
+    Chosen, Event, Group, Keys, Lines, List, Restyle, Room, Scrolled, Sight, Tiled, Top, Ways,
 };
 use crate::look::{self, RowStatus, RowStyle};
 
@@ -30,7 +31,9 @@ pub struct Tiles<'a, Key, Message, Renderer = iced_widget::Renderer> {
     name: Name<'a>,
     tile: Build<'a, (usize, f32), Message, Renderer>,
     empty: Option<Build<'a, (), Message, Renderer>>,
-    on_event: Option<Tell<'a, Event<Key>, Message>>,
+    on_event: Option<Tell<'a, Event<Key>, Option<Message>>>,
+    groups: Rc<[Group]>,
+    heading: Option<Build<'a, usize, Message, Renderer>>,
     on_sight: Option<Tell<'a, Sight, Message>>,
     on_scroll: Option<Tell<'a, Scrolled, Message>>,
     by_dots: bool,
@@ -53,9 +56,15 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
         name: impl Fn(usize) -> String + 'a,
         tile: impl Fn(usize, f32) -> Element<'a, Message, Renderer> + 'a,
     ) -> Self {
+        let all = Group {
+            start: 0,
+            len: keys.len(),
+        };
         Self {
             label: label.into(),
             keys,
+            groups: vec![all].into(),
+            heading: None,
             chosen,
             name: Rc::new(name),
             tile: Rc::new(move |(at, width)| tile(at, width)),
@@ -77,7 +86,42 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
     /// What is sent when somebody does something. Without it the tiles only show and scroll.
     #[must_use]
     pub fn on_event(mut self, on_event: impl Fn(Event<Key>) -> Message + 'a) -> Self {
+        self.on_event = Some(Rc::new(move |event| Some(on_event(event))));
+        self
+    }
+
+    /// As [`List::on_event_maybe`]: an event may also give no message.
+    #[must_use]
+    pub fn on_event_maybe(mut self, on_event: impl Fn(Event<Key>) -> Option<Message> + 'a) -> Self {
         self.on_event = Some(Rc::new(on_event));
+        self
+    }
+
+    /// As [`List::opens_with_keys`].
+    #[must_use]
+    pub fn opens_with_keys(mut self) -> Self {
+        self.ways.opens_with = true;
+        self
+    }
+
+    /// While this is set the tile of the cursor is the one with the keyboard, because a field above leads
+    /// through them.
+    pub(crate) fn led(mut self, led: Rc<Cell<bool>>) -> Self {
+        self.ways.led = Some(led);
+        self
+    }
+
+    /// The tiles stand in these groups, each below a heading and on lines of its own, as
+    /// [`List::groups`]. The arrows go from one group into the next. A heading is as high as the look of
+    /// the list says, and [`look::Tiles::lead`] has no meaning then.
+    #[must_use]
+    pub fn groups(
+        mut self,
+        groups: impl Into<Rc<[Group]>>,
+        heading: impl Fn(usize) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        self.groups = groups.into();
+        self.heading = Some(Rc::new(heading));
         self
     }
 
@@ -202,8 +246,7 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
     {
         let mut look = self.look.clone();
         look.whole_rows = false;
-        let taken = 2.0 * look.padding.1 + look.bar.room();
-        let (columns, width) = self.shape.fit((size.width - taken).max(1.0));
+        let (columns, width) = fit(&look, &self.shape, size.width);
         let line = width + self.shape.more + self.shape.gap;
         if self.ways.top.is_none() {
             // Three lines at once would be more than a page.
@@ -218,12 +261,14 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
             move |at| name(at),
             move |at| tile((at, inside)),
         );
-        let lines = Group {
-            start: 0,
-            len: self.keys.len().div_ceil(columns),
-        };
         list = list.look(look).heights(line);
-        list.groups = vec![lines].into();
+        // Without a group there is no heading, and what stands there without tiles has the room.
+        let heading = self.heading.clone();
+        if let Some(heading) = heading.filter(|_| !self.groups.is_empty()) {
+            list = list.groups(Vec::new(), move |group| heading(group));
+        }
+        list.groups = Lines::of(&self.groups, columns).into();
+        list.tiled = Some(Rc::clone(&self.groups));
         list.tiles = Some(Tiled {
             columns,
             width,
@@ -240,7 +285,7 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
             list = list.id(id.clone());
         }
         if let Some(on_event) = self.on_event.clone() {
-            list = list.on_event(move |event| on_event(event));
+            list = list.on_event_maybe(move |event| on_event(event));
         }
         if let Some(on_sight) = self.on_sight.clone() {
             list = list.on_sight(move |sight| on_sight(sight));
@@ -253,6 +298,12 @@ impl<'a, Key, Message, Renderer> Tiles<'a, Key, Message, Renderer> {
         }
         list
     }
+}
+
+/// How many tiles stand beside each other in this width, and how wide each is.
+pub(crate) fn fit(look: &look::List, shape: &look::Tiles, width: f32) -> (usize, f32) {
+    let taken = 2.0 * look.padding.1 + look.bar.room();
+    shape.fit((width - taken).max(1.0))
 }
 
 impl<'a, Key, Message, R> From<Tiles<'a, Key, Message, R>> for Element<'a, Message, R>

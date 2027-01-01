@@ -200,7 +200,7 @@ struct State<P, H: Highlighter> {
     caret: Place,
     /// Where the caret is on the page around, after it moved.
     spot: Option<Rectangle>,
-    click: Option<mouse::Click>,
+    click: Option<crate::clock::Click>,
     mark: Option<Mark>,
     tap: Option<Tap>,
     preedit: Option<input_method::Preedit>,
@@ -495,7 +495,7 @@ impl<Message, H: Highlighter> Pane<'_, Message, H> {
     ) {
         state.focus();
         let place = self.place_at(state, places, at);
-        let click = mouse::Click::new(at, Button::Left, state.click);
+        let click = crate::clock::Click::new(at, Button::Left, state.click);
         let by = match on {
             On::Number => click::Kind::Triple,
             On::Text => click.kind(),
@@ -910,6 +910,7 @@ where
         shell: &mut Shell<'_, Message>,
         _: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State<R::Paragraph, H>>();
         let bounds = layout.bounds();
         let places = self.places(state, bounds);

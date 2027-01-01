@@ -90,6 +90,15 @@ pub(super) fn fit(wishes: &[Wish], room: f32, gap: f32) -> Vec<(usize, f32)> {
     }
 }
 
+/// The room in which no column has to give way.
+pub(super) fn needed(wishes: &[Wish], gap: f32) -> f32 {
+    let widths = wishes.iter().map(|wish| match wish.width {
+        Width::Fixed { now, .. } => now,
+        Width::Rest { least, .. } => least,
+    });
+    widths.sum::<f32>() + gap * wishes.len().saturating_sub(1) as f32
+}
+
 fn widths(wishes: &[Wish], shown: &[usize], free: f32) -> Vec<(usize, f32)> {
     let (mut fixed, mut slack, mut shares, mut rest) = (0.0, 0.0, 0.0, 0.0);
     for at in shown {

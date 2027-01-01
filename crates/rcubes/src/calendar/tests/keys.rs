@@ -262,3 +262,18 @@ fn measure() {
         }
     }
 }
+
+#[test]
+fn the_comma_of_the_keypad_deletes_nothing() {
+    let mut rig = rig(App::new(View::Week));
+    rig.named(Named::Tab);
+    rig.named(Named::Tab);
+    rig.named(Named::Space);
+    said(&mut rig);
+    for event in crate::focus::keypad::num_lock(Named::Delete, ",") {
+        rig.send(event);
+    }
+    assert!(said(&mut rig).is_empty());
+    rig.named(Named::Delete);
+    assert!(matches!(said(&mut rig)[..], [Event::Delete(_)]));
+}

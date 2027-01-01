@@ -762,3 +762,13 @@ fn the_field_behind_the_chips_has_the_menu() {
     rig.let_go(Button::Right);
     assert!(!is_open(&mut rig));
 }
+
+#[test]
+fn the_comma_of_the_keypad_takes_no_chip_out() {
+    let mut rig = rig(&THREE, "");
+    rig.named(Named::ArrowLeft);
+    for event in crate::focus::keypad::num_lock(Named::Delete, ",") {
+        rig.send(event);
+    }
+    assert_eq!(rig.app.labels, THREE);
+}

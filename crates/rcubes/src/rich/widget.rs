@@ -122,7 +122,7 @@ struct State {
     held: Option<Held>,
     /// When it was pulled beyond the edge last.
     pulled: Option<Instant>,
-    click: Option<mouse::Click>,
+    click: Option<crate::clock::Click>,
     tap: Option<Tap>,
     preedit: Option<input_method::Preedit>,
     caret: Pos,
@@ -425,7 +425,7 @@ impl<Message, R> Pane<'_, Message, R> {
             self.act(Action::Column { at: place, extend }, shell);
             return;
         }
-        let click = mouse::Click::new(at, Button::Left, state.click);
+        let click = crate::clock::Click::new(at, Button::Left, state.click);
         state.click = Some(click);
         let action = match click.kind() {
             click::Kind::Single => {
@@ -884,6 +884,7 @@ where
         shell: &mut Shell<'_, Message>,
         _: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         use iced_core::Event as On;
 
         let state = tree.state.downcast_mut::<State>();

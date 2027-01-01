@@ -4,9 +4,12 @@
 use std::path::Path;
 
 use iced::advanced::widget::operation::focusable::focus_next;
-use iced::keyboard::key::Named;
+use iced::keyboard::key::{Code, Named, NativeCode, Physical};
+use iced::keyboard::{self, Key, Location, Modifiers};
 use iced::widget::{container, scrollable};
-use iced::{Element, Theme};
+use iced::{Element, Event, Theme};
+use rcubes::access::{Role, tree};
+use rcubes::command::{Command, Shortcuts};
 use rcubes::focus::Window;
 use rcubes::layout::over;
 use rcubes_test::lint::{self, Rules};
@@ -77,6 +80,166 @@ fn a_page_at_rest_draws_nothing() {
         found.extend(rig.restless().map(|what| format!("{page:?}: {what}")));
     }
     nothing(&found);
+}
+
+/// With a command on a key that no block has a use for.
+fn commanded(app: &App) -> Element<'_, Message> {
+    let pause = "Pause".parse().ok();
+    let command = Command::new("Pause", Some(Message::Look(PAUSED))).also(pause);
+    Shortcuts::new(page_alone(app), [&command]).into()
+}
+
+/// No look has this number.
+const PAUSED: usize = 1_000;
+
+/// Whether the command answers its key now.
+fn answers(rig: &mut Rig<App, Message>) -> bool {
+    let key = Key::Named(Named::Pause);
+    let messages = rig.ask(Event::Keyboard(keyboard::Event::KeyPressed {
+        key: key.clone(),
+        modified_key: key,
+        physical_key: Physical::Code(Code::Pause),
+        location: Location::Standard,
+        modifiers: Modifiers::empty(),
+        text: None,
+        repeat: false,
+    }));
+    let is_it = |message: &Message| matches!(message, Message::Look(PAUSED));
+    messages.iter().any(is_it)
+}
+
+/// What has the keyboard, and where it is.
+fn focused(rig: &mut Rig<App, Message>) -> Vec<(Role, String, [i32; 2])> {
+    let all = rig.result(tree()).unwrap_or_default().into_iter();
+    let all = all.filter(|node| node.focused);
+    all.map(|node| {
+        let at = [node.bounds.x, node.bounds.y].map(|at| at.round() as i32);
+        (node.info.role, node.info.label, at)
+    })
+    .collect()
+}
+
+/// The selects that are a field: somebody writes a part of the name.
+const SEARCHED: [&str; 4] = ["Days", "Font", "Time zone", "Command"];
+
+/// Only where somebody can write do the shortcuts of commands without Ctrl rest. So each control that takes
+/// the keyboard and no text has to say so, or it counts as a text field.
+#[test]
+fn only_text_fields_keep_the_keys_from_commands() {
+    let (mut found, mut met) = (Vec::new(), Vec::new());
+    for page in Page::ALL {
+        let (mut rig, _) = rig(page, (0, 0), commanded);
+        let mut seen = Vec::new();
+        // In an editor Tab may write, and nothing comes round.
+        for _ in 0..100 {
+            rig.named(Named::Tab);
+            let now = focused(&mut rig);
+            if now.is_empty() || seen.contains(&now) {
+                break;
+            }
+            let writes = now.iter().any(|(role, label, _)| match role {
+                Role::Field => true,
+                Role::Select => SEARCHED.contains(&label.as_str()),
+                _ => false,
+            });
+            if answers(&mut rig) == writes {
+                found.push(format!("{page:?}: {now:?}"));
+            }
+            met.extend(now.iter().map(|(role, ..)| *role));
+            seen.push(now);
+        }
+    }
+    nothing(&found);
+    for role in [
+        Role::Column,
+        Role::Field,
+        Role::GridCell,
+        Role::Group,
+        Role::List,
+        Role::ListItem,
+        Role::Select,
+        Role::Slider,
+        Role::Splitter,
+        Role::Tab,
+    ] {
+        assert!(met.contains(&role), "no page has a {role:?}");
+    }
+}
+
+/// A key of the keypad while Num Lock is on: as Linux tells it, and as Windows does.
+fn keypad(key: Key, written: &str) -> Event {
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        modified_key: Key::Character(written.into()),
+        physical_key: Physical::Unidentified(NativeCode::Unidentified),
+        location: Location::Numpad,
+        modifiers: Modifiers::empty(),
+        text: Some(written.into()),
+        repeat: false,
+    })
+}
+
+/// Goes with Tab through a page in two windows and presses the key at every stop, as Linux tells it and as
+/// Windows does. Says where that is not the same, and how many stops there were.
+fn two_keypads(page: Page, named: Named, written: &str) -> (Vec<String>, usize) {
+    let mut found = Vec::new();
+    let mut seen = Vec::new();
+    let mut linux = rig(page, (0, 0), page_alone).0;
+    let mut windows = rig(page, (0, 0), page_alone).0;
+    let press = |rig: &mut Rig<App, Message>, key| {
+        let said = rig.ask(keypad(key, written));
+        let words = format!("{said:?}");
+        rig.carry_out(said);
+        words
+    };
+    for _ in 0..100 {
+        linux.named(Named::Tab);
+        windows.named(Named::Tab);
+        let (now, other) = (focused(&mut linux), focused(&mut windows));
+        if now != other {
+            found.push(format!(
+                "{page:?}: {named:?} led to {now:?}, not to {other:?}"
+            ));
+            break;
+        }
+        if now.is_empty() || seen.contains(&now) {
+            break;
+        }
+        let said = press(&mut linux, Key::Named(named));
+        if said != press(&mut windows, Key::Character(written.into())) {
+            found.push(format!("{page:?}: {named:?} at {now:?} said {said}"));
+        }
+        seen.push(now);
+    }
+    (found, seen.len())
+}
+
+/// Linux calls a key of the keypad `Delete` or `ArrowUp` also when it writes, and no block may take it for
+/// that.
+#[test]
+fn the_keypad_writes_and_neither_deletes_nor_leads_anywhere() {
+    let keys = [
+        (Named::Delete, ","),
+        (Named::Home, "7"),
+        (Named::ArrowUp, "8"),
+        (Named::ArrowLeft, "4"),
+        (Named::PageDown, "3"),
+    ];
+    let (mut found, mut count) = (Vec::new(), 0);
+    std::thread::scope(|scope| {
+        let all = keys.map(|(named, written)| {
+            scope.spawn(move || Page::ALL.map(|page| two_keypads(page, named, written)))
+        });
+        for (bad, stops) in all
+            .into_iter()
+            .flat_map(|key| key.join().expect("no panic"))
+        {
+            found.extend(bad);
+            count += stops;
+        }
+    });
+    nothing(&found);
+    assert!(count > 500, "only {count} stops");
 }
 
 #[test]

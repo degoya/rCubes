@@ -89,6 +89,9 @@ pub struct Menu {
     pub(crate) text: Option<Pixels>,
     pub(crate) font: Option<Font>,
     pub(crate) heading: (Option<Pixels>, Option<Font>),
+    pub(crate) heading_height: Option<f32>,
+    pub(crate) foot: (Option<f32>, Option<Pixels>),
+    pub(crate) hovered: Option<Paint<(), Color>>,
     pub(crate) icon: (Option<Pixels>, f32),
     pub(crate) keys: f32,
     pub(crate) keys_text: Option<Pixels>,
@@ -136,6 +139,9 @@ impl Menu {
             text: None,
             font: None,
             heading: (None, None),
+            heading_height: None,
+            foot: (None, None),
+            hovered: None,
             icon: (None, space::SMALL),
             keys: space::LARGE,
             keys_text: None,
@@ -229,6 +235,31 @@ impl Menu {
     #[must_use]
     pub fn heading(mut self, size: impl Into<Pixels>, font: Font) -> Self {
         self.heading = (Some(size.into()), Some(font));
+        self
+    }
+
+    /// How high the words above a part are, else as an entry. Larger words make it higher.
+    #[must_use]
+    pub fn heading_height(mut self, height: f32) -> Self {
+        self.heading_height = Some(height);
+        self
+    }
+
+    /// How high the [foot](crate::float::Menu::foot) is, else as an entry, and the size of its words, else a
+    /// little smaller than those of the entries. Larger words make it higher. It has the colours of the line
+    /// and of the keys.
+    #[must_use]
+    pub fn foot(mut self, height: f32, text: impl Into<Pixels>) -> Self {
+        self.foot = (Some(height), Some(text.into()));
+        self
+    }
+
+    /// The ground of the entry that the pointer is on, to tell it from the one that the keyboard is on, such
+    /// as a paler one. Its words are those of any other entry, so they have to be read on it. Without this
+    /// both have the same ground, [`MenuStyle::lit`].
+    #[must_use]
+    pub fn hovered(mut self, ground: impl Fn(&Theme) -> Color + 'static) -> Self {
+        self.hovered = Some(Paint::new(move |theme, ()| ground(theme)));
         self
     }
 

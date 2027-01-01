@@ -502,6 +502,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let kept = tree.state.downcast_mut::<Kept>();
         if self.valid(self.state) != self.state && !std::mem::replace(&mut kept.told, true) {
             // It would open again as soon as it can.
@@ -722,6 +723,7 @@ impl<Message: Clone> Above<'_, '_, Message> {
                 look: &self.bar.look.menu,
                 wide: false,
                 most: None,
+                foot: None,
                 typed: None,
                 stands: self.bar.look.stands,
                 in_place: self.bar.in_place,
@@ -872,6 +874,7 @@ where
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let titles = (&self.bar.titles[..], self.bar.lead);
         let kept = self.kept.get_mut();
         if !kept.now.is_active() {

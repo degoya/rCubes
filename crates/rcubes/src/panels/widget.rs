@@ -580,7 +580,7 @@ where
             }
             let grip = head_of(place);
             if takes_keys {
-                operation.focusable(None, grip, hand);
+                crate::focus::no_text(operation, None, grip, hand);
             }
             let info = Info {
                 role: Role::Group,
@@ -608,6 +608,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State<Key>>();
         let room = layout.bounds().size();
         let origin = layout.bounds().position();

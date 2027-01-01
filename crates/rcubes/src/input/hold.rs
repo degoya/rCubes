@@ -171,6 +171,7 @@ impl<Message, R: iced_core::Renderer> Widget<Message, Theme, R> for Hold<'_, Mes
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let child = &mut tree.children[0];
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();

@@ -10,7 +10,7 @@ use iced_core::{Point, Rectangle, Shell, Theme, clipboard, renderer};
 
 use super::hand::{Places, State, With};
 use super::keys::leads;
-use super::{Event, List};
+use super::{Across, Event, List};
 use crate::access::{self, Info, Role};
 use crate::clock::Click;
 use crate::look::{self, CellStatus};
@@ -48,21 +48,31 @@ pub(crate) struct CellMode<'a, Key, Message> {
     pub copied: Rc<dyn Fn() -> Option<String> + 'a>,
     pub tell: Rc<dyn Fn(Did<Key>) -> Option<Message> + 'a>,
     pub look: look::Cells,
+    /// Where they are while some of them are scrolled to the side.
+    pub across: Option<Rc<Across>>,
 }
 
 impl<Key, Message> CellMode<'_, Key, Message> {
     /// The column at this distance from the left edge of a row, or the nearest.
     fn column_at(&self, x: f32) -> Option<usize> {
-        let ends = |(left, width): &(f32, f32)| x < left + width + self.gap / 2.0;
-        let found = self.places.iter().position(ends);
+        // Those that stay come first, as they lie above those that scroll.
+        let ends = |(at, (left, width)): (usize, &(f32, f32))| {
+            x < left + width + self.gap / 2.0 - self.moved(at)
+        };
+        let found = self.places.iter().enumerate().position(ends);
         found.or(self.places.len().checked_sub(1))
+    }
+
+    /// How far a column is moved to the left.
+    fn moved(&self, column: usize) -> f32 {
+        (self.across.as_ref()).map_or(0.0, |across| across.moved(column))
     }
 
     /// The cell with half of the gaps beside it, so that one begins where the other ends.
     fn cell(&self, column: usize, row: Rectangle) -> Rectangle {
         let (left, width) = self.places[column];
         Rectangle {
-            x: row.x + left - self.gap / 2.0,
+            x: row.x + left - self.gap / 2.0 - self.moved(column),
             width: width + self.gap,
             ..row
         }
@@ -370,6 +380,9 @@ where
         if cursor == Some(&key) {
             // It is there already, but may be out of sight.
             state.followed = None;
+            if let Some(across) = &self.across {
+                across.show(to.1);
+            }
             with.shell.invalidate_layout();
             with.shell.request_redraw();
         }
@@ -408,7 +421,7 @@ where
         renderer: &mut R,
         theme: &Theme,
         (row, is_cursor, focused): (usize, bool, bool),
-        at: Rectangle,
+        (at, seen): (Rectangle, Rectangle),
         edges: bool,
     ) {
         let Some(cells) = &self.cells else {
@@ -420,13 +433,32 @@ where
                 continue;
             }
             let style = cells.look.paint.style(theme, status);
+            let across = self.across.as_ref();
+            let window = across.filter(|across| across.is_loose(column));
+            let window = window.map(|across| across.window_in(at.x, at));
+            let mut bounds = cells.cell(column, at);
+            if let Some(window) = &window {
+                let Some(seen) = bounds.intersection(window) else {
+                    continue;
+                };
+                if !edges {
+                    bounds = seen;
+                }
+            }
             let quad = renderer::Quad {
-                bounds: cells.cell(column, at),
+                bounds,
                 border: style.border,
                 ..renderer::Quad::default()
             };
             if edges && style.border.width > 0.0 {
-                renderer.fill_quad(quad, iced_core::Color::TRANSPARENT);
+                let none = iced_core::Color::TRANSPARENT;
+                match window.and_then(|window| window.intersection(&seen)) {
+                    // Also above the cells that are cut off, which have a layer of their own.
+                    Some(window) => {
+                        renderer.with_layer(window, |renderer| renderer.fill_quad(quad, none));
+                    }
+                    None => renderer.fill_quad(quad, none),
+                }
             } else if !edges && let Some(ground) = style.ground {
                 let border = iced_core::Border {
                     width: 0.0,

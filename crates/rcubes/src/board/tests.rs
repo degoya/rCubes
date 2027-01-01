@@ -895,3 +895,14 @@ fn odd_lines_break_nothing() {
         let _ = picture(&mut rig);
     }
 }
+
+#[test]
+fn the_comma_of_the_keypad_removes_nothing() {
+    let mut rig = sketched();
+    rig.named(Named::Tab);
+    rig.click(at(150.0, 140.0));
+    for event in crate::focus::keypad::num_lock(Named::Delete, ",") {
+        rig.send(event);
+    }
+    assert_eq!(rig.app.removed, 0);
+}

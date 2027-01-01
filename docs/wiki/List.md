@@ -7,11 +7,12 @@ Rows of any content, of which several can be chosen. It builds only the rows in 
 | ![A list of nine mails. Two are chosen, a frame shows where the keyboard is, in light colours](pictures/list-light.png) | ![The same list in dark colours](pictures/list-dark.png) |
 
 ```rust
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use iced::widget::text;
 use rcubes::Element;
-use rcubes::list::{Arrows, Chosen, Event, Group, Keys, List};
+use rcubes::icon::Icon;
+use rcubes::list::{Arrows, Chosen, Event, Group, Keys, List, Side, Swipe};
 use rcubes::theme::row_height;
 
 struct Mail {
@@ -90,6 +91,45 @@ fn grouped(inbox: &Inbox, today: usize) -> Element<'_, Event<u64>> {
 
 A click on a heading sends `Event::Fold` with its number. A group with `len: 0` is folded; the rows that it hides are then not among the keys. Put a button into the heading, or the keyboard cannot fold it.
 
+## Swiping a row
+
+| Light | Dark |
+| --- | --- |
+| ![A mail under a finger: from its right edge a red strip with a bin and the word "Delete" has grown over it, in light colours](pictures/list-swiped-light.png) | ![The same in dark colours](pictures/list-swiped-dark.png) |
+
+```rust
+/// To the left a mail goes away, to the right it is kept, with a finger or with the entries of a menu.
+fn swiped(inbox: &Inbox) -> Element<'_, Event<u64>> {
+    let subject = |row: usize| inbox.mails[row].subject;
+    let name = move |row| subject(row).to_owned();
+    let row = move |row| text(subject(row)).into();
+    List::new("Inbox", inbox.keys(), &inbox.chosen, name, row)
+        .swipes(|_, side| match side {
+            Side::Left => Some(Swipe::new(Icon::Delete, "Delete").danger()),
+            Side::Right => Some(Swipe::new(Icon::Confirm, "Keep")),
+        })
+        .on_event(|event| event)
+        .into()
+}
+```
+
+A strip grows from the edge of the row while a finger goes to a side. It takes on its colour once lifting the finger does something, and only then `Event::Swiped { key, side }` comes. Back again, up or down on the way, with a second finger or when the row goes meanwhile, nothing happens. For a side that gives `None` nothing is shown. `Swipe::color` gives it a colour of its own, `look::List::swipe` a look of its own.
+
+**Offer the same without a finger.** Nobody can swipe with the keyboard, a mouse or a screen reader, and the list does not tell them about it. Put the same entries into the [menu](Menu.md) of the row, which `Event::Menu` asks for after a right click, the menu key and Shift+F10, or give each a key.
+
+## A hundred thousand rows
+
+The list builds only what is in sight. But when rows come or go above, it has to find its first row and its cursor again, and it looks through the keys for that. So does `Chosen::among`. When your program has a map from the key to the row, give it to the keys:
+
+```rust
+/// The program knows where each mail is, so the list does not have to look through all of them.
+fn found<'a>(inbox: &'a Inbox, places: &'a HashMap<u64, usize>) -> Keys<'a, u64> {
+    inbox.keys().found_by(|id| places.get(id).copied())
+}
+```
+
+A wrong answer does no harm: the list asks for the key of that row and takes the row as gone when it is another one. Ctrl+A, `Chosen::without` and the letters that lead to a row still go over the rows, once for each key press.
+
 ## Room between the rows
 
 | As usual | With 12 more |
@@ -126,7 +166,7 @@ A program with tabs may want to keep for each where its list stands, or to load 
 
 With `look::List::focus(Focus::Program)` the keys belong to the program, too.
 
-A double click with Ctrl or Shift opens a row with `look::List::opens_held`: `Event::Click`, which says what is held, comes right before `Event::Open`.
+A double click with Ctrl or Shift opens a row with `look::List::opens_held`: `Event::Click`, which says what is held, comes right before `Event::Open`. With `.opens_with_keys()` it is told at once what is held, also with Enter: `Event::OpenWith { key, ctrl, shift }` comes in place of `Event::Open` then.
 
 ## Settings
 
@@ -134,6 +174,9 @@ A double click with Ctrl or Shift opens a row with `look::List::opens_held`: `Ev
 | --- | --- |
 | `List::new(label, keys, chosen, name, row)` | The label names the list, nobody sees it. `name` gives the words of a row for the letters and for a screen reader, `row` builds it. |
 | `.on_event(message)` | What is sent. Without it the list only shows and scrolls. |
+| `.on_event_maybe(message)` | The same with a closure that gives an `Option`: an event without a message does nothing |
+| `.opens_with_keys()` | A double click and Enter with Ctrl or Shift open a row, too, and say so: `Event::OpenWith` |
+| `.swipes(swipe)` | Rows are swiped with a finger, see [above](#swiping-a-row) |
 | `.on_scroll(message)` | Tells how far it is scrolled, how high the part in sight is and how high all of it: `Scrolled` |
 | `.on_sight(message)` | Tells which rows are built, to load what they show. `Sight` has their numbers. |
 | `.groups(groups, heading)` | Headings above parts of the rows |
@@ -165,6 +208,8 @@ A double click with Ctrl or Shift opens a row with `look::List::opens_held`: `Ev
 | `Event::Toggle` | Ctrl+Space |
 | `Event::All` | Ctrl+A |
 | `Event::Open` | A double click or Enter. With `look::List::opens_held` also a double click while Ctrl or Shift is held |
+| `Event::OpenWith` | The same with Ctrl or Shift, only with `.opens_with_keys()` |
+| `Event::Swiped` | A finger swiped the row far enough and was lifted |
 | `Event::Menu` | A right click or the menu key. The row is chosen by then. |
 | `Event::Rename` | Two slow clicks, see [Renaming](Renaming.md) |
 | `Event::Fold` | A click on a heading |
@@ -195,5 +240,5 @@ On a Mac it is the command key in place of Ctrl.
 - Rows have one or two heights that are known before. Rows as high as their text are not possible yet.
 - A row that a filter hides stays chosen. `Chosen::len` counts it, `Chosen::among` leaves it out. Say how many are chosen before you delete them.
 - Pressing one of several chosen rows chooses it alone only when the button is let go. With `look::List::on_release` every click counts only then.
-- `Keys::find` and `Chosen::follow` look through the rows. Call them when something happens, not in your `view`.
+- `Keys::find` and `Chosen::follow` look through the rows, unless the keys have [`found_by`](#a-hundred-thousand-rows). Call them when something happens, not in your `view`.
 - Fingers are only tested in simulation. A finger scrolls and taps, and takes the scroll bar like the mouse; there is no menu under a resting finger yet.

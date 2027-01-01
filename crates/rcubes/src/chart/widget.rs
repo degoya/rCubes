@@ -664,7 +664,7 @@ where
         let state = tree.state.downcast_mut::<State<R>>();
         let bounds = layout.bounds();
         if self.takes_keys() {
-            operation.focusable(None, bounds, state);
+            crate::focus::no_text(operation, None, bounds, state);
         }
         let info = self.info(state.chosen);
         access::report(operation, None, bounds, &info, state.focused);
@@ -681,6 +681,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         if self.chart.bare {
             return;
         }

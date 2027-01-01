@@ -5,7 +5,7 @@ use iced_core::{
 };
 use iced_widget::scrollable;
 
-use super::{Drag, Focus, Paint};
+use super::{Drag, Focus, Paint, Swipe};
 use crate::theme::{Colors, Density, RADIUS, Role, space};
 
 /// How a row is now.
@@ -159,6 +159,7 @@ pub struct List {
     pub(crate) on_release: bool,
     pub(crate) opens_held: bool,
     pub(crate) drag: Drag,
+    pub(crate) swipe: Swipe,
     pub(crate) focus: Focus,
 }
 
@@ -303,6 +304,7 @@ impl List {
             on_release: false,
             opens_held: false,
             drag: Drag::default(),
+            swipe: Swipe::default(),
             focus: Focus::default(),
         }
     }
@@ -436,6 +438,13 @@ impl List {
     #[must_use]
     pub fn drag(mut self, drag: Drag) -> Self {
         self.drag = drag;
+        self
+    }
+
+    /// Rows that are [swiped](crate::list::List::swipes) look like this.
+    #[must_use]
+    pub fn swipe(mut self, swipe: Swipe) -> Self {
+        self.swipe = swipe;
         self
     }
 

@@ -170,6 +170,6 @@ fn window(letter: &Letter) -> Element<'_, Message> {
 - `.clear(name, message)` does not empty anything itself. Without the `focus` in the example the focus is lost, because the cross is gone.
 - The name of the cross is for the keyboard and for tests, nobody sees it.
 - With `.reveal(name)` the text is hidden again when somebody leaves the field and its button, with Escape, and when another window comes to the front. The program does not hear of it. A shown text stays out of `access`, too, and the keyboard of a tablet does not learn it.
-- A field with the focus keeps Ctrl+Z also when there is nothing left to take back. So a shortcut of your program for its own undo works when no field has the focus, or with `.undo(false)`.
+- A field with the focus keeps Ctrl+Z also when there is nothing left to take back. So a shortcut of your program for its own undo works when no field has the focus, or with `.undo(false)`. See [Undo](Undo.md).
 - Undo and the menu of the window are also in a [choice with search](Choice-with-search.md), behind [chips](Chips.md), in the number field of a [knob](Knob.md) and in the fields of a [ribbon](Ribbon.md). A panel of the ribbon that is `.led()` does not show while the menu is open.
 - For several lines take a [text area](Text-area.md).

@@ -104,6 +104,19 @@ fn look(nodes: &[Node], label: &str) -> Looks {
         .looks
 }
 
+/// The field tells only the beginning of a long text. A paragraph may end just there.
+#[test]
+fn a_text_that_ends_at_the_limit_of_what_is_told_goes_on() {
+    for letters in 998..=1001 {
+        let html = format!("<p>{}</p><p>More</p>", "a".repeat(letters));
+        let nodes = all(&mut rig_with(&html, |_| {}));
+        let value = nodes[0].info.state.value.as_deref().unwrap_or_default();
+        let told = letters.min(1000);
+        assert!(value.starts_with(&"a".repeat(told)) && value.ends_with('…'));
+        assert!(!value.contains("More"), "{letters}");
+    }
+}
+
 #[test]
 fn a_heading_says_its_level() {
     let nodes = told("<h2>Plan</h2><div>Text</div>");

@@ -551,7 +551,7 @@ where
             operation.custom(None, bounds, &mut Held);
         }
         if self.takes_keys() {
-            operation.focusable(self.id.as_ref(), bounds, state);
+            crate::focus::no_text(operation, self.id.as_ref(), bounds, state);
         }
         let mut tell = |role, label: &str, place, focused, state| {
             let info = Info {
@@ -610,6 +610,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State<Key, R::Paragraph>>();
         // For the hints: a step itself takes nothing.
         let current = state.focused.then(|| self.current(state));

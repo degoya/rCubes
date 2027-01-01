@@ -28,6 +28,7 @@
 - [Slider](Slider.md)
 - [Range](Range.md)
 - [Knob](Knob.md)
+- [Stars](Stars.md)
 - [Colour picker](Colour-picker.md)
 - [Font](Font.md)
 - [Path field](Path-field.md)
@@ -47,11 +48,13 @@
 - [Chips in a line](Chips-in-a-line.md)
 - [Filter bar](Filter-bar.md)
 - [Command palette](Command-palette.md)
+- [Signs](Signs.md)
 
 **Many things**
 
 - [List](List.md)
 - [Table](Table.md)
+- [Wide table](Wide-table.md)
 - [Choosing columns](Choosing-columns.md)
 - [Moving rows](Moving-rows.md)
 - [Tree](Tree.md)
@@ -118,6 +121,7 @@
 
 - [Text](Text.md)
 - [Icons](Icons.md)
+- [Person](Person.md)
 
 **For all blocks**
 
@@ -126,7 +130,10 @@
 - [Distances and density](Distances-and-density.md)
 - [Look of your program](Look-of-your-program.md)
 - [Keyboard and focus](Keyboard-and-focus.md)
+- [Commands](Commands.md)
+- [Undo](Undo.md)
 - [Settings of the system](System-settings.md)
+- [Ready words](Ready-words.md)
 - [Remembering a window](Remembering-a-window.md)
 - [Accessibility](Accessibility.md)
 - [Testing](Testing.md)

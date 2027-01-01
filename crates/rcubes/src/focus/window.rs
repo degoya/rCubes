@@ -88,7 +88,7 @@ pub fn within<T: Send + 'static>(
 
 /// Runs an operation over the content and over what lies above it in an overlay of iced, in this
 /// order, as iced does with the operations of a program.
-fn everywhere<Message, Renderer: iced_core::Renderer>(
+pub(super) fn everywhere<Message, Renderer: iced_core::Renderer>(
     content: &mut Element<'_, Message, Renderer>,
     tree: &mut Tree,
     (layout, window): (Layout<'_>, Size),
@@ -671,6 +671,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State>();
         let child = &mut tree.children[0];
         let content = &mut self.content;

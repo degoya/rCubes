@@ -6,6 +6,8 @@ one of Lucide for web pages, so a meaning looks the same in every program. To ad
 this script. It loads the font of the pinned state, checks it and writes the few pictures that are needed
 into icons.ttf, and the names into names.rs. That needs the network and fontTools (pip install fonttools).
 
+`star:filled` is the picture `star` without the lines inside of its outer one, so both cover the same place.
+
 --check needs neither. It only looks whether the list, the font and the code belong together.
 """
 
@@ -95,23 +97,38 @@ def load(whole, name):
 
 def font(whole, icons):
     try:
+        from copy import deepcopy
+
         from fontTools import subset
         from fontTools.ttLib import TTFont, newTable
         from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
+        from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
     except ImportError:
         raise Problem("fontTools is missing: pip install fonttools") from None
     places = json.loads(load(whole, "fonts/FluentSystemIcons-Regular.json"))
     new = TTFont(io.BytesIO(load(whole, "fonts/FluentSystemIcons-Regular.ttf")), recalcTimestamp=False)
-    glyphs = []
-    for meaning, name, _ in icons:
+    glyphs, filled = [], {}
+    for at, (meaning, name, _) in enumerate(icons):
+        name, _, way = name.partition(":")
+        if way not in ("", "filled"):
+            raise Problem(f"{meaning}: a picture is as it is or filled, not {way}")
         place = places.get(f"ic_fluent_{name}_20_regular")
         if place is None:
             raise Problem(f"{meaning}: Fluent has no icon {name}")
         glyphs.append(new.getBestCmap()[place])
+        if way:
+            filled[at] = glyphs[-1]
     options = subset.Options(layout_features=[], name_IDs=[], notdef_outline=False)
     small = subset.Subsetter(options)
     small.populate(glyphs=glyphs)
     small.subset(new)
+    for at, name in filled.items():
+        glyph, glyphs[at] = deepcopy(new["glyf"][name]), f"{name}.filled"
+        end = glyph.endPtsOfContours[0]
+        glyph.endPtsOfContours, glyph.numberOfContours = [end], 1
+        glyph.coordinates = GlyphCoordinates(glyph.coordinates[: end + 1])
+        glyph.flags = glyph.flags[: end + 1]
+        new["glyf"][glyphs[at]], new["hmtx"][glyphs[at]] = glyph, new["hmtx"][name]
     table = CmapSubtable.newSubtable(4)
     table.platformID, table.platEncID, table.language = 3, 1, 0
     table.cmap = {FIRST + at: glyph for at, glyph in enumerate(glyphs)}

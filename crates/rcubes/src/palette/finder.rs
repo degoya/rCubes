@@ -125,6 +125,8 @@ pub struct Finder<Action> {
     entries: Vec<Entry<Action>>,
     /// What each of the entries is found by.
     texts: Vec<String>,
+    /// The place of each in the list that the program gave.
+    places: Vec<usize>,
     /// Behind this one the program did the finding.
     own: usize,
     /// The entries that were found, by their number.
@@ -147,6 +149,7 @@ impl<Action> Finder<Action> {
             typed: String::new(),
             query: None,
             texts: entries.iter().map(Entry::text).collect(),
+            places: (0..entries.len()).collect(),
             own: entries.len(),
             entries,
             shown: Vec::new(),
@@ -175,7 +178,8 @@ impl<Action> Finder<Action> {
             if let Some(at) = later.position(|entry| entry.action.as_ref() == Some(action)) {
                 let moved = self.recent..=self.recent + at;
                 self.entries[moved.clone()].rotate_right(1);
-                self.texts[moved].rotate_right(1);
+                self.texts[moved.clone()].rotate_right(1);
+                self.places[moved].rotate_right(1);
                 self.recent += 1;
             }
         }
@@ -229,6 +233,18 @@ impl<Action> Finder<Action> {
     /// The entries that were found, in their order.
     pub fn found(&self) -> impl ExactSizeIterator<Item = &Entry<Action>> {
         self.shown.iter().map(|at| &self.entries[*at])
+    }
+
+    /// Where each of the found ones stands in the list that this was made of. Those that came
+    /// [behind](Self::behind) count on from its end.
+    pub fn found_places(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+        let place = |at: &usize| self.places.get(*at).copied().unwrap_or(*at);
+        self.shown.iter().map(place)
+    }
+
+    /// Which of the found ones is the chosen one.
+    pub fn chosen_at(&self) -> Option<usize> {
+        self.chosen.filter(|at| *at < self.shown.len())
     }
 
     /// The chosen one.

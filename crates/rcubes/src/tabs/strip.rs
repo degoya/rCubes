@@ -659,13 +659,12 @@ where
     Message: 'a,
     R: text::Renderer<Font = Font> + 'a,
 {
-    let mut title = shortened(tab.title.clone())
-        .cut(look.cut)
-        .shaping(match tab.fixed_to {
-            // Only then the ellipsis stands where the title was measured to end.
-            Some(_) => text::Shaping::Advanced,
-            None => look.shaping,
-        });
+    let shaping = match tab.fixed_to {
+        // Only then the ellipsis stands where the title was measured to end.
+        Some(_) => text::Shaping::Advanced,
+        None => look.shaping,
+    };
+    let mut title = shortened(tab.title.clone()).cut(look.cut).shaping(shaping);
     if let Some(words) = tab.long.take() {
         title = title.told(words);
     }
@@ -687,13 +686,14 @@ where
         })
     });
     let title: Element<'a, Message, R> = match look.chosen {
-        // The title as it is when it is chosen makes the room and is not seen.
-        Some(font) if look.steady && !chosen => {
+        // The wider one of the title as it is when it is chosen and when not makes the room and is not
+        // seen.
+        Some(font) if look.steady => {
             let mut room = shortened(tab.title.clone()).cut(look.cut).silent();
             if let Some(size) = look.text {
                 room = room.points(size);
             }
-            let room = room.shaping(look.shaping).font(font);
+            let room = room.shaping(shaping).font(font).also_in(look.font);
             let room = room.style(|_| text_color(Some(Color::TRANSPARENT)));
             iced_widget::Stack::new()
                 .push(room)
@@ -1006,7 +1006,7 @@ where
         };
         if takes_keys {
             let id = state.id.clone();
-            operation.focusable(id.as_ref(), bounds, state);
+            crate::focus::no_text(operation, id.as_ref(), bounds, state);
         }
         let chosen = self.chosen();
         access::report(
@@ -1074,6 +1074,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State<Key>>();
         // For the hints: a tab itself takes nothing. While one is dragged there are none.
         let drags = state.press.as_ref().is_some_and(|press| press.moves);
@@ -1250,6 +1251,12 @@ where
                 .tabs
                 .iter()
                 .any(|tab| tab.x + tab.width > bounds.width);
+        // A title in two fonts is cut at what is in sight and not at the layer around it.
+        let seen = if is_cut {
+            bounds.intersection(viewport).unwrap_or_default()
+        } else {
+            *viewport
+        };
         if is_cut {
             renderer.start_layer(bounds);
         }
@@ -1318,7 +1325,7 @@ where
             };
             let (face, child) = (self.parts[one].as_widget(), &tree.children[one]);
             let inner = layout.child(one);
-            face.draw(child, renderer, theme, &ink, inner, cursor, viewport);
+            face.draw(child, renderer, theme, &ink, inner, cursor, &seen);
         }
         if let Focus::Ring(ring) = self.look.focus
             && state.focused
@@ -1387,6 +1394,7 @@ where
                     look: &self.look.list,
                     wide: false,
                     most: None,
+                    foot: None,
                     typed: None,
                     again: false,
                     roles: (Role::List, Role::ListItem),

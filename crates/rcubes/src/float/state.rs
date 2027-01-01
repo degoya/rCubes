@@ -15,6 +15,10 @@ use super::{Entry, Item};
 pub(crate) struct Level {
     /// The row that the keyboard or the pointer is on.
     pub cursor: Option<usize>,
+    /// The row that a program with the keyboard has lit.
+    pub lit: Option<usize>,
+    /// The lit row, with how many there are and which entry it is, to know whether it is another one.
+    pub stands: Option<(usize, usize, Option<u64>)>,
     /// The row that comes into sight at first, while none has the cursor.
     pub near: Option<usize>,
     /// The entry whose submenu is open, which is the next level.
@@ -191,6 +195,21 @@ pub(crate) struct State {
     wanted: Vec<usize>,
     /// The keyboard begins on the entry that is on.
     pub at_ticked: bool,
+    /// The rows that a program with the keyboard has lit, one in each level. `None` when it says nothing
+    /// about them.
+    pub lit: Option<Vec<usize>>,
+    /// The way goes on into the submenu of the last of them, where nothing can be chosen.
+    pub blank: bool,
+    /// The way as the program last said it.
+    said: Vec<usize>,
+    /// Where the pointer was when the program last heard of it.
+    told: Option<Vec<usize>>,
+    /// The program has lit the row with a key, so it has the ring.
+    pub ring: bool,
+    /// A lit row that was out of sight comes into the middle.
+    pub middle: bool,
+    /// The window is too low for the foot.
+    pub low: bool,
     /// Alt is held.
     pub held: bool,
     /// The row of a submenu that somebody opened or closed in place. Whoever has the menu does it.
@@ -334,6 +353,102 @@ impl State {
         }
     }
 
+    /// Lights the rows on the way that the program says, one in each level, and opens the submenus on it.
+    /// When it is the same way as before nothing moves, unless the entries are `others` now. With `follows`
+    /// the program hears of the pointer, so only one row of a level is lit.
+    pub fn light<M>(&mut self, items: &[Item<M>], way: &[usize], follows: bool, others: bool) {
+        // No key comes here.
+        self.pointer = true;
+        let (rows, blank) = along(items, way);
+        let is_new = self.lit.as_ref() != Some(&rows) || self.blank != blank;
+        if !is_new && !others {
+            return;
+        }
+        let goes = self.said != way;
+        let by_pointer = !blank && self.told.as_ref() == Some(&rows);
+        let last = (rows.len() + usize::from(blank)).saturating_sub(1);
+        if !by_pointer {
+            if is_new {
+                self.told = None;
+                self.rest = None;
+            }
+            for (at, row) in rows.iter().enumerate().take(last) {
+                let inside = self::rows(items, &self.levels, at)
+                    .and_then(|items| items.get(*row)?.entry()?.opens());
+                if let Some(inside) = inside
+                    && self.levels[at].open != Some(*row)
+                {
+                    // The pointer is where it was.
+                    let pointed = self.levels[at].cursor;
+                    self.enter(at, *row, inside);
+                    self.levels[at].cursor = pointed;
+                }
+            }
+            if is_new && self.levels.len() > last + 1 {
+                self.leave(last);
+            }
+            if follows && is_new {
+                for level in &mut self.levels {
+                    level.cursor = None;
+                }
+            }
+        }
+        for (at, row) in rows.iter().enumerate() {
+            let Some(all) = self::rows(items, &self.levels, at) else {
+                break;
+            };
+            let who = all.get(*row).and_then(Item::entry).map(Entry::who);
+            let stands = Some((*row, all.len(), who));
+            let level = &mut self.levels[at];
+            let is_other = std::mem::replace(&mut level.stands, stands) != stands;
+            // Where the keyboard goes back to an entry it comes into sight again. What only looks another
+            // way stays where somebody scrolled it.
+            level.fresh |= !by_pointer && (is_other || goes && at == last);
+        }
+        for (at, level) in self.levels.iter_mut().enumerate() {
+            level.lit = rows.get(at).copied();
+        }
+        self.ring = !by_pointer;
+        self.lit = Some(rows);
+        self.blank = blank;
+        way.clone_into(&mut self.said);
+    }
+
+    /// Whether the program has the keyboard on this row, and not only on the way through it.
+    pub fn ends(&self, at: usize, row: usize) -> bool {
+        let lit = self.lit.as_ref().filter(|_| !self.blank);
+        lit.is_some_and(|lit| at + 1 == lit.len() && self.levels[at].lit == Some(row))
+    }
+
+    /// The program lights nothing any more.
+    pub fn unlit(&mut self) {
+        if self.lit.take().is_some() {
+            self.blank = false;
+            for level in &mut self.levels {
+                level.lit = None;
+            }
+        }
+    }
+
+    /// The rows that the pointer is on, when the program has to hear of them.
+    pub fn pointed(&mut self) -> Option<Vec<usize>> {
+        let rows: Vec<_> = self.levels.iter().map_while(|level| level.cursor).collect();
+        if self.told.as_ref() == Some(&rows) {
+            return None;
+        }
+        self.told = Some(rows.clone());
+        if self.lit.as_ref() == Some(&rows) && !self.blank {
+            self.ring = false;
+            return None;
+        }
+        Some(rows)
+    }
+
+    /// Changes with the entries.
+    pub fn signature(&self) -> u64 {
+        self.signature
+    }
+
     pub fn close(&mut self) {
         *self = Self {
             pointer: self.pointer,
@@ -424,6 +539,39 @@ fn wanted<M>(mut items: &[Item<M>]) -> Vec<usize> {
         items = items[row].entry().and_then(Entry::opens).unwrap_or(&[]);
         path.push(row);
     }
+}
+
+/// The rows on a way that the program says with the places in its own lists. It ends where nothing can be
+/// chosen, and then it also says whether that is in the submenu of the last row.
+fn along<M>(mut items: &[Item<M>], way: &[usize]) -> (Vec<usize>, bool) {
+    let mut rows = Vec::new();
+    for (at, nth) in way.iter().enumerate() {
+        let found = items.iter().enumerate().find_map(|(row, item)| {
+            let entry = item.entry().filter(|entry| entry.nth == *nth)?;
+            Some((row, entry))
+        });
+        let Some((row, entry)) = found else { break };
+        if at + 1 < way.len() {
+            let Some(inside) = entry.opens() else { break };
+            items = inside;
+        }
+        rows.push(row);
+    }
+    let blank = !rows.is_empty() && rows.len() < way.len();
+    (rows, blank)
+}
+
+/// The same way as the program says it.
+pub(super) fn way<M>(mut items: &[Item<M>], rows: &[usize]) -> Vec<usize> {
+    let mut way = Vec::new();
+    for row in rows {
+        let Some(entry) = items.get(*row).and_then(Item::entry) else {
+            break;
+        };
+        way.push(entry.nth);
+        items = entry.opens().unwrap_or(&[]);
+    }
+    way
 }
 
 /// The rows of a level.

@@ -1,4 +1,5 @@
-use iced::widget::{row, text};
+use iced::Fill;
+use iced::widget::{container, mouse_area, row, text};
 use rcubes::Element;
 use rcubes::icon::Icon;
 use rcubes::list::{Arrows, Chosen, Event, Hand, Keys, List};
@@ -91,11 +92,74 @@ impl Letters {
     }
 }
 
+/// A program that has the keyboard and drags things itself.
+struct Driven {
+    /// The place that the keyboard is on.
+    keyboard: Option<usize>,
+    /// The place that the pointer is on.
+    over: Option<usize>,
+    /// The same, but a finger that is lifted leaves it here until the drop is done.
+    last: Option<usize>,
+    /// Something is on its way.
+    drags: bool,
+    /// The place where it was put.
+    put: Option<usize>,
+}
+
+#[derive(Debug, Clone)]
+enum Moves {
+    Go,
+    Over(Option<usize>),
+    Moved,
+    Drop,
+}
+
+impl Driven {
+    fn view(&self) -> Element<'_, Moves> {
+        let places = [
+            (Icon::Send, "Letters"),
+            (Icon::Calendar, "Calendar"),
+            (Icon::User, "People"),
+        ];
+        let place = |(at, (icon, name))| {
+            Place::new(icon, name, Some(Moves::Go))
+                .chosen(at == 0)
+                .lit(self.keyboard == Some(at))
+                .on_hover(Moves::Over(Some(at)), Moves::Over(None))
+                .aimed(self.drags && self.over == Some(at))
+        };
+        let rail = rail("Places", "More places", places.into_iter().enumerate().map(place));
+        // no-keyboard: it only hears the pointer. It goes round the whole window and speaks after the bar.
+        mouse_area(container(rail).width(Fill).height(Fill))
+            .on_move(|_| Moves::Moved)
+            .on_release(Moves::Drop)
+            .into()
+    }
+
+    fn update(&mut self, moves: Moves) {
+        match moves {
+            Moves::Go => {}
+            Moves::Over(place) => {
+                self.over = place;
+                // It may be a finger that is lifted, and then the drop comes next.
+                self.last = place.or(self.last);
+            }
+            Moves::Moved => self.last = self.over,
+            Moves::Drop => {
+                if std::mem::take(&mut self.drags) {
+                    self.put = self.last;
+                }
+            }
+        }
+    }
+}
+
 // Below: only for the picture and the test.
 
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::mouse::Button;
-use iced::{Point, Task};
+use iced::touch::{self, Finger};
+use iced::{Event as Input, Point, Task};
 use rcubes_test::Rig;
 
 use super::{Shoot, framed};
@@ -153,8 +217,60 @@ pub fn pictures(shoot: &mut Shoot) {
         rig.point(CALENDAR);
         rig
     });
+    shoot.all_looks("navigation-bar-driven", || {
+        let mut rig = driven();
+        rig.point(CALENDAR);
+        rig
+    });
     shoot.take("navigation-bar", || open(false));
     shoot.take("navigation-bar-names", || open(true));
+}
+
+fn driven() -> Rig<Driven, Moves> {
+    let app = Driven {
+        keyboard: Some(2),
+        over: None,
+        last: None,
+        drags: true,
+        put: None,
+    };
+    let does = |app: &mut Driven, moves| {
+        app.update(moves);
+        Task::none()
+    };
+    Rig::new(app, |app| framed(app.view()), does, (80.0, 200.0))
+}
+
+#[test]
+fn a_program_that_drags_hears_where_the_pointer_is() {
+    let mut rig = driven();
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    assert!(rig.app.drags, "no key is for the bar");
+    rig.point(CALENDAR);
+    assert_eq!(rig.app.over, Some(1));
+    rig.point(Point::new(79.0, 199.0));
+    assert_eq!(rig.app.over, None);
+}
+
+#[test]
+fn a_finger_puts_it_where_it_is_lifted() {
+    let beside = Point::new(40.0, 175.0);
+    for (to, put) in [(CALENDAR, Some(1)), (beside, None)] {
+        let mut rig = driven();
+        let id = Finger(1);
+        for position in [Point::new(40.0, 40.0), CALENDAR, to] {
+            rig.send(Input::Touch(touch::Event::FingerMoved { id, position }));
+        }
+        rig.send(Input::Touch(touch::Event::FingerLifted { id, position: to }));
+        assert_eq!((rig.app.put, rig.app.drags), (put, false));
+        assert_eq!(rig.app.over, None, "the finger is gone");
+    }
+    // The same with the mouse, which stays there.
+    let mut rig = driven();
+    rig.point(CALENDAR);
+    rig.let_go(Button::Left);
+    assert_eq!((rig.app.put, rig.app.over), (Some(1), Some(1)));
 }
 
 #[test]

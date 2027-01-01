@@ -7,11 +7,12 @@ use std::rc::Rc;
 use iced_core::widget::Id;
 use iced_core::{Element as Any, Length, Padding, Theme};
 
+use super::lines::Lines;
 use super::plan::Plan;
 use super::rename::Renamed;
 use super::{
-    CellMode, Chosen, Drafted, Event, Group, Hand, Heights, Keys, Moves, Place, Room, Scrolled,
-    Sight, Top, Ways,
+    Across, CellMode, Chosen, Drafted, Event, Group, Hand, Heights, Keys, Moves, Place, Room,
+    Scrolled, Side, Sight, Swipe, Top, Ways,
 };
 use crate::Element;
 use crate::focus::key;
@@ -85,6 +86,8 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(super) on_scroll: Option<Box<dyn Fn(Scrolled) -> Message + 'a>>,
     pub(crate) tree: Option<Levels<'a>>,
     pub(crate) tiles: Option<Tiled>,
+    /// The tiles of each group. The groups of the list itself have their lines.
+    pub(crate) tiled: Option<Rc<[Group]>>,
     pub(crate) pressed: Option<Pressed<'a>>,
     /// What is in a row or a heading keeps so far away from the scroll bar while there is one.
     pub(crate) clear: Option<f32>,
@@ -114,6 +117,10 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     /// It follows the cursor also when the list gets lower.
     pub(super) keeps_in_sight: bool,
     pub(crate) ways: Ways<'a, Message>,
+    /// The columns of a table, of which some scroll to the side.
+    pub(crate) across: Option<Rc<Across>>,
+    /// The head of that table, whose line stands beside the columns that stay.
+    pub(crate) beside: Option<look::Head>,
     /// What stands in the view now, in the order of the state's slots.
     pub(super) built: Vec<Element<'a, Message, Renderer>>,
 }
@@ -153,6 +160,7 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             on_scroll: None,
             tree: None,
             tiles: None,
+            tiled: None,
             pressed: None,
             clear: None,
             several: true,
@@ -173,6 +181,8 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             space_toggles: false,
             keeps_in_sight: false,
             ways: Ways::default(),
+            across: None,
+            beside: None,
             built: Vec::new(),
         }
     }
@@ -181,6 +191,14 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn on_event(mut self, on_event: impl Fn(Event<Key>) -> Message + 'a) -> Self {
         self.on_event = Some(Box::new(move |event| Some(on_event(event))));
+        self
+    }
+
+    /// As [`on_event`](Self::on_event), for a program that is not told of everything: an event without a message
+    /// does nothing.
+    #[must_use]
+    pub fn on_event_maybe(mut self, on_event: impl Fn(Event<Key>) -> Option<Message> + 'a) -> Self {
+        self.on_event = Some(Box::new(on_event));
         self
     }
 
@@ -253,6 +271,28 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn tells_beside(mut self) -> Self {
         self.ways.tells_beside = true;
+        self
+    }
+
+    /// A double click and Enter while Ctrl or Shift is held open a row, too, and say so:
+    /// [`Event::OpenWith`]. As ever the second click is told first, as [`Event::Click`]. Without it a list opens
+    /// nothing then, or with [`look::List::opens_held`] does not say what is held.
+    #[must_use]
+    pub fn opens_with_keys(mut self) -> Self {
+        self.ways.opens_with = true;
+        self
+    }
+
+    /// The rows can be swiped to the left and to the right with a finger. `swipe` says what that does to a row,
+    /// or `None` for a side that does nothing. While the finger goes there, a strip grows from the edge of the row
+    /// and shows it. [`Event::Swiped`] is sent only when the finger is lifted far enough away; back again, up or
+    /// down on the way, or with a second finger nothing happens.
+    ///
+    /// Nobody can swipe with a mouse or the keyboard. Offer the same in the menu of the row, which the right
+    /// button and the menu key bring, or with a key of its own.
+    #[must_use]
+    pub fn swipes(mut self, swipe: impl Fn(usize, Side) -> Option<Swipe> + 'a) -> Self {
+        self.ways.swipes = Some(Rc::new(swipe));
         self
     }
 
@@ -432,11 +472,26 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
 
     /// The line that a row stands in, which is the row itself unless they are tiles.
     pub(super) fn line_of(&self, row: usize) -> usize {
+        if let Some(lines) = self.lines() {
+            return lines.place(row).0;
+        }
         row / self.tiles.map_or(1, |tiles| tiles.columns)
+    }
+
+    /// Where tiles stand that are in groups.
+    pub(super) fn lines(&self) -> Option<Lines<'_>> {
+        Some(Lines {
+            tiles: self.tiled.as_ref()?,
+            lines: &self.groups,
+            columns: self.tiles?.columns,
+        })
     }
 
     /// The rows in a line.
     pub(super) fn rows_of(&self, line: usize) -> Range<usize> {
+        if let Some(lines) = self.lines() {
+            return lines.tiles_of(line);
+        }
         let columns = self.tiles.map_or(1, |tiles| tiles.columns);
         line * columns..((line + 1) * columns).min(self.keys.len())
     }
@@ -446,7 +501,10 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     pub(super) fn spot(&self, row: usize) -> (f32, Option<f32>, f32) {
         self.tiles.map_or((0.0, None, 0.0), |tiles| {
             let gap = if tiles.across { 0.0 } else { tiles.gap };
-            let left = (row % tiles.columns) as f32 * (tiles.width + gap);
+            let column = self
+                .lines()
+                .map_or(row % tiles.columns, |lines| lines.place(row).1);
+            let left = column as f32 * (tiles.width + gap);
             (left, Some(tiles.width), tiles.gap)
         })
     }

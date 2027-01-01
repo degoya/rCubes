@@ -420,6 +420,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let kept = tree.state.downcast_mut::<Kept>();
         if kept.list.closed.swallows(event) {
             shell.capture_event();
@@ -557,6 +558,7 @@ where
                 look: &self.list,
                 wide: true,
                 most: Some(MOST),
+                foot: None,
                 typed: None,
                 again: false,
                 roles: (Role::List, Role::ListItem),

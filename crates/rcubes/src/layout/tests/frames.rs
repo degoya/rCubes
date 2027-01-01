@@ -161,3 +161,35 @@ fn its_buttons_and_its_title_have_the_look_of_the_program() {
     assert_eq!(colors(Open::Save), [false, true, true]);
     assert_eq!(colors(Open::Delete), [true, false, true]);
 }
+
+/// A long list in a narrow dialog: as high as the window lets it, and no wider than it says.
+#[test]
+fn a_dialog_can_fill_the_height_alone() {
+    type Told = fn(Dialog<'static, Message>) -> Dialog<'static, Message>;
+    fn view(told: &Told) -> Element<'_, Message> {
+        let content = container("What it is about").height(Length::Fill);
+        let shown = told(dialog("Choose a font", content).width(300.0));
+        Window::new(over("", Some(shown))).into()
+    }
+    load_font(FONT);
+    let room = |told: Told, (width, height): (f32, f32)| {
+        let mut rig = Rig::new(told, view, |_, _| Task::none(), (width, height));
+        let nodes = nodes(&mut rig).into_iter();
+        let mut dialogs = nodes.filter(|node| node.info.role == access::Role::Dialog);
+        let bounds = dialogs.next().expect("a dialog").bounds;
+        assert!((bounds.center_x() - width / 2.0).abs() < 1.0);
+        // How far it stays from the edges of the window.
+        (bounds.width, height - bounds.height, width - bounds.width)
+    };
+    let (_, above, beside) = room(Dialog::fills, (700.0, 900.0));
+    for height in [300.0, 900.0] {
+        let (wide, left, _) = room(Dialog::fills_height, (700.0, height));
+        assert!((wide - 300.0).abs() < 0.01, "{wide}");
+        assert!((left - above).abs() < 0.01, "{left}");
+    }
+    let (_, left, narrow) = room(Dialog::fills_height, (200.0, 300.0));
+    assert!((left - above).abs() < 0.01 && (narrow - beside).abs() < 0.01);
+    // The order of the calls says nothing.
+    let (wide, ..) = room(|one| one.fills_height().fills(), (700.0, 900.0));
+    assert!(wide > 600.0, "{wide}");
+}

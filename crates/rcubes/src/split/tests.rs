@@ -774,3 +774,17 @@ fn the_buttons_at_the_border_are_walked_as_they_are_seen_and_keep_their_state() 
     rig.frame();
     assert_eq!(focused(&mut rig), "D");
 }
+
+#[test]
+fn the_keypad_moves_no_border_while_it_writes() {
+    let mut rig = rig(App::new(At::First(300.0)));
+    rig.named(Named::Tab);
+    rig.named(Named::ArrowRight);
+    for event in crate::focus::keypad::num_lock(Named::Delete, ",") {
+        rig.send(event);
+    }
+    for event in crate::focus::keypad::num_lock(Named::Home, "7") {
+        rig.send(event);
+    }
+    assert_eq!(rig.app.at.value(), 308.0);
+}

@@ -36,7 +36,10 @@ What the parts are and why. Change this file together with the structure.
 | `tree` | a list whose rows stand in each other |
 | `data` | JSON and the like: the data, what is open and typed, and a tree with two columns |
 | `tiles` | a list with several rows beside each other |
+| `signs` | emojis or symbols in groups to choose from, with a search that keeps the keyboard |
 | `brief` | a list whose rows go down and on in the next column |
+| `person` | a round picture of a person, else the first letters of the name in a colour of its own; the program reads the file |
+| `words` | feature `words`: what blocks ask for in four languages, for programs that take it. No block does |
 | `path` | where one is: the steps from the root to what is open, and what reads them from a path |
 | `tabs` | titles of pages in a row, with the list of all where they have no room |
 | `menu_bar` | the menus of a program in a row at the top of the window |
@@ -55,12 +58,14 @@ What the parts are and why. Change this file together with the structure.
 | `system` | what somebody has set in the system, as the program asks for it; only this module knows the package that reads it |
 | `geometry` | size, place and maximized of a window for the next start: when to save, and what cannot be opened |
 | `shortcut` | a shortcut as text, in words and in signs, and drawn as keys; recording one; which keys are possible next |
+| `command` | what a program can do, said once: it makes the blocks of `input`, `toolbar`, `float`, `palette` and `ribbon`, and answers the keys |
+| `undo` | the steps of a whole program with their names, and whether its data are saved. Plain logic |
 | `look` | how a block looks and behaves where a program has a look of its own, one value for each block, with the style functions of iced. Without one nothing of it runs |
 
 ## Rules for every block
 
 1. **The program keeps the state.** A block draws and reports. Only what nobody would save stays inside: focus, a drag that is going on, what the pointer is over.
-2. **No texts in the library.** The program gives them in, in its languages. A block that needs words has a parameter for each.
+2. **No texts in the library.** The program gives them in, in its languages. A block that needs words has a parameter for each. Only the feature `words` has some, off without a call for it, and no block takes them by itself.
 3. **Everything works with the keyboard**, and the focus can be seen. Colour is never the only sign.
 4. **Label, role and state** belong to every block from the start (`access`).
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
@@ -90,6 +95,8 @@ A field of iced puts its caret at the end whenever it gets the focus. So the win
 
 When a wizard shows another step, the window leads the focus into its page (`Edge::Wizard`). Only the window can do that: it knows whether an area lies above, and whether the focus is elsewhere and stays there. The heading of a page is a stop only where the page has no other one.
 
+**The shortcuts of commands come last** (`command/answer.rs`). They stand round the content, also round `focus::Window`, so a key that anything has used is captured by then. Only two things are looked up when a key belongs to a command (`focus/cover.rs`): whether an area is open that lets keys pass, such as a popover, and whether a text field has the focus, which does not capture the keys that it has just no use for. A control that says nothing counts as a text field, so that those of iced and of programs are safe. So a block that takes the focus and no text tells an operation of itself with `focus::no_text` and never with `focusable` alone; a check walks through all pages of the gallery and finds one that does not.
+
 ## Fields
 
 **A field of several lines is the editor of iced, as high as all of its text**, and `input/area/lines.rs` shows a part of it. The editor can scroll by itself, but it does not tell where it stands, keeps every turn of the wheel for itself and does not hear a finger. iced tells where the caret is only while nothing is marked. So the end that moves is measured then, counted from the last place that was known (`input/area/place.rs`). While somebody writes, the window asks once more where the caret is, because the page around a high field has to follow it, too.
@@ -105,6 +112,8 @@ With 10,000 lines a key takes 1 ms and a new width 6 ms. A program that draws wi
 **A shown password is known only to the field** (`input/beside.rs`). The program does not hear of it, so it cannot leave it open. What `access` gets says nothing of the text, and the system is told all the time that this is a secret field.
 
 **Undo goes the way of a key** (`input/past.rs`). The program owns the text, so a step is made of the text before and the one that the view shows afterwards, and whatever the program made of a key belongs to it. In a field for one line the earlier text goes into the field of iced as from the keyboard for Chinese and others (`input/edits.rs`), so the field and the program get it at once. A field for several lines has only actions (`input/area/edits.rs`): the place of the step is looked up in a copy of the text that is broken into the same lines, and the actions are tried out there first. If they lead elsewhere, the whole text is replaced.
+
+**Undo of a program keeps steps and not states** (`undo.rs`). What our programs take back are letters in folders, names of files and marks in them, so there is no state to put back, and a copy of all data for each step would be large. A step is of the program's own type and is lent out changeable, so it may also be the old data. Each state has a number that never comes again, so "saved" stays right when steps are dropped.
 
 **The window tells its fields of their menu** with an operation, because fields stand inside of other blocks that know nothing of it. Without words nothing goes through the view.
 

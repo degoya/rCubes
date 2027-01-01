@@ -9,7 +9,7 @@ use super::block::Named;
 use crate::Element;
 use crate::float::Tooltip;
 use crate::input;
-use crate::list::{CellMode, Celled, Chosen, Did, Keys, Naming, Next, Renamed};
+use crate::list::{Across, CellMode, Celled, Chosen, Did, Keys, Naming, Next, Renamed};
 use crate::look;
 
 /// Which cell has the cursor, and which are chosen: that one alone, or all between two corners.
@@ -341,6 +341,22 @@ where
         self
     }
 
+    /// The cell that has to be in sight: the one that is edited, else that of the cursor.
+    pub(super) fn shows(&self) -> Option<(Key, Of)> {
+        let edited = self.edit.as_ref();
+        let edited = edited.map(|edit| (edit.row.clone(), edit.column.clone()));
+        edited.or_else(|| {
+            Some((
+                self.choice.rows.cursor()?.clone(),
+                self.choice.column.clone()?,
+            ))
+        })
+    }
+
+    pub(super) fn is_edited(&self) -> bool {
+        self.edit.is_some()
+    }
+
     /// What a list needs of it.
     pub(super) fn mode(
         self,
@@ -348,6 +364,7 @@ where
         stands: Stands<Of>,
         gap: f32,
         named: &Named<Key>,
+        across: Option<Rc<Across>>,
     ) -> Mode<'a, Key, Message, Renderer> {
         let Self {
             choice,
@@ -449,6 +466,7 @@ where
             copied: Rc::new(copied),
             tell: Rc::new(tell),
             look,
+            across,
         };
         (mode, renamed)
     }

@@ -592,3 +592,19 @@ fn escape_leaves_a_field_of_the_program_at_once() {
     assert!(rig.app.edit.is_none() && rig.app.rows[0][0] == "n0");
     assert!(has_grid(&mut rig), "the keyboard is in the table again");
 }
+
+#[test]
+fn the_keypad_writes_into_a_cell_and_neither_clears_it_nor_leads_away() {
+    for (named, written) in [(Named::Delete, ","), (Named::ArrowDown, "2")] {
+        let mut rig = rig(5);
+        key(&mut rig, Named::ArrowDown, NONE);
+        key(&mut rig, Named::ArrowRight, NONE);
+        let before = (rig.app.rows.clone(), cursor(&rig));
+        for event in crate::focus::keypad::num_lock(named, written) {
+            rig.send(event);
+        }
+        assert_eq!((rig.app.rows.clone(), cursor(&rig)), before);
+        let typed = rig.app.edit.as_ref().map(|edit| edit.2.as_str());
+        assert_eq!(typed, Some(written));
+    }
+}

@@ -1,3 +1,4 @@
+mod led;
 mod takes;
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};
@@ -198,9 +199,13 @@ fn a_place_has_a_menu_of_its_own() {
     let at = node(&mut rig, "Empty").bounds.center();
     rig.click(at);
     assert_eq!((&*rig.app.said, rig.app.menu), (&["empty"][..], false));
-    while focused(&mut rig).as_deref() != Some("Files") {
+    for _ in 0..10 {
+        if focused(&mut rig).as_deref() == Some("Files") {
+            break;
+        }
         rig.named(Named::Tab);
     }
+    assert_eq!(focused(&mut rig).as_deref(), Some("Files"));
     rig.press(Key::Named(Named::F10), Modifiers::SHIFT);
     assert!(rig.app.menu);
 }

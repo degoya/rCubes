@@ -500,7 +500,7 @@ where
         let (bounds, id) = (layout.bounds(), self.month.id.as_ref());
         let state = tree.state.downcast_mut::<State>();
         if self.takes_focus() {
-            operation.focusable(id, bounds, state);
+            crate::focus::no_text(operation, id, bounds, state);
         }
         if state.focused && state.begun.is_some() {
             operation.custom(None, bounds, &mut Held);
@@ -559,6 +559,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();
         let within = cursor.position_over(bounds);

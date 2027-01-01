@@ -27,7 +27,9 @@ fn with_addresses(block: &Block) -> String {
         out.push_str(&block.text[at..link.place.end]);
         at = link.place.end;
         let shown = |words: &str| words.eq_ignore_ascii_case(address);
-        if !shown(words.trim()) && !shown(&format!("https://{}", words.trim())) {
+        // Words with a sign that the target has written out are the same address.
+        let is_same = crate::rich::url::link(words).is_some_and(|words| *words == *link.target);
+        if !is_same && !shown(words.trim()) && !shown(&format!("https://{}", words.trim())) {
             let _ = write!(out, " <{address}>");
         }
     }

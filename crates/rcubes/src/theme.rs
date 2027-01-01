@@ -9,7 +9,6 @@ mod design;
 mod designs;
 mod measures;
 
-#[cfg(feature = "disc")]
 pub(crate) use bridge::rgb;
 pub use colors::{Colors, EDGE, Rgb, Role, TEXT, Weak};
 pub use design::Design;

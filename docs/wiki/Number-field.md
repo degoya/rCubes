@@ -69,7 +69,7 @@ The program keeps the text and not the number, so what is half typed stays as it
 | `.read(text)` | The number, or a `NumberError` |
 | `.write(number)` | The text for a number, to fill the field. It has no signs between thousands. |
 
-`Separators` say how a language writes numbers: `Separators::ENGLISH` (1,234.5), `Separators::GERMAN` and `Separators::SPANISH` (1.234,5), `Separators::FRENCH` (1 234,5). For others fill in `point` and `group`. A space between thousands is read in each of them.
+`Separators` say how a language writes numbers: `Separators::ENGLISH` (1,234.5), `Separators::GERMAN` and `Separators::SPANISH` (1.234,5), `Separators::FRENCH` (1 234,5), `Separators::SWISS` (1'234.5). For others fill in `point` and `group`. A space between thousands is read in each of them, and for an apostrophe both the straight and the curly one.
 
 | `NumberError` | When |
 | --- | --- |

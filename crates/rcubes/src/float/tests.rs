@@ -17,7 +17,9 @@ use crate::text::shortened;
 
 mod combos;
 mod entries;
+mod foots;
 mod led;
+mod lit;
 mod menus;
 mod popovers;
 mod seeks;
@@ -25,6 +27,7 @@ mod selects;
 mod severals;
 mod suggests;
 mod tooltips;
+mod ways;
 
 fn load_icons() {
     rcubes_test::load_font(crate::icon::FONT);

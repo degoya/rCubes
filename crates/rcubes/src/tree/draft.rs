@@ -71,7 +71,7 @@ where
         let content = self.content;
         let build = move || {
             let row = behind(shape, level, None, content());
-            wrap(row.into(), shape.places(level.depth).1)
+            wrap(row.into(), shape.places(level.depth).1, None)
         };
         let drafted = Drafted {
             label: self.label,

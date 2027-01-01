@@ -631,6 +631,55 @@ fn a_steady_tab_tells_its_title_once() {
     assert_eq!(titles.count(), 1, "{texts:?}");
 }
 
+/// A title that is set in two fonts is two texts, one above the other.
+#[cfg(feature = "ribbon")]
+#[test]
+fn a_steady_title_stays_in_a_row_that_ends_at_its_edge() {
+    fn view(look: &look::Tabs) -> Element<'_, ()> {
+        let tabs = vec![Tab::new(0, "The report of the third quarter")];
+        let tabs = Tabs::new("Pages", tabs, 0, |_| ())
+            .look(look.clone())
+            .ends();
+        container(container(tabs).width(100)).padding(20).into()
+    }
+    let usual = || look::Tabs::usual(crate::theme::Density::Normal);
+    let steady = || usual().chosen_font(iced_core::Font::MONOSPACE).steady();
+    for look in [usual(), steady()] {
+        let mut rig = Rig::new(look, view, |_, ()| Task::none(), (400.0, 80.0));
+        let (size, dots) = rig.picture(&Theme::Light, 1.0);
+        let dots = dots.as_chunks::<4>().0;
+        let beside = |at: &usize| at % size.width as usize > 121;
+        let painted = (0..dots.len()).filter(beside);
+        assert_eq!(painted.filter(|at| dots[*at] != dots[0]).count(), 0);
+    }
+}
+
+/// Signs that stand closer or wider beside each other are measured as they are painted.
+#[cfg(feature = "ribbon")]
+#[test]
+fn a_steady_title_of_a_fixed_width_is_not_cut_where_it_has_room() {
+    fn view(app: &(look::Tabs, f32)) -> Element<'_, ()> {
+        let tab = Tab::new(0, "f)f)f)f)").whole("Cut off");
+        let tabs = vec![tab.cut_to(app.1, 10.0)];
+        Window::new(Tabs::new("Pages", tabs, 0, |_| ()).look(app.0.clone())).into()
+    }
+    let look = look::Tabs::usual(crate::theme::Density::Normal);
+    let font = iced_core::Font::with_name("Fira Sans");
+    let mut look = look.font(font).chosen_font(font).steady();
+    look.shaping = iced_core::text::Shaping::Basic;
+    for (width, is_cut) in [(50.0, true), (300.0, false)] {
+        let app = (look.clone(), width);
+        let mut rig = Rig::new(app, view, |_, ()| Task::none(), (400.0, 80.0));
+        rig.point(Point::new(width / 2.0, 15.0));
+        rig.frame();
+        rig.now += std::time::Duration::from_secs(1);
+        rig.frame();
+        let all = rig.result(access::tree()).unwrap_or_default();
+        let hint = all.iter().any(|node| node.info.role == Role::Tooltip);
+        assert_eq!(hint, is_cut, "{width}");
+    }
+}
+
 #[test]
 fn escape_drops_a_drag_in_a_dialog_and_leaves_it_open() {
     fn view(app: &App) -> Element<'_, Message> {
@@ -683,4 +732,19 @@ fn measure() {
             start.elapsed() / 50
         );
     }
+}
+
+#[test]
+fn the_comma_of_the_keypad_closes_no_tab() {
+    let mut rig = rig(App::default());
+    rig.named(Named::Tab);
+    for event in crate::focus::keypad::num_lock(Named::Delete, ",") {
+        rig.send(event);
+    }
+    for event in crate::focus::keypad::num_lock(Named::ArrowRight, "6") {
+        rig.send(event);
+    }
+    assert!(log(&mut rig).is_empty());
+    rig.named(Named::Delete);
+    assert_eq!(log(&mut rig).len(), 1);
 }

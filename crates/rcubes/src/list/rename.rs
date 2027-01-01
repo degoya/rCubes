@@ -15,7 +15,7 @@ use iced_core::{
 };
 
 use super::hand::{Places, Slot, State};
-use super::{Event, List};
+use super::{Across, Event, List};
 use crate::Element;
 use crate::float::Tooltip;
 use crate::focus::{Edge, Held, has_focus, key};
@@ -178,7 +178,7 @@ where
 }
 
 type Wrap<'a, Message, R> =
-    Rc<dyn Fn(Element<'a, Message, R>, f32) -> Element<'a, Message, R> + 'a>;
+    Rc<dyn Fn(Element<'a, Message, R>, f32, Option<Rc<Across>>) -> Element<'a, Message, R> + 'a>;
 
 /// Where Enter or Tab leads to from a cell of a table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,7 +217,7 @@ where
             error,
         } = rename;
         let gone = Rc::clone(&say);
-        let wrap = move |row, before| {
+        let wrap = move |row, before, across| {
             let typed = Rc::clone(&say);
             let look = match look.clone() {
                 Some(look) => look.place(look::Place::Hidden),
@@ -239,6 +239,7 @@ where
                 steps: None,
                 column: 0,
                 is_own: false,
+                across,
             })
         };
         Self {
@@ -271,7 +272,7 @@ where
 {
     pub fn cell(key: Key, cell: Celled<'a, Message, R>) -> Self {
         let (gone, is_wrong) = (Rc::clone(&cell.say), cell.is_wrong);
-        let wrap = move |row, before| {
+        let wrap = move |row, before, across| {
             Element::new(Names {
                 parts: [row, (cell.content)()],
                 say: Rc::clone(&cell.say),
@@ -281,6 +282,7 @@ where
                 steps: Some(Rc::clone(&cell.steps)),
                 column: cell.column,
                 is_own: cell.is_own,
+                across,
             })
         };
         Self {
@@ -357,7 +359,7 @@ where
         let before = tree
             .filter(|(shape, _)| shape.column.is_none())
             .map_or(0.0, |(shape, level)| shape.places(level(row).depth).1);
-        (renamed.wrap)(content, before)
+        (renamed.wrap)(content, before, self.across.clone())
     }
 
     /// The row whose name somebody begins to type, which has to be in sight.
@@ -471,6 +473,8 @@ struct Names<'a, Message, R> {
     steps: Option<Rc<dyn Fn(Next) -> Message + 'a>>,
     column: usize,
     is_own: bool,
+    /// It goes along with its column.
+    across: Option<Rc<Across>>,
 }
 
 /// What it remembers.
@@ -545,6 +549,29 @@ fn is_own(key: &Pressed, modifiers: Modifiers) -> bool {
     }
 }
 
+impl<Message, R> Names<'_, Message, R> {
+    /// The columns, if the one of the field scrolls.
+    fn loose(&self) -> Option<&Rc<Across>> {
+        let across = self.across.as_ref().filter(|_| self.width.is_some());
+        across.filter(|across| across.is_loose(across.column_from(self.from)))
+    }
+
+    /// Where the field is to be seen.
+    fn window(&self, bounds: Rectangle) -> Rectangle {
+        self.loose()
+            .map_or(bounds, |across| across.window_in(bounds.x, bounds))
+    }
+
+    /// The pointer as the field sees it, which has none where the columns that stay lie above it.
+    fn cursor(&self, bounds: Rectangle, cursor: mouse::Cursor) -> mouse::Cursor {
+        if self.loose().is_some() && !cursor.is_over(self.window(bounds)) {
+            cursor.levitate()
+        } else {
+            cursor
+        }
+    }
+}
+
 impl<Message, R> Widget<Message, Theme, R> for Names<'_, Message, R>
 where
     R: iced_core::Renderer,
@@ -589,9 +616,18 @@ where
 
     fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &Limits) -> Node {
         let room = limits.max();
+        let loose = self.loose();
         let rest = (room.width - self.from).max(0.0);
+        // A column that scrolls may begin beyond the room.
+        let rest = loose.and(self.width).unwrap_or(rest);
         let width = self.width.map_or(rest, |width| width.min(rest));
-        let sizes = [(0.0, room.width), (self.from, width)];
+        let moved = loose.map_or(0.0, |across| across.now());
+        // Only as wide as what is to be seen of it: iced draws marked words in a layer of their own, which
+        // nothing around it cuts off.
+        let whole = Rectangle::new(Point::new(self.from - moved, 0.0), Size::new(width, 1.0));
+        let seen = loose.and_then(|across| whole.intersection(&across.window_in(0.0, whole)));
+        let field = seen.unwrap_or(whole);
+        let sizes = [(0.0, room.width), (field.x, field.width)];
         let parts = self.parts.iter_mut().zip(&mut tree.children).zip(sizes);
         let nodes = parts.map(|((part, tree), (x, width))| {
             let limits = Limits::new(Size::ZERO, Size::new(width, room.height));
@@ -641,6 +677,8 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
+        let (pointer, cursor) = (cursor, self.cursor(layout.bounds(), cursor));
         let [row, field] = &mut self.parts;
         let [below, above] = &mut tree.children[..] else {
             return;
@@ -747,7 +785,7 @@ where
         }
         if !shell.is_event_captured() && !cursor.is_over(over.bounds()) {
             row.as_widget_mut().update(
-                below, event, under, cursor, renderer, clipboard, shell, viewport,
+                below, event, under, pointer, renderer, clipboard, shell, viewport,
             );
         }
     }
@@ -761,9 +799,12 @@ where
         renderer: &R,
     ) -> mouse::Interaction {
         let parts = self.parts.iter().zip(&tree.children).zip(layout.children());
+        let own = self.cursor(layout.bounds(), cursor);
         let on = parts
             .rev()
-            .find(|(_, place)| cursor.is_over(place.bounds()));
+            .zip([own, cursor])
+            .find(|((_, place), cursor)| cursor.is_over(place.bounds()));
+        let on = on.map(|(on, _)| on);
         on.map_or_else(mouse::Interaction::default, |((part, tree), place)| {
             let part = part.as_widget();
             part.mouse_interaction(tree, place, cursor, viewport, renderer)
@@ -787,6 +828,7 @@ where
         }
         if let Some(((part, tree), place)) = parts.next()
             && let Some(seen) = place.bounds().intersection(viewport)
+            && let Some(seen) = seen.intersection(&self.window(layout.bounds()))
         {
             // Its ground has to lie above the words of the row.
             renderer.with_layer(seen, |renderer| {

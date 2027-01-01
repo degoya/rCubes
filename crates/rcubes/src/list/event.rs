@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use iced_core::Point;
 
-use super::{Arrows, Chosen, Hand, Keys, Place};
+use super::{Arrows, Chosen, Hand, Keys, Place, Side};
 use crate::tree::Spot;
 
 /// What somebody did in a list. [`Chosen::follow`] does what Windows does with the first four; a
@@ -36,6 +36,24 @@ pub enum Event<Key> {
     All,
     /// A double click on a row, or Enter.
     Open(Key),
+    /// The same while Ctrl or Shift is held, and only for a list that
+    /// [asks for it](super::List::opens_with_keys). Else [`Open`](Self::Open) comes.
+    OpenWith {
+        /// The row.
+        key: Key,
+        /// Ctrl is held, or the command key of a Mac.
+        ctrl: bool,
+        /// Shift is held.
+        shift: bool,
+    },
+    /// A finger swiped a row far enough to a side and was lifted, see
+    /// [`List::swipes`](super::List::swipes).
+    Swiped {
+        /// The row.
+        key: Key,
+        /// Where the finger went.
+        side: Side,
+    },
     /// A right click on a row or the menu key. The row is chosen by then.
     Menu {
         /// The row.
@@ -127,6 +145,8 @@ impl<Key: Ord + Clone> Chosen<Key> {
             Event::Toggle(key) => self.toggle(key),
             Event::All => self.all(keys),
             Event::Open(_)
+            | Event::OpenWith { .. }
+            | Event::Swiped { .. }
             | Event::Menu { .. }
             | Event::Rename(_)
             | Event::Turn { .. }

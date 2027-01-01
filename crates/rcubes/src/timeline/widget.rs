@@ -226,7 +226,7 @@ where
         }
         let takes_keys = self.takes_keys();
         if takes_keys {
-            operation.focusable(self.own.id.as_ref(), bounds, hand);
+            crate::focus::no_text(operation, self.own.id.as_ref(), bounds, hand);
         }
         let mut all = Info::new(Role::Grid, &self.own.label);
         all.state.disabled = self.own.on_event.is_none();
@@ -307,6 +307,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         if self.own.on_event.is_none() {
             return;
         }

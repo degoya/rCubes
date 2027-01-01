@@ -68,7 +68,7 @@ The icons are a font, `FONT` of `rcubes::icon`. Give it to your program once, or
 | P | `Icon::Paste`, `Icon::Pause`, `Icon::Picture`, `Icon::Play`, `Icon::Plugin`, `Icon::Print` |
 | Q | `Icon::Quit` |
 | R | `Icon::Redo`, `Icon::Refresh`, `Icon::Rename`, `Icon::Reset` |
-| S | `Icon::Save`, `Icon::Search`, `Icon::Send`, `Icon::Settings`, `Icon::Share`, `Icon::Show`, `Icon::Sort`, `Icon::Stop`, `Icon::Success`, `Icon::Sync` |
+| S | `Icon::Save`, `Icon::Search`, `Icon::Send`, `Icon::Settings`, `Icon::Share`, `Icon::Show`, `Icon::Sort`, `Icon::Star`, `Icon::StarFull`, `Icon::StarHalf`, `Icon::Stop`, `Icon::Success`, `Icon::Sync` |
 | T | `Icon::Theme`, `Icon::Turn` |
 | U | `Icon::Undo`, `Icon::Unfold`, `Icon::Unlock`, `Icon::Upload`, `Icon::User` |
 | W | `Icon::Warning` |

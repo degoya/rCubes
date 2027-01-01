@@ -249,6 +249,8 @@ fn the_mouse_selects_letters_words_and_lines() {
     let at = |x: f32, line: f32| Point::new(x, 12.0 + line * 20.0);
     rig.click(at(390.0, 1.0));
     assert_eq!(rig.app.code.caret(), Place::new(1, 10));
+    // A computer that has much to do takes its time between two clicks.
+    std::thread::sleep(std::time::Duration::from_millis(400));
     rig.click(at(390.0, 1.0));
     assert_eq!(rig.app.code.selected(), "four");
     rig.click(at(390.0, 1.0));
@@ -517,4 +519,20 @@ fn measure() {
         assert_eq!(rig.app.code.places(&Find::new("NUMBER_99999")).len(), 1);
     });
     assert!(rig.app.code.find(&find, true));
+}
+
+#[test]
+fn the_keypad_writes_where_the_caret_is() {
+    let mut rig = rig("one\ntwo");
+    rig.click(Point::new(42.0, 12.0));
+    for (named, written) in [
+        (Named::ArrowDown, "2"),
+        (Named::Delete, ","),
+        (Named::End, "1"),
+    ] {
+        for event in crate::focus::keypad::num_lock(named, written) {
+            rig.send(event);
+        }
+    }
+    assert_eq!(rig.app.code.text(), "o2,1ne\ntwo");
 }

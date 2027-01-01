@@ -529,7 +529,7 @@ where
         let bounds = layout.bounds();
         let state = tree.state.downcast_mut::<State<Key>>();
         if self.takes_focus() {
-            operation.focusable(self.id.as_ref(), bounds, state);
+            crate::focus::no_text(operation, self.id.as_ref(), bounds, state);
         }
         if state.focused && (state.writing.is_some() || state.drag.is_some()) {
             operation.custom(None, bounds, &mut Holds);
@@ -578,6 +578,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let bounds = layout.bounds();
         let captured = shell.is_event_captured();
         let mut said: Vec<Vec<Told>> = Vec::new();

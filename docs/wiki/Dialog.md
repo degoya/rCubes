@@ -102,6 +102,7 @@ fn update(app: &mut App, message: Message) {
 | `.width(f32)` | How wide it gets at most, 480 without a call |
 | `.fixed()` | The content does not scroll, for one that does it itself, such as a table |
 | `.fills()` | As large as the window lets it, and the content is fixed |
+| `.fills_height()` | As high as the window lets it and no wider than `.width(…)`, for a long list. The content is fixed. |
 | `.head(view)` | Something of your own in the place of the title, which still names the dialog |
 | `.look(look::Dialog)` | Your own card, distances and buttons, and who has the keys, see [Look of your program](Look-of-your-program.md) |
 | `.density(Density)` | The height of its buttons. One that was given to the `Buttons` before does not count. |

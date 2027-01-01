@@ -18,6 +18,10 @@ const THUMB: f32 = 3.0;
 /// edge, inside of the ring.
 const BAR: (f32, f32) = (3.0, 3.0);
 
+/// So much of the ground of the lit entry has the one under the pointer, while the program has the keyboard
+/// on another one.
+const PALE: f32 = 0.5;
+
 /// How wide the parts of a menu are.
 pub(super) struct Columns {
     pub(super) lead: f32,
@@ -83,7 +87,7 @@ impl<Message: Clone> Open<'_, Message> {
         let look = self.shape.look;
         let style = look.paint.style(theme, ());
         paint::card(renderer, menu, &style.card);
-        let inner = self.inner(menu);
+        let inner = self.inner(at, menu);
         let columns = self.columns(at);
         let covered = self.covered(at, menu);
         let level = &self.state.levels[at];
@@ -96,7 +100,19 @@ impl<Message: Clone> Open<'_, Message> {
                 }
                 match &items[row] {
                     Item::Entry(entry) => {
-                        let here = level.cursor == Some(row);
+                        // The keyboard is on it, or the pointer.
+                        let led = self.state.lit.as_ref();
+                        let pointed = level.cursor == Some(row);
+                        // An entry that the pointer is on has a ground of its own when the program wants it,
+                        // or when the program has the keyboard on another one.
+                        let pale = pointed
+                            && (led.is_some() || (look.hovered.is_some() && self.state.pointer));
+                        let lit =
+                            level.open == Some(row) || level.lit == Some(row) || (pointed && !pale);
+                        let ringed = match led {
+                            Some(_) => self.state.ring && self.state.ends(at, row),
+                            None => pointed && deepest && !self.state.pointer,
+                        };
                         let on = !look.ticks && entry.checked == Some(true);
                         // The edge of the card stays to be seen beside it.
                         let edge = if self.shape.typed.is_some() {
@@ -112,13 +128,25 @@ impl<Message: Clone> Open<'_, Message> {
                             };
                             renderer.fill_quad(ground, style.on);
                         }
-                        if here || level.open == Some(row) {
+                        if lit || pale {
                             let ground = renderer::Quad {
                                 bounds: place.shrink([0.0, edge]),
-                                border: style.lit_border,
+                                border: if lit {
+                                    style.lit_border
+                                } else {
+                                    border::rounded(style.lit_border.radius)
+                                },
                                 ..renderer::Quad::default()
                             };
-                            renderer.fill_quad(ground, style.lit);
+                            let color = if lit {
+                                style.lit
+                            } else {
+                                match &look.hovered {
+                                    Some(paint) => paint.style(theme, ()),
+                                    None => style.lit.scale_alpha(PALE),
+                                }
+                            };
+                            renderer.fill_quad(ground, color);
                         }
                         if on && look.bar {
                             // Also on the entry that the pointer or the keyboard is on.
@@ -133,7 +161,7 @@ impl<Message: Clone> Open<'_, Message> {
                             };
                             paint::fill(renderer, bar, BAR.0 / 2.0, ink.into());
                         }
-                        if look.ring && here && deepest && !self.state.pointer {
+                        if look.ring && ringed {
                             let ring = renderer::Quad {
                                 bounds: place,
                                 border: border::rounded(RADIUS)
@@ -146,7 +174,6 @@ impl<Message: Clone> Open<'_, Message> {
                         // What was not measured is measured to be shortened.
                         let unknown = (f32::INFINITY, 0.0);
                         let widths = level.widths.get(row).copied().unwrap_or(unknown);
-                        let lit = here || level.open == Some(row);
                         let paint = (theme, &style, lit);
                         let columns = (&columns, covered);
                         // The words stay in the middle of their own line.
@@ -190,6 +217,7 @@ impl<Message: Clone> Open<'_, Message> {
                 }
             }
         });
+        self.draw_foot(renderer, &style, at, menu);
         let farthest = self.farthest(at, menu);
         let own = self.shape.typed.and_then(|typed| typed.bar);
         if let Some(((track, extent), (_, paint))) = self.bar(at, menu).zip(own) {
@@ -214,6 +242,42 @@ impl<Message: Clone> Open<'_, Message> {
             let thumb = Rectangle::new(corner, Size::new(THUMB, inner.height * share));
             paint::fill(renderer, thumb, THUMB / 2.0, style.thumb);
         }
+    }
+
+    /// The words below the rows, with the line above them.
+    fn draw_foot<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        renderer: &mut Renderer,
+        style: &MenuStyle,
+        at: usize,
+        menu: Rectangle,
+    ) {
+        let Some(foot) = self.footed(at) else {
+            return;
+        };
+        let look = self.shape.look;
+        let place = self.foot_place(at, menu);
+        let line = Rectangle {
+            x: place.x + look.line.1,
+            width: place.width - 2.0 * look.line.1,
+            height: 1.0,
+            ..place
+        };
+        paint::fill(renderer, line, 0.0, style.line);
+        let middle = place.y + 1.0 + (place.height - 1.0) / 2.0;
+        let start = place.x + look.sides;
+        if let Some(sign) = foot.sign {
+            let set = (self.icon(), sign.font, look.shaping);
+            let at = (Point::new(start, middle), style.keys);
+            paint::write(renderer, sign.code.to_string(), set, at, place);
+        }
+        let (_, font, shaping) = self.set(false, renderer.default_font());
+        let set = (self.foot_size(), font, shaping);
+        let start = start + self.foot_sign();
+        let room = place.x + place.width - look.sides - start;
+        let words = paint::fitted::<Renderer>(&foot.words, set, room);
+        let at = (Point::new(start, middle), style.keys);
+        paint::write(renderer, words, set, at, place);
     }
 
     fn draw_entry<'p, Renderer>(

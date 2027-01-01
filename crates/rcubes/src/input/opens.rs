@@ -351,6 +351,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let state = tree.state.downcast_mut::<Open>();
         // Both hear of it, because either may have closed something.
         if state.closed.swallows(event) | state.list.closed.swallows(event) {
@@ -494,6 +495,7 @@ where
                         look: &list.look,
                         wide: true,
                         most: list.most,
+                        foot: None,
                         typed: None,
                         roles: (Role::List, Role::ListItem),
                         again: true,

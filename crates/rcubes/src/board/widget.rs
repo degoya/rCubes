@@ -136,7 +136,7 @@ where
         }
         let id = self.own.id.as_ref();
         if self.takes_keys() {
-            operation.focusable(id, bounds, hand);
+            crate::focus::no_text(operation, id, bounds, hand);
         }
         let plan = self.plan(hand.view, bounds.size());
         let area = Rectangle::with_size(bounds.size());
@@ -179,6 +179,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         if self.own.on_event.is_none() {
             return;
         }

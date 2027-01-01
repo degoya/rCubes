@@ -556,6 +556,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         let children = tree.children.iter_mut().zip(layout.children());
         for (stop, (tree, layout)) in self.stops.iter_mut().zip(children) {
             stop.as_widget_mut().update(

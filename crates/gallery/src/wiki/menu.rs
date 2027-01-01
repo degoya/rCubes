@@ -1,3 +1,5 @@
+use iced::Event;
+use iced::keyboard::{self, key::Named};
 use rcubes::Element;
 use rcubes::float::{Entry, Item, Menu, Typed};
 use rcubes::icon::Icon;
@@ -111,9 +113,93 @@ fn tab_menu(open: bool, sure: bool) -> Element<'static, Message> {
         .into()
 }
 
+/// A field with a list below it. Somebody types in the field, so the program has the keyboard.
+struct Sizes {
+    text: String,
+    open: bool,
+    /// The row that the keyboard is on.
+    at: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Key {
+    Up,
+    Down,
+    Enter,
+    Escape,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Change {
+    Text(String),
+    Take(&'static str),
+    Close,
+    Key(Key),
+}
+
+const SIZES: [&str; 6] = ["9", "10", "12", "14", "18", "24"];
+
+impl Sizes {
+    fn view(&self) -> Element<'_, Change> {
+        let entry = |size: &'static str| Entry::new(size, Some(Change::Take(size))).into();
+        let items = self.open.then(|| SIZES.into_iter().map(entry).collect());
+        let field = input::field("Size", &self.text).on_input(Change::Text);
+        Menu::new(field, "Sizes", items, Change::Close)
+            .lit(self.at)
+            .as_wide()
+            .foot("Or type another one")
+            .foot_icon(Icon::Info)
+            .into()
+    }
+
+    fn update(&mut self, change: Change) {
+        match change {
+            Change::Text(text) => {
+                self.at = SIZES.iter().position(|size| *size == text);
+                (self.text, self.open) = (text, true);
+            }
+            Change::Take(size) => size.clone_into(&mut self.text),
+            Change::Close | Change::Key(Key::Escape) => self.open = false,
+            Change::Key(Key::Down) => {
+                self.open = true;
+                self.at = Some(self.at.map_or(0, |at| (at + 1).min(SIZES.len() - 1)));
+            }
+            Change::Key(Key::Up) => self.at = self.at.map(|at| at.saturating_sub(1)),
+            Change::Key(Key::Enter) => {
+                if let Some(at) = self.at.filter(|_| self.open) {
+                    SIZES[at].clone_into(&mut self.text);
+                }
+                self.open = false;
+            }
+        }
+    }
+}
+
+/// What a key means.
+fn key(event: &Event) -> Option<Change> {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event else {
+        return None;
+    };
+    let key = match key {
+        keyboard::Key::Named(Named::ArrowUp) => Key::Up,
+        keyboard::Key::Named(Named::ArrowDown) => Key::Down,
+        keyboard::Key::Named(Named::Enter) => Key::Enter,
+        keyboard::Key::Named(Named::Escape) => Key::Escape,
+        _ => return None,
+    };
+    Some(Change::Key(key))
+}
+
+/// The keys come from what your program listens to. A field uses Escape itself, so that one always counts.
+fn keys() -> iced::Subscription<Change> {
+    iced::event::listen_with(|event, status, _| {
+        let is_free = status == iced::event::Status::Ignored;
+        key(&event).filter(|change| is_free || *change == Change::Key(Key::Escape))
+    })
+}
+
 // Below: only for the picture and the test.
 
-use iced::keyboard::key::Named;
 use iced::mouse::Button;
 use iced::{Point, Task};
 use rcubes_test::Rig;
@@ -200,6 +286,15 @@ pub fn pictures(shoot: &mut Shoot) {
         rig
     });
     shoot.take("menu-tabs", tabs);
+    shoot.all_looks("menu-led", || {
+        let mut rig = sizes();
+        for _ in 0..3 {
+            rig.named(Named::ArrowDown);
+        }
+        let at = rig.find("18");
+        rig.point(at);
+        rig
+    });
     shoot.take("menu-search", || {
         let mut rig = searched();
         rig.named(Named::ArrowDown);
@@ -213,6 +308,39 @@ fn searched() -> Rig<Other, Message> {
     rig.named(Named::Tab);
     rig.named(Named::Enter);
     rig
+}
+
+/// The field of sizes with the keyboard in it.
+fn sizes() -> Rig<Sizes, Change> {
+    let app = Sizes {
+        text: String::new(),
+        open: false,
+        at: None,
+    };
+    let does = |app: &mut Sizes, change| {
+        app.update(change);
+        Task::none()
+    };
+    let mut rig = Rig::new(app, |app| framed(app.view()), does, (300.0, 290.0)).unused(key);
+    rig.named(Named::Tab);
+    rig
+}
+
+#[test]
+fn the_field_keeps_the_letters_and_the_arrows_go_through_its_list() {
+    drop(keys());
+    let mut rig = sizes();
+    rig.write("12");
+    assert_eq!((&*rig.app.text, rig.app.at), ("12", Some(2)));
+    rig.named(Named::ArrowDown);
+    rig.named(Named::Enter);
+    assert_eq!((&*rig.app.text, rig.app.open), ("14", false));
+    rig.named(Named::ArrowUp);
+    rig.named(Named::ArrowDown);
+    assert!(rig.app.open);
+    let at = rig.find("24");
+    rig.click(at);
+    assert_eq!((&*rig.app.text, rig.app.open), ("24", false));
 }
 
 #[test]

@@ -25,6 +25,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Slider](Slider.md)**<br>a value on a line | [![A slider at 40 %](pictures/slider-light.png)](Slider.md) |
 | **[Range](Range.md)**<br>two values on a line | [![A slider with two knobs](pictures/range-light.png)](Range.md) |
 | **[Knob](Knob.md)**<br>a value on a round scale, many beside each other | [![Two knobs, the second one begins in the middle](pictures/knob-light.png)](Knob.md) |
+| **[Stars](Stars.md)**<br>to rate something, or to show how it was rated | [![Three and a half of five stars](pictures/stars-light.png)](Stars.md) |
 | **[Colour picker](Colour-picker.md)**<br>any colour, by mouse, keys or text | [![A colour picker below its button](pictures/colour-picker-open-light.png)](Colour-picker.md) |
 | **[Font](Font.md)**<br>one of many fonts, each written in itself | [![A choice of fonts with a sample](pictures/font-light.png)](Font.md) |
 | **[Path field](Path-field.md)**<br>a path, typed or looked for | [![A field with a button Browse](pictures/path-field-light.png)](Path-field.md) |
@@ -46,6 +47,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Chips in a line](Chips-in-a-line.md)**<br>only to look at, with a number for the rest | [![Two labels and +3](pictures/chips-in-a-line-light.png)](Chips-in-a-line.md) |
 | **[Filter bar](Filter-bar.md)**<br>the filters that are set | [![Two filters and a button](pictures/filters-light.png)](Filter-bar.md) |
 | **[Command palette](Command-palette.md)**<br>every command by its name | [![A palette over a window](pictures/palette-light.png)](Command-palette.md) |
+| **[Signs](Signs.md)**<br>emojis or symbols in groups, with a search | [![Signs in groups below a field for the search](pictures/signs-light.png)](Signs.md) |
 
 ## Many things
 
@@ -53,6 +55,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | --- | --- |
 | **[List](List.md)**<br>rows of any content, a hundred thousand as quick as ten | [![A list of mails, two of them chosen](pictures/list-light.png)](List.md) |
 | **[Table](Table.md)**<br>rows with columns, to sort, to widen and to rearrange | [![A table of songs, sorted by title](pictures/table-light.png)](Table.md) |
+| **[Wide table](Wide-table.md)**<br>many columns that scroll while the first ones stay | [![Months beside the houses that stay](pictures/wide-table-moved-light.png)](Wide-table.md) |
 | **[Choosing columns](Choosing-columns.md)**<br>which columns a table shows, in a menu or a dialog | [![A dialog with the columns of a table](pictures/choosing-columns-light.png)](Choosing-columns.md) |
 | **[Moving rows](Moving-rows.md)**<br>with the mouse, a finger or the keyboard, also into another list | [![A song is dragged to another place](pictures/moving-light.png)](Moving-rows.md) |
 | **[Tree](Tree.md)**<br>folders to open and to close | [![Folders in a tree](pictures/tree-light.png)](Tree.md) |
@@ -127,6 +130,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | --- | --- |
 | **[Text](Text.md)**<br>sizes, shortened text, hidden signs | [![Shortened texts](pictures/text-shortened-light.png)](Text.md) |
 | **[Icons](Icons.md)**<br>what every program needs | [![Icons with their words](pictures/icons-light.png)](Icons.md) |
+| **[Person](Person.md)**<br>a round picture, or the first letters of a name | [![Four names, each with a circle](pictures/person-light.png)](Person.md) |
 
 ## For all blocks
 
@@ -135,7 +139,10 @@ Every block with a picture. Its name leads to its page, with an example and what
 - [Distances and density](Distances-and-density.md): measures that keep a window calm
 - [Look of your program](Look-of-your-program.md): your own style and distances for every block
 - [Keyboard and focus](Keyboard-and-focus.md): Tab, arrows, letters, and how to reach a control of your own
+- [Commands](Commands.md): said once for buttons, menus, tools, the palette and the keys
+- [Undo](Undo.md): the steps of your whole program, and whether it is saved
 - [Settings of the system](System-settings.md): less motion, high contrast, the accent colour
+- [Ready words](Ready-words.md): months, menus and buttons in four languages
 - [Remembering a window](Remembering-a-window.md): its size and place for the next start
 - [Accessibility](Accessibility.md): what is there, and what is not
 - [Testing](Testing.md): your windows without a screen

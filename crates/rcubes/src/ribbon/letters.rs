@@ -338,6 +338,7 @@ where
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Act<T, Message>>,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
             // The letters did not come.
             self.ear.renew();
@@ -392,6 +393,7 @@ where
         _: &mut dyn Clipboard,
         shell: &mut Shell<'_, Act<T, Message>>,
     ) {
+        let event = &*crate::focus::keypad::meant(event);
         for event in std::mem::take(&mut self.ear.waits) {
             let does = self.table.follows(&event, self.tips, self.ear);
             does.acts.into_iter().for_each(|act| shell.publish(act));
