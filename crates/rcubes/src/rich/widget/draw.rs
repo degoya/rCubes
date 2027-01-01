@@ -10,12 +10,19 @@ use iced_widget::graphics::text::Paragraph;
 
 use super::{Pane, State, frames};
 use crate::look::RichStyle;
-use crate::rich::doc::{Block, DEFAULT_SIZE, Edges, picture::Picture};
+use crate::rich::doc::{
+    Block, DEFAULT_SIZE, Edges, Format, mentions::is_mention, picture::Picture,
+};
 use crate::rich::edit::{Pos, Selection};
 use crate::rich::view::Grip;
 use crate::rich::view::{
     MARK_GAP, QUOTE_INDENT, Row, SMALLER, View, colour, ink_on, is_raised, rise,
 };
+
+/// Whether a line goes below it. A mention has the colour of a link and its sign.
+fn is_link(format: &Format) -> bool {
+    format.link.is_some() && !is_mention(format)
+}
 
 /// How thick the line over a table's column is.
 const COLUMN: f32 = 3.0;
@@ -325,7 +332,7 @@ where
         }
         let (first, last) = (view.scroll, view.scroll + page.height);
         for (run, format) in block.runs() {
-            let lined = format.underline || format.link.is_some() || format.strike;
+            let lined = format.underline || is_link(format) || format.strike;
             if !lined && format.highlight.is_none() {
                 continue;
             }
@@ -353,7 +360,7 @@ where
                     };
                     fill(renderer, line + shift, clip, color);
                 };
-                if format.underline || format.link.is_some() {
+                if format.underline || is_link(format) {
                     line(2.0);
                 }
                 if format.strike {

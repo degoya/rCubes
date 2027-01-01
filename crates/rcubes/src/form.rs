@@ -53,6 +53,7 @@ mod part;
 mod tests;
 
 pub use part::Part;
+pub(crate) use part::tells_error;
 
 use std::hash::Hash;
 

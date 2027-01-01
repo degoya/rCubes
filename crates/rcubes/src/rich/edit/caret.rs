@@ -31,6 +31,11 @@ impl Move {
 impl Editor {
     /// Where `step` goes from `from`.
     pub(super) fn target(&self, from: Pos, step: Move) -> Pos {
+        self.over_mention(self.next_place(from, step), step)
+    }
+
+    /// The same, whatever stands there.
+    fn next_place(&self, from: Pos, step: Move) -> Pos {
         let Pos { block, offset } = from;
         let text = self.block(block).text();
         let last = self.doc.blocks.len() - 1;
@@ -72,8 +77,11 @@ impl Editor {
         self.select(if extend { anchor } else { to }, to);
     }
 
-    /// Chooses the word around `pos`.
+    /// Chooses the word around `pos`, or the mention.
     pub fn select_word(&mut self, pos: Pos) {
+        if let Some((from, to)) = self.mention_at(pos) {
+            return self.select(from, to);
+        }
         let pos = self.clamp(pos);
         let word = graphemes::word_at(self.block(pos.block).text(), pos.offset);
         self.select(

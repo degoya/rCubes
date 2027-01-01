@@ -27,7 +27,7 @@ pub struct Part<'a, Message, Renderer = iced_widget::Renderer> {
 }
 
 impl<'a, Message, R> Part<'a, Message, R> {
-    pub(super) fn new(
+    pub(crate) fn new(
         name: u64,
         content: Element<'a, Message, R>,
         on_left: Message,
@@ -68,16 +68,34 @@ where
         Self::new(Round {
             name: part.name,
             content,
-            on_left: part.on_left,
+            on_left: Some(part.on_left),
             error,
         })
     }
 }
 
+/// Tells what is wrong with a control, for a block that shows the words itself.
+pub(crate) fn tells_error<'a, Message, R>(
+    content: impl Into<Element<'a, Message, R>>,
+    error: Option<String>,
+) -> Element<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: iced_core::Renderer + 'a,
+{
+    Element::new(Round {
+        name: 0,
+        content: content.into(),
+        on_left: None,
+        error,
+    })
+}
+
 struct Round<'a, Message, Renderer> {
     name: u64,
     content: Element<'a, Message, Renderer>,
-    on_left: Message,
+    /// Without this nobody asks when it is left.
+    on_left: Option<Message>,
     /// What the control does not tell itself.
     error: Option<String>,
 }
@@ -164,6 +182,9 @@ where
         content.update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
+        let Some(on_left) = &self.on_left else {
+            return;
+        };
         let state = tree.state.downcast_mut::<State>();
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(_))
@@ -184,7 +205,7 @@ where
         // Words that come now would move the button away on which the pointer has just gone down.
         if state.left && !state.down {
             state.left = false;
-            shell.publish(self.on_left.clone());
+            shell.publish(on_left.clone());
         }
     }
 }

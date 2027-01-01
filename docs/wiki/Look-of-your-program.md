@@ -105,6 +105,7 @@ The style functions are those of iced: what you gave to `button(…).style(…)`
 | `look::Fonts` | [Font](Font.md) | Made of a `look::Combo`, or of a `look::Select` for a list without a search. `name`, `gap`, `note` and `plain` for the sample |
 | `look::Palette` | [Command palette](Command-palette.md) | `width`, `margin`, `padding`, `spacing`, `row`, `columns`, `text`, `title`, `heading`, `kerning`, `signs`, `click_beside_stays`, `still`, `on_press`, `focus`. Its colours are a `PaletteStyle`, its entries are painted as the rows of a list. |
 | `look::Signs` | [Signs](Signs.md) | `square`, `sign`, `height`, `spacing`, `quiet`. The field is a `look::Field`, the signs are painted as the rows of a list. |
+| `look::Branches` | [Choice in a tree](Choice-in-a-tree.md) | `tree`, `popover`, `highest`, `least`, `spacing`, `quiet`. The closed field and the search are each a `look::Field`, the rows are those of a list. |
 | `look::Slider` | [Slider](Slider.md) | `thick`, `upright`, `focus` |
 | `look::Range` | [Range](Range.md) | `thick`, `knob` for the place of a knob, `inset` for a line that ends in the middle of the knobs, `closer` for a press between both ends that takes the closer one, `focus`. Its colours are a `RangeStyle`; `RangeStyle::of(theme, status)` has the usual ones for a `RangeStatus`. |
 | `look::Progress` | [Progress](Progress.md) | `girth`, `length` |

@@ -26,7 +26,7 @@ cargo run --locked -p gallery
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = "0.9"
+rcubes = "0.10"
 ```
 
 With `rcubes = { git = "https://github.com/degoya/rCubes" }` you get the newest state from GitHub instead.
@@ -68,7 +68,7 @@ On Windows a debug build of a larger window can need more than the usual 1 MiB o
 - **Your program keeps the state.** A block draws and reports, nothing more.
 - **There are no texts in the library.** Your program gives them in, in its languages.
 - **Colours go by role**, ten of them. Light, dark and two looks of high contrast are ready, 28 known colour schemes such as Nord and Solarized come with them, and your own are checked for contrast.
-- **No `unsafe` and no C code** in these packages. `rcubes` switches on only `advanced` of iced, so your program alone chooses how it draws. The features `board`, `chart`, `disc`, `knob`, `ring`, `timeline` and `wave` add the canvas of iced for the board, for the charts, for the disc, for the round knob, for the ring and the spinner, for the timeline and for the waveform. The feature `image` adds the pictures of iced, and `annotate` both. `print` is a board with pages, and `pdf` adds the two packages that write a PDF and open it. The features `ribbon`, `code`, `rich` and `words` add only code. `compare` adds one small package that finds differences, and `html` one that takes HTML apart. `system` adds one that reads the settings of the system, with D-Bus on Linux and the interfaces of the system on Windows and macOS.
+- **No `unsafe` and no C code** in these packages. `rcubes` switches on only `advanced` of iced, so your program alone chooses how it draws. The features `board`, `chart`, `disc`, `knob`, `ring`, `timeline` and `wave` add the canvas of iced for the board, for the charts, for the disc, for the round knob, for the ring and the spinner, for the timeline and for the waveform. The feature `image` adds the pictures of iced, and `annotate` both. `print` is a board with pages, and `pdf` adds the two packages that write a PDF and open it. The features `ribbon`, `code`, `rich` and `words` add only code. `compare` adds one small package that finds differences, and `html` one that takes HTML apart. `system` adds one that reads the settings of the system, with D-Bus on Linux and the interfaces of the system on Windows and macOS. `reader` adds the packages that talk to screen readers.
 - **[`rcubes-test`](https://crates.io/crates/rcubes-test)** finds text that nobody can read, controls that the keyboard does not reach, windows that draw at rest, and changed pictures.
 
 [docs/architecture.md](https://github.com/degoya/rCubes/blob/main/docs/architecture.md) has the rules behind this, [docs/design.md](https://github.com/degoya/rCubes/blob/main/docs/design.md) how the blocks look.
@@ -77,6 +77,7 @@ On Windows a debug build of a larger window can need more than the usual 1 MiB o
 
 | rCubes | iced | Rust |
 | --- | --- | --- |
+| 0.10 | 0.14 | 1.98 |
 | 0.9 | 0.14 | 1.98 |
 | 0.8 | 0.14 | 1.98 |
 | 0.7 | 0.14 | 1.98 |
@@ -92,7 +93,7 @@ This is an early version, and its interface will still change. Before 1.0 a chan
 What nobody has checked:
 
 - **macOS:** the tests run there for each change, but no person has worked with it there. On Windows somebody has used a program with version 0.3: the sheen, knobs, tabs and dragging with scrolling work there. What is new since 0.4 nobody has tried there yet.
-- **Screen readers:** iced cannot talk to them yet. Every block already knows its label, role and state.
+- **Screen readers** read a window with the feature `reader`, on Linux and Windows. On Linux a test does what a reader does, on Windows it is built and not yet tried, and nobody has listened to it so far.
 - **Touch screens:** only tested with simulated fingers.
 
 ## Licence

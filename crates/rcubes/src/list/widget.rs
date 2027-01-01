@@ -63,6 +63,10 @@ where
         let begun = self.begun(state);
         let drafted = self.draft_begun(state);
         let mut moved = state.followed.as_ref() != self.chosen.cursor();
+        if self.shows.is_some() && self.shows != state.shown {
+            state.shown = self.shows;
+            moved = true;
+        }
         if self.keeps_in_sight && !moved && state.page > 0.0 && state.page != extent.page {
             // Only one that was in sight.
             let (before, page) = (state.laid.0, state.page);
@@ -604,6 +608,8 @@ where
                 0.0
             },
         );
+        #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+        operation.custom(None, places.rows, &mut crate::focus::Slow);
         match self.across.as_ref().filter(|across| across.scrolls()) {
             Some(across) => {
                 // The columns, too, stand where they are seen.
@@ -624,6 +630,8 @@ where
             self.ways.is_chosen.as_deref(),
         );
         let focused = self.has_keys(state);
+        #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+        let mut asked = None;
         operation.traverse(&mut |operation| {
             let mut all = Moved(operation, moved);
             let operation: &mut dyn Operation = &mut all;
@@ -662,6 +670,14 @@ where
                 let focused = status.focused && status.cursor;
                 let is_row = focused && self.cells.is_none();
                 access::report(operation, None, place.bounds(), &info, is_row);
+                #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+                {
+                    let mut asks = access::AsksRow(None);
+                    operation.custom(None, place.bounds(), &mut asks);
+                    if let Some(wish) = asks.0 {
+                        asked = Some((key.clone(), wish));
+                    }
+                }
                 if status.cursor {
                     let at = content_of(&self.look, place.bounds());
                     if let Some(cells) = &self.cells {
@@ -675,6 +691,10 @@ where
                 }
             }
         });
+        #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+        if asked.is_some() {
+            state.asked = asked;
+        }
     }
 
     fn update(

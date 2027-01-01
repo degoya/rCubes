@@ -173,7 +173,8 @@ impl App {
         ];
         let open = self.page.over(self).map(|open| open.map(Message::In));
         let menu = self.edit_menu();
-        Window::new(over(window, open)).field_menu(&menu).into()
+        let window = Window::new(over(window, open)).field_menu(&menu);
+        rcubes::reader::Window::new(window, "rCubes").into()
     }
 }
 
@@ -190,15 +191,20 @@ fn choice<'a>(
     Stop::choice(list, label, before, after)
 }
 
+/// Screen readers can read the gallery, too.
+fn boot() -> (App, Task<Message>) {
+    (App::default(), rcubes::reader::start())
+}
+
 pub fn run() -> iced::Result {
-    iced::application(App::default, App::update, App::view)
+    iced::application(boot, App::update, App::view)
         .title("rCubes")
         .theme(App::theme)
         .subscription(App::subscription)
         .font(rcubes::icon::FONT)
-        .window(window::Settings {
+        .window(rcubes::reader::settings(window::Settings {
             icon: crate::brand::window_icon(),
             ..window::Settings::default()
-        })
+        }))
         .run()
 }

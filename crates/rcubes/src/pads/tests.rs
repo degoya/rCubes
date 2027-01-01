@@ -234,3 +234,51 @@ fn a_look_of_the_program_has_the_number_alone() {
     assert_eq!([at(1, 1), at(90, 26)], [RED; 2]);
     assert_ne!(at(1, 30), RED);
 }
+
+#[test]
+fn a_pad_has_a_hint_and_says_that_it_could_be_on() {
+    struct App {
+        tip: bool,
+        heard: Vec<bool>,
+    }
+    let view = |app: &App| -> Element<'_, bool> {
+        let first = pad("1", "Lake").on(false);
+        let first = if app.tip {
+            first.tip("Lake in the morning")
+        } else {
+            first
+        };
+        let all = pads("Pictures", 2, [first, pad("2", "Hill")]).on_hold(|_, down| down);
+        container(all).width(200).into()
+    };
+    let update = |app: &mut App, down| {
+        app.heard.push(down);
+        Task::none()
+    };
+    let (tip, heard) = (true, Vec::new());
+    let mut rig = Rig::new(App { tip, heard }, view, update, (300.0, 200.0));
+    let nodes = |rig: &mut Rig<App, bool>| rig.result(access::tree()).expect("at once");
+    let checked = |rig: &mut Rig<App, bool>, label: &str| {
+        let found = nodes(rig).into_iter().find(|node| node.info.label == label);
+        found.expect(label).info.state.checked
+    };
+    assert_eq!(checked(&mut rig, "1 Lake"), Some(false));
+    assert_eq!(checked(&mut rig, "2 Hill"), None, "nobody said that it can");
+    rig.point(Point::new(40.0, 20.0));
+    rig.frame();
+    rig.now += std::time::Duration::from_secs(1);
+    rig.frame();
+    let shows = |rig: &mut Rig<App, bool>| {
+        let nodes = nodes(rig).into_iter();
+        let mut hints = nodes.filter(|node| node.info.role == access::Role::Tooltip);
+        hints.any(|hint| hint.info.label == "Lake in the morning")
+    };
+    assert!(shows(&mut rig));
+    // A hint that goes lets go of nothing.
+    rig.hold(Point::new(40.0, 20.0), Button::Left);
+    rig.app.tip = false;
+    rig.frame();
+    assert_eq!(rig.app.heard, [true]);
+    rig.let_go(Button::Left);
+    assert_eq!(rig.app.heard, [true, false]);
+}

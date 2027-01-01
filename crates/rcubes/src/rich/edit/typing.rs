@@ -3,7 +3,7 @@
 
 use super::{
     super::{
-        doc::{MAX_BLOCKS, MAX_TEXT, Style, clean, text::from_text},
+        doc::{MAX_BLOCKS, MAX_TEXT, Style, clean, mentions::is_mention, text::from_text},
         graphemes,
     },
     Block, Document, Editor, Format, Kind, Pos, Selection, Shape,
@@ -14,10 +14,13 @@ impl Editor {
     /// The format the next typed text takes.
     #[must_use]
     pub fn typing_format(&self) -> Format {
-        Format {
-            picture: None,
-            ..self.format_here()
+        let mut format = self.format_here();
+        format.picture = None;
+        if is_mention(&format) {
+            // Nobody else is meant by what is written in its place.
+            format.link = None;
         }
+        format
     }
 
     pub(super) fn format_here(&self) -> Format {

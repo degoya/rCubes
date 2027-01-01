@@ -88,21 +88,37 @@ pub fn within<T: Send + 'static>(
 
 /// Runs an operation over the content and over what lies above it in an overlay of iced, in this
 /// order, as iced does with the operations of a program.
-pub(super) fn everywhere<Message, Renderer: iced_core::Renderer>(
+pub(crate) fn everywhere<Message, Renderer: iced_core::Renderer>(
+    content: &mut Element<'_, Message, Renderer>,
+    tree: &mut Tree,
+    place: (Layout<'_>, Size),
+    renderer: &Renderer,
+    operation: &mut dyn Operation,
+) {
+    let widget = content.as_widget_mut();
+    widget.operate(tree, place.0, renderer, operation);
+    above(content, tree, place, renderer, |above, layout| {
+        above.operate(layout, renderer, operation);
+    });
+}
+
+/// Does something with what lies above the content in an overlay of iced. Says whether there is anything.
+pub(crate) fn above<Message, Renderer: iced_core::Renderer>(
     content: &mut Element<'_, Message, Renderer>,
     tree: &mut Tree,
     (layout, window): (Layout<'_>, Size),
     renderer: &Renderer,
-    operation: &mut dyn Operation,
-) {
+    work: impl FnOnce(&mut overlay::Nested<'_, Message, Theme, Renderer>, Layout<'_>),
+) -> bool {
     let content = content.as_widget_mut();
-    content.operate(tree, layout, renderer, operation);
     let all = Rectangle::with_size(window);
-    if let Some(above) = content.overlay(tree, layout, renderer, &all, Vector::ZERO) {
-        let mut above = overlay::Nested::new(above);
-        let node = above.layout(renderer, window);
-        above.operate(Layout::new(&node), renderer, operation);
-    }
+    let Some(above) = content.overlay(tree, layout, renderer, &all, Vector::ZERO) else {
+        return false;
+    };
+    let mut above = overlay::Nested::new(above);
+    let node = above.layout(renderer, window);
+    work(&mut above, Layout::new(&node));
+    true
 }
 
 /// All stops as they are now.

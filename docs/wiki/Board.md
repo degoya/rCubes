@@ -11,7 +11,7 @@ Items that lie freely on a large surface, such as notes, the parts of a plan or 
 What is no box, and what your program paints itself, needs the canvas of iced, so `board` is a feature:
 
 ```toml
-rcubes = { version = "0.9", features = ["board"] }
+rcubes = { version = "0.10", features = ["board"] }
 ```
 
 ```rust

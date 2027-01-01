@@ -17,6 +17,8 @@ use super::swipe::Goes;
 use super::top::{Told, farthest};
 use super::wheel::{NOTCH, Wheel};
 use super::{Event, List, Scrolled, Sight};
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+use crate::access;
 use crate::clock::Click;
 use crate::look::Focus;
 use crate::tree::Level;
@@ -92,6 +94,8 @@ pub(super) struct State<Key> {
     pub top: Option<(usize, Key, f64, f64)>,
     /// The cursor that was last brought into sight.
     pub followed: Option<Key>,
+    /// The last number of [`List::shows`](super::List::shows).
+    pub shown: Option<u64>,
     pub slots: Vec<Slot<Key>>,
     /// How far it is scrolled, as told last.
     scrolled: Option<Scrolled>,
@@ -116,6 +120,9 @@ pub(super) struct State<Key> {
     by_finger: bool,
     pub wheel: Wheel,
     written: Written,
+    /// What a screen reader wants of a row.
+    #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+    pub asked: Option<(Key, access::RowWish)>,
 }
 
 impl<Key> State<Key> {
@@ -132,6 +139,7 @@ impl<Key> State<Key> {
             laid: (0.0, 0.0),
             top: None,
             followed: None,
+            shown: None,
             slots: Vec::new(),
             over: None,
             over_thumb: false,
@@ -147,6 +155,8 @@ impl<Key> State<Key> {
             by_finger: false,
             wheel: Wheel::default(),
             written: Written::default(),
+            #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+            asked: None,
         }
     }
 
@@ -520,6 +530,23 @@ where
         }
     }
 
+    /// Does with a row what a click on it or on its sign would do.
+    #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+    fn does(&self, key: Key, wish: access::RowWish, shell: &mut Shell<'_, Message>) {
+        let (ctrl, shift) = (false, false);
+        match (wish, &self.cells) {
+            (access::RowWish::Turn(open), _) => {
+                if let Some(row) = self.keys.find(&key) {
+                    self.turn(row, open, shell);
+                }
+            }
+            (access::RowWish::Choose, Some(cells)) => {
+                self.go_to_cell(key, cells.cursor.unwrap_or(0), false, shell);
+            }
+            (access::RowWish::Choose, None) => self.tell(Event::Click { key, ctrl, shift }, shell),
+        }
+    }
+
     /// Whether there is anybody to tell what is done with the rows or their cells.
     fn hears(&self) -> bool {
         self.on_event.is_some() || self.cells.is_some()
@@ -566,6 +593,10 @@ where
         with: &mut With<'_, '_, Message, R>,
     ) {
         let event = &*crate::focus::keypad::meant(event);
+        #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+        if let Some((key, wish)) = state.asked.take() {
+            self.does(key, wish, with.shell);
+        }
         if state.offset != state.laid.0 {
             // The program scrolled it. The rows in sight are built by the layout.
             with.shell.invalidate_layout();

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::{Editor, Group, Pos, Selection, graphemes};
 use crate::find::Find;
-use crate::rich::doc::{Block, Format, MAX_TEXT, clean};
+use crate::rich::doc::{Block, Format, MAX_TEXT, clean, mentions::widened};
 
 /// The most places counted and replaced at once.
 pub const MAX_FOUND: usize = 10_000;
@@ -35,7 +35,13 @@ impl Editor {
         blocks
             .flat_map(|(at, block)| {
                 let places = places(what, block.text()).into_iter();
-                places.map(move |(from, to)| (Pos::new(at, from), Pos::new(at, to)))
+                // A mention is found as a whole, and once.
+                let mut found: Vec<_> = places
+                    .map(|(from, to)| widened(block, from..to))
+                    .map(|place| (Pos::new(at, place.start), Pos::new(at, place.end)))
+                    .collect();
+                found.dedup();
+                found
             })
             .take(MAX_FOUND)
             .collect()
@@ -64,7 +70,10 @@ impl Editor {
     pub fn replace_next(&mut self, what: &Find, with: &str) -> bool {
         let chosen = self.selection.ends();
         let mut room = true;
-        if self.selection.columns.is_none() && self.find(what).contains(&chosen) {
+        if self.selection.columns.is_none()
+            && !self.has_mention(chosen.0.block, chosen.0.offset..chosen.1.offset)
+            && self.find(what).contains(&chosen)
+        {
             let mut piece = Block::default();
             piece.push(&one_line(with), &self.format_of(chosen.0));
             room = self.put(&[piece], Group::Single);
@@ -73,10 +82,12 @@ impl Editor {
         room
     }
 
-    /// Puts `with` in every place of `what`, each in its format, as one operation. Answers how
-    /// many; `None`: no room for them.
+    /// Puts `with` in every place of `what` outside of a mention, each in its format, as one
+    /// operation. Answers how many; `None`: no room for them.
     pub fn replace_all(&mut self, what: &Find, with: &str) -> Option<usize> {
-        let found = self.find(what);
+        let mut found = self.find(what);
+        // Other words would still mean the same one.
+        found.retain(|(from, to)| !self.has_mention(from.block, from.offset..to.offset));
         let (Some((first, _)), Some((last, _))) = (found.first(), found.last()) else {
             return Some(0);
         };

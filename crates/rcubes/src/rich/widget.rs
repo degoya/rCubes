@@ -5,6 +5,8 @@ mod frames;
 mod hint;
 mod told;
 
+pub(crate) use told::Stand;
+
 use std::time::Duration;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
@@ -23,13 +25,15 @@ use iced_widget::graphics::text::Paragraph;
 use iced_widget::text_input::Status;
 
 use super::block::{Editor, Event};
+use super::doc::mentions::{self, key_of};
 use super::doc::picture::{Picture, fitted};
 use super::edit::{Move, Pos, TableChange};
 use super::keys::{self, Input};
 use super::view::{Grip, LinkAt, Look};
 use super::{Action, Image, Link};
 use crate::MAC;
-use crate::access;
+use crate::access::{self, Hears};
+use crate::float::{Here, Wants};
 use crate::focus::Spot;
 use crate::side::{Room, Side};
 use crate::theme::{Colors, Rgb, Role, TEXT};
@@ -243,6 +247,27 @@ impl<Message, R> Pane<'_, Message, R> {
         let rich = self.editor.rich;
         let caret = rich.view().caret(rich.editor().selection().caret);
         self.on_screen(caret, bounds)
+    }
+
+    /// What stands before the caret, for a list of names behind a sign.
+    fn here(&self, state: &State, bounds: Rectangle, sign: char) -> Here {
+        let mut here = Here::default();
+        let editor = self.editor.rich.editor();
+        let selection = editor.selection();
+        if state.focus.is_none() || !self.writes() || !selection.is_empty() {
+            return here;
+        }
+        let caret = selection.caret;
+        let block = &editor.document().blocks()[caret.block];
+        // What is mentioned already is no word that somebody types.
+        let from = mentions::last(block, caret.offset).unwrap_or(0);
+        here.stands(caret.block, block.text(), (from, caret.offset));
+        let last = here.before.rfind(sign).unwrap_or(here.before.len());
+        let at = Pos::new(caret.block, here.start + last);
+        let place = self.on_screen(self.editor.rich.view().caret(at), bounds);
+        let place = place.intersection(&bounds).unwrap_or(bounds);
+        (here.place, here.narrow) = (place, true);
+        here
     }
 
     fn link_under(&self, bounds: Rectangle, at: Point) -> Option<LinkAt> {
@@ -554,7 +579,8 @@ impl<Message, R> Pane<'_, Message, R> {
             Input::Find => self.send(Event::Find, shell),
             Input::Follow => {
                 let editor = self.editor.rich.editor();
-                let Some((from, to, target)) = editor.link_here() else {
+                let here = editor.link_here().or_else(|| editor.mention_here());
+                let Some((from, to, target)) = here else {
                     return false;
                 };
                 let text = editor.document().blocks()[from.block].text();
@@ -822,7 +848,8 @@ where
 
     fn size(&self) -> Size<Length> {
         let (width, height) = self.editor.size;
-        Size::new(width, height)
+        let whole = self.editor.whole;
+        Size::new(width, if whole { Length::Shrink } else { height })
     }
 
     fn layout(&mut self, _: &mut Tree, _: &R, limits: &Limits) -> Node {
@@ -830,7 +857,21 @@ where
         let most = limits.width(width).height(height).max();
         // Without an end there is no room to fill.
         let or = |side: f32, else_: f32| if side.is_finite() { side } else { else_ };
-        let size = Size::new(or(most.width, 320.0), or(most.height, 200.0));
+        let mut size = Size::new(or(most.width, 320.0), or(most.height, 200.0));
+        if self.editor.whole {
+            // The colours come with the first picture, and the height is the same in all of them.
+            let last = self.editor.rich.last_look();
+            let colors = last.map_or((Color::default(), Color::default()), |last| {
+                (last.link, last.surface)
+            });
+            for _ in 0..2 {
+                self.editor.rich.lay_out(self.laid(size, colors));
+                let height = self.editor.rich.view().height() * self.editor.zoom;
+                // A part of a dot is lost in the sum, and must not make it scroll.
+                size.height = (height + 2.0 * self.editor.look.padding).ceil();
+            }
+            return Node::new(size);
+        }
         // Before the first picture nobody knows the colours, and nothing is asked of the lines.
         if let Some(last) = self.editor.rich.last_look() {
             let look = self.laid(size, (last.link, last.surface));
@@ -849,6 +890,10 @@ where
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();
         operation.focusable(self.editor.id.as_ref(), bounds, state);
+        if let Wants::Here(sign) = Wants::of(operation, bounds) {
+            let mut here = self.here(state, bounds, sign);
+            operation.custom(None, bounds, &mut here);
+        }
         if let Some(spot) = state.spot {
             operation.custom(None, spot, &mut Spot::Part);
         }
@@ -867,8 +912,12 @@ where
         let mut way = Scroll(self.editor.rich);
         operation.scrollable(None, page, content, Vector::ZERO, &mut way);
         operation.traverse(&mut |operation| {
-            if access::hears_text(operation, bounds) {
-                self.tell(operation, bounds, state.focus.is_some());
+            let hears = access::hears_text(operation, bounds);
+            let focused = state.focus.is_some();
+            match hears {
+                Hears::Parts => self.tell(operation, bounds, focused, false),
+                Hears::Letters(before) => self.tell_new(operation, bounds, focused, &before),
+                Hears::Nothing | Hears::Known(_) => {}
             }
         });
     }
@@ -1038,7 +1087,8 @@ where
         // What the pointer is on comes first.
         let link = over
             .and_then(|at| self.link_under(bounds, at))
-            .or_else(|| at_caret.then(|| self.link_of_caret(bounds)).flatten());
+            .or_else(|| at_caret.then(|| self.link_of_caret(bounds)).flatten())
+            .filter(|link| key_of(&link.target).is_none());
         if let Some(link) = link {
             let [red, green, blue, _] = style.ground.into_rgba8();
             let danger = Colors::of(theme).get(Role::Danger);

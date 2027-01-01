@@ -15,6 +15,8 @@ pub(crate) mod url;
 pub(crate) mod view;
 mod widget;
 
+pub(crate) use widget::Stand;
+
 pub use block::{Editor, Event, editor};
 pub use content::{Action, Image, Link, Rich};
 pub use tools::{TableWords, Words, select_column, table_tools, tools};

@@ -241,6 +241,7 @@ where
         Led {
             parts: [field.into(), tiles.into(), name.into()],
             height: look.height,
+            width: None,
             spacing: look.spacing,
             live,
             led,

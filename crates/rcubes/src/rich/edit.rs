@@ -13,6 +13,7 @@ mod delete;
 mod find;
 mod font;
 mod history;
+mod mention;
 mod para;
 mod picture;
 mod place;
@@ -88,6 +89,36 @@ impl Editor {
         self.base = base;
     }
 
+    /// Puts another text in the place of this one. What is the same in both keeps its layout, and what is
+    /// chosen stays so when the text before its end is the same.
+    pub(crate) fn renew(&mut self, doc: Document) {
+        let Selection { anchor, caret, .. } = self.selection;
+        let last = anchor.max(caret);
+        let mut new = Self::new(doc);
+        let (before, after) = (self.doc.blocks(), new.doc.blocks());
+        let same = after.len() > last.block
+            && before[..last.block]
+                .iter()
+                .zip(after)
+                .all(|(one, two)| one.text() == two.text())
+            && after[last.block].text().get(..last.offset)
+                == before[last.block].text().get(..last.offset);
+        new.next_id = self.next_id;
+        for (at, block) in after.iter().enumerate() {
+            new.ids[at] = if before.get(at) == Some(block) {
+                self.ids[at]
+            } else {
+                new.next_id += 1;
+                new.next_id - 1
+            };
+        }
+        new.base = self.base.clone();
+        *self = new;
+        if same {
+            self.select(anchor, caret);
+        }
+    }
+
     /// What is written so far.
     #[must_use]
     pub fn document(&self) -> &Document {
@@ -128,7 +159,8 @@ impl Editor {
         let block = pos.block.min(self.doc.blocks.len() - 1);
         // Under a merged cell there is no place of its own.
         let block = self.doc.over(block);
-        Pos::new(block, graphemes::snap(self.block(block).text(), pos.offset))
+        let offset = graphemes::snap(self.block(block).text(), pos.offset);
+        self.beside_mention(Pos::new(block, offset))
     }
 
     /// Chooses from `anchor` to `caret`; typing after it is an operation of its own.

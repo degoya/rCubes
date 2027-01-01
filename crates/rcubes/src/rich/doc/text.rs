@@ -21,7 +21,9 @@ pub fn to_linked_text(doc: &Document) -> String {
 fn with_addresses(block: &Block) -> String {
     let mut out = String::with_capacity(block.len());
     let mut at = 0;
-    for link in super::links(block) {
+    let links = super::links(block).into_iter();
+    // Nobody can do anything with the key of a mention.
+    for link in links.filter(|link| super::mentions::key_of(&link.target).is_none()) {
         let words = &block.text[link.place.clone()];
         let address = link.target.trim_start_matches("mailto:");
         out.push_str(&block.text[at..link.place.end]);

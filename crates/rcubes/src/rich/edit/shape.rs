@@ -4,6 +4,7 @@
 use std::{ops::Range, sync::Arc};
 
 use super::{Editor, Group, Letters, Pos, Set, graphemes};
+use crate::rich::doc::mentions::is_mention;
 use crate::rich::doc::{
     Align, Block, Color, DEFAULT_SIZE, Face, Format, Kind, List, MAX_LEVEL, MAX_QUOTE, SIZES,
     Script, Style,
@@ -339,7 +340,8 @@ impl Editor {
         }
         let mut found: Option<(usize, usize, Arc<str>)> = None;
         for (run, format) in self.block(start.block).runs() {
-            let Some(link) = &format.link else { continue };
+            let link = format.link.as_ref().filter(|_| !is_mention(format));
+            let Some(link) = link else { continue };
             match &mut found {
                 Some((_, to, last)) if *to == run.start && last == link => *to = run.end,
                 Some((from, to, _)) if *from <= start.offset && *to >= end.offset => break,
@@ -397,7 +399,11 @@ impl Editor {
     /// Takes the link here away; its text stays.
     pub fn remove_link(&mut self) {
         self.choose_link();
-        self.format(&|format| format.link = None);
+        self.format(&|format| {
+            if !is_mention(format) {
+                format.link = None;
+            }
+        });
     }
 
     /// Chooses the whole link the caret is in.

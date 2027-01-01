@@ -152,6 +152,16 @@ pub enum Action {
     Put(Box<Document>),
     /// A link in the place of the one here or of the selection; `None`: takes it away.
     Link(Option<Link>),
+    /// A mention in the place of what was typed, see [`Editor::mention`]. [`Mentions`](crate::float::Mentions)
+    /// sends it.
+    Mention {
+        /// What stands before the caret, with the sign.
+        typed: String,
+        /// What stands there then.
+        words: String,
+        /// Who or what is meant, as the program calls it.
+        key: String,
+    },
     /// Chooses the word a link is meant for.
     ChooseForLink,
     /// A picture in the place of the selection.
@@ -263,6 +273,12 @@ impl Rich {
     pub fn from_text(text: &str) -> (Self, bool) {
         let (doc, cut) = Document::from_text(text);
         (Self::new(doc), cut)
+    }
+
+    /// Puts `doc` in the place of the text, for one that arrives bit by bit. What is chosen stays so, as far as
+    /// the text before its end is still the same. There is nothing to undo after it.
+    pub fn renew(&mut self, doc: Document) {
+        self.editor.renew(doc);
     }
 
     /// With these pictures to show: one the text names and that is not among them is its words.
@@ -442,6 +458,8 @@ impl Rich {
             }
             Action::Vertical { step, extend } => {
                 let to = view.vertical(caret, step);
+                // Else a long mention over two lines would hold it.
+                let to = editor.past_mention(to, to < caret);
                 editor.select(if extend { anchor } else { to }, to);
             }
             Action::Point { at, extend } => {
@@ -485,6 +503,9 @@ impl Rich {
             Action::Put(piece) => room = editor.paste(&piece),
             Action::Link(Some(link)) => room = editor.set_link(&link.text, &link.target),
             Action::Link(None) => editor.remove_link(),
+            Action::Mention { typed, words, key } => {
+                room = editor.mention(&typed, &words, &key);
+            }
             Action::ChooseForLink => editor.select_for_link(),
             Action::Picture(image) => {
                 let wide = editor.room_here(FIRST_WIDTH);

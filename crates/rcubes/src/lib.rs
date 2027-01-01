@@ -18,10 +18,12 @@ pub mod annotate;
 mod bar;
 #[cfg(feature = "board")]
 pub mod board;
+pub mod branch;
 pub mod brief;
 pub mod calendar;
 #[cfg(feature = "chart")]
 pub mod chart;
+pub mod chat;
 pub mod chips;
 mod clock;
 #[cfg(feature = "code")]
@@ -42,10 +44,12 @@ pub mod float;
 pub mod focus;
 pub mod form;
 pub mod geometry;
+mod guide;
 pub mod icon;
 #[cfg(feature = "image")]
 pub mod image;
 pub mod input;
+pub mod kanban;
 pub mod layout;
 mod led;
 pub mod list;
@@ -63,6 +67,9 @@ pub mod person;
 pub mod print;
 pub mod properties;
 pub mod rail;
+#[cfg(feature = "reader")]
+pub mod reader;
+pub mod rules;
 // The ribbon has it as a part of its own.
 pub mod pick;
 #[allow(

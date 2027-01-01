@@ -209,7 +209,7 @@ where
 }
 
 /// Says that a list opens here.
-pub(super) fn arrow<'a, Message, R>(look: &look::Arrow) -> Element<'a, Message, R>
+pub(crate) fn arrow<'a, Message, R>(look: &look::Arrow) -> Element<'a, Message, R>
 where
     Message: 'a,
     R: Renderer<Font = Font> + 'a,

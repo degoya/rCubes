@@ -492,6 +492,7 @@ where
         if !secret && !untold {
             stop = stop.value(&*value);
         }
+        stop.info.state.password = secret;
         let more = [&unit, &error, &help, &about].map(|words| words.as_deref());
         let more: Vec<_> = more.into_iter().flatten().collect();
         if !more.is_empty() {

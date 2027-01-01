@@ -13,14 +13,14 @@ What the blocks do for people who use no mouse, see little or need more time, an
 
 ## What is not there
 
-- **Screen readers cannot read these windows.** iced 0.14 has no way to talk to them. Do not promise your users that it works.
+- **Screen readers read a window only with the feature `reader`**, and only on Linux and Windows, see [Screen readers](Screen-readers.md). It was tried on Linux by a test and on Windows only built. On a Mac they cannot read it.
 - **No person has tested** the blocks with an aid for people with disabilities, and nobody has worked with them on Windows or macOS yet.
 - **Touch** is only tested with simulated fingers.
 - The library does not follow the system by itself. A program can ask for high contrast and less motion, see [Settings of the system](System-settings.md). The size of text is not among them.
 
 ## What the blocks know already
 
-Each control reports its role, its name and its state. Today tests use that, and it is what a screen reader would need one day.
+Each control reports its role, its name and its state. Tests use that, and [screen readers](Screen-readers.md) get it.
 
 | Name | What it is |
 | --- | --- |

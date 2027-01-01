@@ -73,7 +73,7 @@ fn way<E: Editor>(copy: &mut E, to: Caret, line: f32) -> Option<Vec<Action>> {
     })
 }
 
-fn put(text: &str) -> Action {
+fn writing(text: &str) -> Action {
     Action::Edit(if text.is_empty() {
         Edit::Delete
     } else {
@@ -83,7 +83,7 @@ fn put(text: &str) -> Action {
 
 /// What makes one text of another. The copy has the lines of the first one, and so has the program.
 fn turning<E: Editor>(mut copy: E, now: &str, to: &str, line: f32) -> Vec<Action> {
-    let all = vec![Action::SelectAll, put(to)];
+    let all = vec![Action::SelectAll, writing(to)];
     let (text, begins) = whole(&copy);
     if text != now {
         return all;
@@ -102,8 +102,8 @@ fn turning<E: Editor>(mut copy: E, now: &str, to: &str, line: f32) -> Vec<Action
         selection: (start != end).then_some(start),
     };
     if let Some(mut actions) = way(&mut copy, there, line) {
-        actions.push(put(&change.new));
-        copy.perform(put(&change.new));
+        actions.push(writing(&change.new));
+        copy.perform(writing(&change.new));
         // A `\r` that comes back before a `\n` would be a line of its own.
         let is_whole = || !to.contains('\r') || copy.line_count() == E::with_text(to).line_count();
         if whole(&copy).0 == to && is_whole() {
@@ -259,6 +259,43 @@ impl<Message, R: Renderer<Font = Font>> Lines<'_, Message, R> {
         shell.request_redraw();
     }
 
+    /// Puts `words` in the place of `typed`, when that stands right before the caret, as one step.
+    fn put(
+        &self,
+        state: &mut State,
+        typed: &str,
+        words: &str,
+        renderer: &R,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let caret = self.frame.text.cursor();
+        let copy = self.copy(state, renderer);
+        let (now, begins) = whole(&copy);
+        let Position { line, column } = caret.position;
+        let Some((head, tail)) = begins
+            .get(line)
+            .and_then(|begin| now.split_at_checked(begin + column))
+        else {
+            return;
+        };
+        let Some(head) = head.strip_suffix(typed).filter(|_| marked(caret).is_none()) else {
+            return;
+        };
+        let to = [head, words, tail].concat();
+        let actions = turning(copy, &now, &to, state.line);
+        self.note(state, Kind::Put);
+        // What is the same before and after stays, so the caret may stand before the end of the words.
+        state.goes = Some(Caret {
+            position: Position {
+                line,
+                column: column - typed.len() + words.len(),
+            },
+            selection: None,
+        });
+        state.typed = true;
+        self.send(actions, shell);
+    }
+
     /// Whether the event is one for undo or for the menu, and the text need not hear of it.
     pub(super) fn takes(
         &mut self,
@@ -281,6 +318,9 @@ impl<Message, R: Renderer<Font = Font>> Lines<'_, Message, R> {
         self.turn(state, renderer, shell);
         for deed in std::mem::take(&mut state.deeds) {
             self.act(state, deed, renderer, clipboard, shell);
+        }
+        if let Some((typed, words)) = state.put.take() {
+            self.put(state, &typed, &words, renderer, shell);
         }
         if shell.is_event_captured() {
             return false;

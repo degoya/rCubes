@@ -17,6 +17,7 @@ pub mod html_table;
 pub mod links;
 mod look;
 pub mod markdown;
+pub mod mentions;
 pub mod para;
 #[cfg(feature = "html")]
 pub mod paste;
@@ -31,6 +32,7 @@ use std::{ops::Range, sync::Arc};
 pub use face::Face;
 pub use links::links;
 pub use look::{Color, Edges, Script};
+pub use mentions::Mentioned;
 pub use para::{Para, Style};
 pub use picture::Picture;
 

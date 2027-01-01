@@ -37,6 +37,9 @@ knob = ["iced_widget/canvas"]
 pdf = ["print", "dep:krilla", "dep:open"]
 # The print preview. It is a board with pages on it.
 print = ["board", "dep:iced_graphics"]
+# Lets the screen readers of Windows and Linux read a window and use it. It needs packages of its own for that,
+# and does nothing on other systems.
+reader = ["dep:accesskit", "dep:accesskit_unix", "dep:accesskit_windows"]
 # The ring that shows a share, and the spinner. They are drawn with the canvas, too.
 ring = ["iced_widget/canvas"]
 # The editor for text with formats. It needs nothing more, but it is much code for a program without one.
@@ -68,8 +71,23 @@ open = { workspace = true, optional = true }
 similar = { workspace = true, optional = true }
 unicode-segmentation.workspace = true
 
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+accesskit = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+accesskit_unix = { workspace = true, optional = true }
+
 [dev-dependencies]
 rcubes-test.workspace = true
+
+[target.'cfg(any(windows, target_os = "linux"))'.dev-dependencies]
+accesskit_consumer.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus.workspace = true
 
 [lints]
 workspace = true

@@ -6,6 +6,7 @@
 //! - [`Menu`] opens entries at a button, or with a right click or a finger that rests at the
 //!   pointer.
 //! - [`Select`] shows the chosen one of a list and opens the list.
+//! - [`Mentions`] proposes names after a sign such as `@` while somebody writes.
 //! - [`Combo`] is the same for long lists: what is typed into it finds an entry.
 //!
 //! All of them stand at their control, turn to its other side where the window ends, and stay
@@ -17,6 +18,7 @@ mod below;
 mod combo;
 mod item;
 mod keys;
+mod mentions;
 mod menu;
 mod open;
 mod over;
@@ -35,9 +37,14 @@ pub(crate) mod typing;
 
 pub(crate) use below::Below;
 pub use combo::Combo;
+pub(crate) use combo::arrow;
 pub use item::{Entry, Item};
 pub(crate) use item::{finish, in_place, round};
 pub(crate) use keys::next;
+#[cfg(feature = "rich")]
+pub(crate) use mentions::wants_blank;
+pub(crate) use mentions::{Here, Wants};
+pub use mentions::{Mention, Mentions};
 pub use menu::Menu;
 pub(crate) use open::{Open, Shape};
 pub use popover::Popover;

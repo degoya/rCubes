@@ -289,7 +289,8 @@ where
                     Named::ArrowLeft | Named::ArrowDown => -self.disc.step,
                     _ => return,
                 };
-                if has_focus(&mut self.stop, first, stop, renderer) {
+                // Without a message the keys stay those of the program.
+                if self.disc.on_turn.is_some() && has_focus(&mut self.stop, first, stop, renderer) {
                     self.send(Turn::Step(step), shell);
                     shell.capture_event();
                 }
@@ -459,9 +460,8 @@ where
         }
         let painted = frame.into_geometry();
         let to = bounds.position() - Point::ORIGIN;
-        renderer.with_layer(bounds, |renderer| {
-            renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
-        });
+        // In the layer of the page: each one with shapes costs a graphics card a turn over the whole window.
+        renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
         if !enabled && self.look.dots {
             dots::draw(renderer, &colors, bounds, all);
         }

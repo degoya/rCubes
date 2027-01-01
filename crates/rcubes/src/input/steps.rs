@@ -1,5 +1,6 @@
 //! What value a drag, a wheel or a key leads to. Nothing here knows how the control looks.
 
+use crate::access::Amount;
 use iced_core::mouse::ScrollDelta;
 
 /// Dots of a touchpad for one step.
@@ -31,6 +32,11 @@ impl Steps {
             self.step
         };
         Self { step, ..self }
+    }
+
+    /// What a screen reader gets of it.
+    pub fn amount(self, now: f64) -> Option<Amount> {
+        Amount::new(now, self.low..=self.high, self.step)
     }
 
     /// Whether there is a way from one end to the other.

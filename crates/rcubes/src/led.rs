@@ -26,6 +26,8 @@ pub(crate) struct Led<'a, Message, Renderer> {
     pub parts: [Element<'a, Message, Renderer>; 3],
     /// How high the part in the middle is, unless there is less room.
     pub height: f32,
+    /// As wide as its room, or at least this and what is asked for.
+    pub width: Option<f32>,
     pub spacing: f32,
     /// Hears a key that is held with no other one, and whether that is only the repeat of one that is held.
     pub leads: Leads<'a, Message>,
@@ -126,11 +128,18 @@ impl<Message, Renderer: iced_core::Renderer> Widget<Message, Theme, Renderer>
     }
 
     fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Shrink)
+        let width = match self.width {
+            Some(_) => Length::Shrink,
+            None => Length::Fill,
+        };
+        Size::new(width, Length::Shrink)
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &Limits) -> Node {
-        let room = limits.max();
+        let mut room = limits.max();
+        if let Some(least) = self.width {
+            room.width = least.max(limits.min().width).min(room.width);
+        }
         let mut taken = 0.0;
         let mut nodes: [Node; 3] = Default::default();
         for at in [FIELD, 2, BODY] {

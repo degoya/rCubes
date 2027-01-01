@@ -4,16 +4,22 @@
 //! Nothing here is kept: it is worked out when somebody asks, and never for a picture.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use iced_core::Rectangle;
 use iced_core::widget::Operation;
 
 use super::Pane;
-use crate::access::{self, Info, Looks, Role, State};
+use crate::access::{self, Hears, Info, Letters, Looks, Role, State};
 use crate::rich::doc::{
-    Block, Format, Kind, Picture, Script, links, para::Style, picture::MARK, table::Table,
+    Block, Document, Format, Kind, Picture, Script, links,
+    mentions::{is_mention, key_of},
+    para::Style,
+    picture::MARK,
+    table::Table,
 };
-use crate::rich::view::Seen;
+use crate::rich::edit::{Pos, Selection};
+use crate::rich::view::{Look, Seen, Version};
 
 /// What of a format is told.
 fn looks(format: &Format) -> Looks {
@@ -70,7 +76,8 @@ fn part(block: &Block, bytes: Range<usize>, format: &Format) -> Option<Info> {
         }
     };
     let mut info = Info::new(role, label);
-    info.state.value = format.link.as_deref().map(str::to_owned);
+    let target = format.link.as_deref().filter(|_| !is_mention(format));
+    info.state.value = target.map(str::to_owned);
     info.state.looks = looks(format);
     Some(info)
 }
@@ -109,13 +116,111 @@ fn whole(block: &Block, mark: Option<&str>) -> Info {
     info
 }
 
+/// All that what is told depends on. While it stays, a long text need not be told again.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Stand {
+    document: Document,
+    selection: Selection,
+    laid: (Option<Look>, Version),
+    /// Pictures that come later make their paragraphs higher, and what was just written has no lines yet.
+    rows: Vec<(u64, f32)>,
+    scroll: f32,
+    zoom: f32,
+    bounds: Rectangle,
+    /// What the program says of the links.
+    besides: Vec<Vec<(Range<usize>, String)>>,
+}
+
 impl<Message, R> Pane<'_, Message, R> {
+    /// What stands beside the links of `block`. It is about the whole link.
+    fn besides(&self, block: &Block) -> Vec<(Range<usize>, String)> {
+        let Some(hint) = &self.editor.hint else {
+            return Vec::new();
+        };
+        let words = links(block).into_iter().filter_map(|link| {
+            if key_of(&link.target).is_some() {
+                return None;
+            }
+            let lines = hint(&crate::rich::Link {
+                text: block.text()[link.place.clone()].replace(MARK, ""),
+                target: link.target.to_string(),
+            });
+            let lines: Vec<_> = lines.into_iter().map(|(words, _)| words).collect();
+            (!lines.is_empty()).then(|| (link.place, lines.join("\n")))
+        });
+        words.collect()
+    }
+
+    /// The same of the whole text. The program may say something else without a change in the text.
+    fn all_besides(&self) -> Vec<Vec<(Range<usize>, String)>> {
+        if self.editor.hint.is_none() {
+            return Vec::new();
+        }
+        let blocks = self.editor.rich.document().blocks().iter();
+        blocks.map(|block| self.besides(block)).collect()
+    }
+
+    /// Whether it is still as it was.
+    fn is_still(&self, before: &Stand, bounds: Rectangle) -> bool {
+        let rich = self.editor.rich;
+        let view = rich.view();
+        let (look, fonts) = view.laid();
+        #[expect(clippy::float_cmp, reason = "it was copied, not worked out")]
+        let same = before.scroll == view.scroll && before.zoom == self.editor.zoom;
+        let rows = view.rows().iter().map(|row| (row.id, row.height));
+        same && before.bounds == bounds
+            && before.selection == rich.editor().selection()
+            && (before.laid.0.as_ref(), before.laid.1) == (look, fonts)
+            && rows.eq(before.rows.iter().copied())
+            && before.document == *rich.document()
+            && before.besides == self.all_besides()
+    }
+
+    /// Tells `operation` of the text with its letters, or only that it is still one of `before`.
+    pub(super) fn tell_new(
+        &self,
+        operation: &mut dyn Operation,
+        bounds: Rectangle,
+        focused: bool,
+        before: &[Arc<Stand>],
+    ) {
+        if let Some(at) = before.iter().position(|one| self.is_still(one, bounds)) {
+            operation.custom(None, bounds, &mut Hears::Known(at));
+            return;
+        }
+        self.tell(operation, bounds, focused, true);
+        let rich = self.editor.rich;
+        let view = rich.view();
+        let (look, fonts) = view.laid();
+        let mut now = Arc::new(Stand {
+            document: rich.document().clone(),
+            selection: rich.editor().selection(),
+            laid: (look.copied(), fonts),
+            rows: (view.rows().iter())
+                .map(|row| (row.id, row.height))
+                .collect(),
+            scroll: view.scroll,
+            zoom: self.editor.zoom,
+            bounds,
+            besides: self.all_besides(),
+        });
+        operation.custom(None, bounds, &mut now);
+    }
+
     /// Tells `operation` of the whole text. `focused`: the keys go to the paragraph with the caret.
-    pub(super) fn tell(&self, operation: &mut dyn Operation, bounds: Rectangle, focused: bool) {
+    /// `letters`: behind each part come its letters.
+    pub(super) fn tell(
+        &self,
+        operation: &mut dyn Operation,
+        bounds: Rectangle,
+        focused: bool,
+        letters: bool,
+    ) {
         let rich = self.editor.rich;
         let (document, ids, view) = (rich.document(), rich.editor().ids(), rich.view());
         let blocks = document.blocks();
-        let caret = focused.then(|| rich.editor().selection().caret.block);
+        let selection = rich.editor().selection();
+        let caret = focused.then_some(selection.caret.block);
         // Before the first picture nobody knows the lines.
         let page = self.page(bounds);
         let on_screen =
@@ -162,28 +267,44 @@ impl<Message, R> Pane<'_, Message, R> {
             access::report_inside(operation, place, info, caret == Some(at));
 
             let runs: Vec<(Range<usize>, &Format)> = block.runs().collect();
-            let links = self.editor.hint.as_ref().map(|_| links(block));
-            // What stands beside the link of a part. It is about the whole link.
-            let beside = |bytes: &Range<usize>| {
-                let (hint, links) = (self.editor.hint.as_ref()?, links.as_ref()?);
-                let link = links
-                    .iter()
-                    .find(|link| link.place.contains(&bytes.start))?;
-                let lines = hint(&crate::rich::Link {
-                    text: block.text()[link.place.clone()].replace(MARK, ""),
-                    target: link.target.to_string(),
-                });
-                let lines: Vec<_> = lines.into_iter().map(|(words, _)| words).collect();
-                (!lines.is_empty()).then(|| lines.join("\n"))
+            // Where in these bytes one end of the selection is. Between two parts it is in the second.
+            let within = |pos: Pos, bytes: &Range<usize>| {
+                let ends = bytes.end == block.len() && pos.offset == bytes.end;
+                let is_here = pos.block == at && (bytes.contains(&pos.offset) || ends);
+                is_here.then(|| pos.offset - bytes.start)
             };
-            let mut tell = |line: Option<&Seen>, from: usize, to: usize| {
+            let spell =
+                |operation: &mut dyn Operation, place, bytes: Range<usize>, looks, shown, line| {
+                    let mut letters = Letters {
+                        words: block.text()[bytes.clone()].to_owned(),
+                        looks,
+                        shown,
+                        line,
+                        ends: bytes.end == block.len(),
+                        anchor: within(selection.anchor, &bytes),
+                        caret: within(selection.caret, &bytes),
+                    };
+                    operation.custom(None, place, &mut letters);
+                };
+            let besides = self.besides(block);
+            let mut tell = |line: Option<(usize, &Seen)>, from: usize, to: usize| {
                 for (bytes, format) in parts(&runs, from, to) {
-                    let place = on_screen(line.map(|line| line.place_of(&bytes)));
-                    let about = beside(&bytes);
-                    if let Some(mut info) = part(block, bytes, format) {
-                        info.description = about;
+                    let place = on_screen(line.map(|(_, line)| line.place_of(&bytes)));
+                    let info = part(block, bytes.clone(), format);
+                    let shown = info.as_ref().is_some_and(|info| info.role != Role::Text);
+                    if let Some(mut info) = info {
+                        let mut found = besides.iter();
+                        let beside = found.find(|(link, _)| link.contains(&bytes.start));
+                        info.description = beside.map(|(_, words)| words.clone());
                         access::report_inside(operation, place, info, false);
                     }
+                    if letters {
+                        let line = line.map_or(0, |(nth, _)| nth);
+                        spell(operation, place, bytes, looks(format), shown, line);
+                    }
+                }
+                if letters && block.is_empty() {
+                    spell(operation, place, 0..0, Looks::default(), false, 0);
                 }
             };
             let Some(lines) = lines else {
@@ -192,7 +313,7 @@ impl<Message, R> Pane<'_, Message, R> {
             };
             for (nth, line) in lines.iter().enumerate() {
                 let end = lines.get(nth + 1).map_or(block.len(), |next| next.from);
-                tell(Some(line), line.from, end);
+                tell(Some((nth, line)), line.from, end);
             }
         }
     }

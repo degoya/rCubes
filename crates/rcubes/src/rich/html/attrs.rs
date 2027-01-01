@@ -3,7 +3,7 @@
 //! `style` attribute over them, `title`, `dir`, cell spans, a link's checked target, an image's
 //! source - `cid:` decoded, anything else blocked. Every other attribute is dropped.
 
-use crate::rich::doc::Edges;
+use crate::rich::doc::{Edges, mentions::key_of};
 use crate::rich::html::{
     ImageSource, css,
     flow::{self, Cents, Layout, TextSize},
@@ -184,7 +184,12 @@ pub(crate) fn attrs(tag: Tag, start: &Start, sheet: &Sheet) -> Attrs {
         attrs.rowspan = span("rowspan", 65_534);
     }
     match tag {
-        Tag::A => attrs.link = get("href").and_then(url::link),
+        Tag::A => {
+            let href = get("href");
+            let own = |href: &&str| href.len() <= MAX_TARGET_BYTES && key_of(href).is_some();
+            attrs.link = href.and_then(url::link);
+            attrs.mention = href.filter(own).map(str::to_owned);
+        }
         Tag::Img => {
             let src = get("src").map(str::trim).filter(|src| !src.is_empty());
             let first_of_set = || {

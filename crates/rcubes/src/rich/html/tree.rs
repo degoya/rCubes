@@ -138,6 +138,8 @@ pub const MAX_COLS: usize = 256;
 pub struct Attrs {
     /// For [`Tag::A`]: the checked target.
     pub link: Option<String>,
+    /// The same, where it is a mention: only a program's own text may have one.
+    pub mention: Option<String>,
     /// For [`Tag::Img`].
     pub image: Option<Image>,
     /// A tooltip (`title`), at most 1 000 characters.

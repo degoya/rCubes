@@ -190,6 +190,10 @@ impl Driven {
 
 As soon as one place is told `.lit(…)`, also with `false`, the bar uses no key and Tab passes it by. The place with `true` has the ring, and a screen reader hears that the keyboard is there. When it has no room, the last button has the ring. One thing stays with the bar: the menu key and Shift+F10 open the `.menu(…)` of the place that is lit.
 
+The menus go the same way. `.menu_lit(way)` says which entry of the menu of a place has the light, as `.lit` of a [menu](Menu.md) does, and `.menu_on_lit(…)` says where the pointer goes.
+
+With `.leads_more(open, message)` your program opens and closes the menu of the last button. The message brings a `More`: `Hides` says which places have no room now, by their number in the bar, those of `.apart` behind all others. `Open` says that somebody opened or closed it with the pointer, and `Lit` which place the pointer is on. While the menu is open, a place in it that is `.lit(true)` has the light there.
+
 - A finger that is lifted is nowhere, so `left` comes with the lift, before your program hears of that itself. Keep the last place until your own drop is done, as `last` above does. The mouse stays where it is, and nothing leaves.
 - When your program takes a place away or gives it another name while the pointer is on it, `left` does not come. Forget it together with the place.
 
@@ -212,6 +216,8 @@ What comes from a [list](Moving-rows.md) of `rcubes` needs none of `.aimed` and 
 | `.lit(bool)` | Your program has the keyboard, and whether it is on this place |
 | `.aimed(bool)` | Something that your program drags is over the place and can be put there |
 | `.on_hover(over, left)` | Two messages: the pointer or a finger comes over the place, and leaves it. The one that is left speaks first. A finger also leaves it when it is lifted, see above. |
+| `.menu_lit(way)`, `.menu_on_lit(message)` | Your program has the keyboard of the `.menu`, and hears where the pointer goes in it |
+| `.leads_more(open, message)` | Your program says whether the menu of the last button is open, and hears which places are in it, see above |
 | `.takes(hand, let_go)` | What is in the hand now, from `Event::Take` of a list or from `Hand::new(name)`. `let_go` comes when it goes nowhere, and may come twice. |
 | `.apart(places)` | These stand at the bottom and stay for longest, such as the settings |
 | `.named(bool)` | The names stand below the icons and not in hints |

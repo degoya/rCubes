@@ -20,7 +20,7 @@ use super::dots::dotted_if;
 use super::edit_menu::{EditMenu, Told};
 use super::field::{around, style};
 use crate::Element;
-use crate::focus::{Marked, Stop, key};
+use crate::focus::{Live, Marked, Stop, key};
 use crate::look::{self, Paint};
 use crate::theme::{Colors, RADIUS, space};
 #[cfg(test)]
@@ -32,10 +32,10 @@ const TOLD: usize = 10_000;
 
 /// A field for several lines of text under its label, made by [`text_area`].
 pub struct TextArea<'a, Message, R: Renderer = iced_widget::Renderer> {
-    label: Marked,
+    pub(crate) label: Marked,
     content: &'a Content<R>,
     placeholder: &'a str,
-    on_action: Option<OnAction<'a, Message>>,
+    pub(crate) on_action: Option<OnAction<'a, Message>>,
     on_submit: Option<Message>,
     help: Option<String>,
     error: Option<String>,
@@ -45,6 +45,11 @@ pub struct TextArea<'a, Message, R: Renderer = iced_widget::Renderer> {
     width: Length,
     look: Option<look::Field>,
     edits: Told,
+    /// Enter alone submits, and Shift+Enter begins a new line.
+    sends: bool,
+    on_escape: Option<Message>,
+    /// What a list at it tells of itself.
+    pub(crate) live: Option<Rc<Live>>,
 }
 
 /// A field for several lines of text, the `text_editor` of iced with a label, a scroll bar, a finger and
@@ -89,6 +94,9 @@ pub fn text_area<'a, Message, R: Renderer>(
         width: Length::Fill,
         look: None,
         edits: Told::default(),
+        sends: false,
+        on_escape: None,
+        live: None,
     }
 }
 
@@ -105,6 +113,21 @@ impl<'a, Message, R: Renderer> TextArea<'a, Message, R> {
     #[must_use]
     pub fn on_submit(mut self, on_submit: Message) -> Self {
         self.on_submit = Some(on_submit);
+        self
+    }
+
+    /// Enter alone does what [`on_submit`](Self::on_submit) says, as in a chat, and Shift+Enter begins a new
+    /// line. Without a message for it Enter does nothing. While an input method composes the key is its own.
+    #[must_use]
+    pub fn enter_submits(mut self) -> Self {
+        self.sends = true;
+        self
+    }
+
+    /// What Escape sends in place of giving the keyboard away.
+    #[must_use]
+    pub(crate) fn on_escape(mut self, on_escape: Option<Message>) -> Self {
+        self.on_escape = on_escape;
         self
     }
 
@@ -220,7 +243,8 @@ fn told<R: Renderer>(content: &Content<R>) -> String {
 fn bound<Message: Clone, R: Renderer>(
     press: KeyPress,
     content: &Content<R>,
-    on_submit: Option<&Message>,
+    (on_submit, on_escape): (Option<&Message>, Option<&Message>),
+    sends: bool,
     page: usize,
 ) -> Option<Binding<Message>> {
     if !matches!(press.status, text_editor::Status::Focused { .. }) {
@@ -240,6 +264,12 @@ fn bound<Message: Clone, R: Renderer>(
     let by_words = modifiers.jump() && content.cursor().selection.is_none();
     match &press.key {
         Key::Named(Named::Enter) if modifiers.command() => on_submit.cloned().map(Binding::Custom),
+        Key::Named(Named::Enter) if sends && !modifiers.shift() && !modifiers.alt() => {
+            Some(on_submit.map_or(Binding::Sequence(Vec::new()), |sent| {
+                Binding::Custom(sent.clone())
+            }))
+        }
+        Key::Named(Named::Escape) if on_escape.is_some() => on_escape.cloned().map(Binding::Custom),
         // The one of iced goes by the height of all lines, which is as good as for ever.
         Key::Named(Named::PageUp) => go(Motion::Up),
         Key::Named(Named::PageDown) => go(Motion::Down),
@@ -269,6 +299,9 @@ where
             width,
             look,
             edits,
+            sends,
+            on_escape,
+            live,
         } = area;
         let (enabled, wrong) = (on_action.is_some(), error.is_some());
         let paint = match &look {
@@ -294,7 +327,10 @@ where
             .line_height(line)
             // A long address without a blank would else go out of the field.
             .wrapping(Wrapping::WordOrGlyph)
-            .key_binding(move |press| bound(press, content, on_submit.as_ref(), seen.get()))
+            .key_binding(move |press| {
+                let told = (on_submit.as_ref(), on_escape.as_ref());
+                bound(press, content, told, sends, seen.get())
+            })
             .style(move |theme, status| {
                 // The frame does not scroll, so it is not the editor's.
                 let status = if enabled {
@@ -334,6 +370,7 @@ where
                 lines,
                 height,
                 enabled,
+                sends,
                 has_bar: own.is_none_or(|look| look.bar),
                 page,
             },
@@ -347,6 +384,7 @@ where
             .invalid(wrong)
             .look(own.map(|look| look.focus).unwrap_or_default())
             .multiline()
+            .live(live)
             .value(told(content));
         if let Some(id) = id {
             stop = stop.id(id);

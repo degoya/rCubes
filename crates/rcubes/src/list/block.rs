@@ -116,6 +116,8 @@ pub struct List<'a, Key, Message, Renderer = iced_widget::Renderer> {
     pub(crate) space_toggles: bool,
     /// It follows the cursor also when the list gets lower.
     pub(super) keeps_in_sight: bool,
+    /// See [`List::shows`].
+    pub(super) shows: Option<u64>,
     pub(crate) ways: Ways<'a, Message>,
     /// The columns of a table, of which some scroll to the side.
     pub(crate) across: Option<Rc<Across>>,
@@ -180,6 +182,7 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
             slow_clicks: false,
             space_toggles: false,
             keeps_in_sight: false,
+            shows: None,
             ways: Ways::default(),
             across: None,
             beside: None,
@@ -387,6 +390,13 @@ impl<'a, Key, Message, Renderer> List<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn drag_words(mut self, words: impl Fn(&[Key], &Place<Key>) -> String + 'a) -> Self {
         self.moves.words = Some(Rc::new(words));
+        self
+    }
+
+    /// Whenever the number is another one, the cursor comes into sight, also when it is where it was.
+    #[must_use]
+    pub(crate) fn shows(mut self, number: Option<u64>) -> Self {
+        self.shows = number;
         self
     }
 

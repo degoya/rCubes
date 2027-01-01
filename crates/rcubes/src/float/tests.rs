@@ -20,6 +20,7 @@ mod entries;
 mod foots;
 mod led;
 mod lit;
+mod mentions;
 mod menus;
 mod popovers;
 mod seeks;

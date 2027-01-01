@@ -184,6 +184,7 @@ where
             let mut stop = Stop::choice(room, &label.text, None, None)
                 .role(access::Role::Slider)
                 .value(&words)
+                .amount(steps.amount(value))
                 .enabled(on_change.is_some())
                 .letter(label.letter);
             if let Some(id) = id.clone() {

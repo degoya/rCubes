@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 # The oldest Rust that a program may build with.
 rust-version = "1.98"
@@ -30,6 +30,14 @@ unicode-segmentation = "1.14"
 # Finds which lines of two texts belong together. Pure Rust, without packages of its own.
 html5gum = { version = "0.9.2", default-features = false }
 similar = { version = "3", default-features = false, features = ["std"] }
+# Hands what a window holds to the screen readers of the system. Pure Rust.
+accesskit = "0.25.2"
+# Only to check in tests what the others would make of a tree. They bring it.
+accesskit_consumer = "0.39.3"
+accesskit_unix = "0.24.2"
+accesskit_windows = "0.35.3"
+# Only to ask back in a test, as a screen reader does. `accesskit_unix` brings it.
+zbus = { version = "5.19.2", default-features = false, features = ["async-io", "blocking-api"] }
 # Writes a PDF, with fonts cut down to the letters that are used. Pure Rust.
 krilla = { version = "0.8.2", default-features = false }
 # Opens a file in the viewer of the system. On Windows by a call of the system, not with a shell.

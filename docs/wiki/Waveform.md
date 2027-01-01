@@ -9,7 +9,7 @@ A sound as a picture. A running one shows some seconds round the moment that pla
 It is drawn with the canvas of iced. A program that has no waveform need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.9", features = ["wave"] }
+rcubes = { version = "0.10", features = ["wave"] }
 ```
 
 ```rust
@@ -102,7 +102,7 @@ fn update(song: &mut Song, message: Message) {
 
 ## The sound
 
-`Peaks::new(rate, points)` takes so many points for each second, 200 for instance. A `Point` has four numbers from 0 to 255: the peak, and how much of it is low, middle and high. The library reads no files and splits no sound, that is up to the program. `.push(points)` adds more at the end while a file is read.
+`Peaks::new(rate, points)` takes so many points for each second, 200 for instance. A `Point` has four numbers from 0 to 255: the peak, and how much of it is low, middle and high. The library reads no files and splits no sound, that is up to the program. `.push(points)` adds more at the end while a file is read. `.put(first, points)` puts them at any place, over those that are there, for a file that is read from the middle; what nobody has given yet is silent.
 
 ## Settings
 
@@ -113,6 +113,7 @@ Both make a `Wave`.
 | `running(label, &peaks, at)` | Some seconds round the second `at` |
 | `whole(label, &peaks, at)` | All of it, what was played is paler |
 | `.words(words)` | What a screen reader says of the place |
+| `.ground(Rgb)` | The colour behind the sound, such as that of a frame around it. Everything on it is moved until it can be seen there. |
 | `.height(Length)` | 96 when it runs, 32 as a whole, without a call. `Length::Fill` takes all there is. |
 | `.marks(marks)` | Each `Mark` has a second, a colour and one to eight letters. A whole one shows no letters. |
 | `.span(Some(Span))` | A part that repeats. One that is off shows only its two ends. |
@@ -146,6 +147,7 @@ Only for a whole one:
 
 | Call | What it does |
 | --- | --- |
+| `.steps(near, far)` | How many seconds the arrows go in a whole one, and how many Page Up and Page Down, 1 and 10 without a call |
 | `.on_seek(message)` | The second to go to. Without it, it is disabled. |
 
 ## Keyboard

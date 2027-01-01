@@ -1,5 +1,9 @@
 //! A waveform as iced sees it. The sound is painted in tiles that stay, and a running one only moves
 //! them. What changes with each picture is a handful of lines.
+//!
+//! On a graphics card each layer with shapes, such as the sound, costs a turn over the whole window. So all
+//! shapes go into the layer of the page, where those of all waves and discs take one turn together. Lines and
+//! words are no shapes, and a layer of their own costs next to nothing.
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -40,13 +44,12 @@ const PIN: (f32, f32) = (12.0, 8.0);
 const PART: f32 = 5.0;
 /// How long a dash is, and the gap after it.
 const DASH: (f32, f32) = (5.0, 3.0);
+/// A line is this wide at most.
+const LINE: f32 = 4.0;
 /// The mark of a whole one.
 const SPOT: f32 = 6.0;
 /// So many turns of the wheel show half as much, or twice.
 const TURNS: f64 = 4.0;
-/// How far the keys go in a whole one, in seconds.
-const NEAR: f64 = 1.0;
-const FAR: f64 = 10.0;
 
 pub(super) struct Picture<'a, Message, R> {
     wave: Wave<'a, Message>,
@@ -125,12 +128,12 @@ where
             Vec::new()
         } else {
             let words = wave.marks.iter().map(|mark| {
-                let ink = mark.color;
+                let (own, ground) = (mark.color, wave.ground);
                 Text::new(mark.words.clone())
                     .size(TextSize::Note.of(Pixels(16.0)))
                     .wrapping(text::Wrapping::None)
                     .style(move |theme: &Theme| iced_widget::text::Style {
-                        color: Some(seen(ink, theme).on().into()),
+                        color: Some(seen(own, ground_of(ground, theme)).on().into()),
                     })
                     .into()
             });
@@ -210,11 +213,12 @@ where
         if self.wave.form != Form::Whole || self.wave.on_seek.is_none() || !modifiers.is_empty() {
             return None;
         }
+        let (near, far) = self.wave.steps;
         Some(match key {
-            Named::ArrowRight | Named::ArrowUp => self.wave.at + NEAR,
-            Named::ArrowLeft | Named::ArrowDown => self.wave.at - NEAR,
-            Named::PageUp => self.wave.at + FAR,
-            Named::PageDown => self.wave.at - FAR,
+            Named::ArrowRight | Named::ArrowUp => self.wave.at + near,
+            Named::ArrowLeft | Named::ArrowDown => self.wave.at - near,
+            Named::PageUp => self.wave.at + far,
+            Named::PageDown => self.wave.at - far,
             Named::Home => 0.0,
             Named::End => self.wave.peaks.seconds(),
             _ => return None,
@@ -245,18 +249,27 @@ where
         let shown = first.max(0)..=last.min(end);
         tiles.retain(|(tile, _)| shown.contains(tile));
         for tile in shown {
+            let from = tile as f64 * f64::from(TILE);
+            let size = Size::new(TILE, plan.bounds.height);
+            let x = (from - start) as f32;
+            let to = Vector::new(plan.bounds.x + x, plan.bounds.y);
+            let seen = (-x).max(0.0)..(plan.bounds.width - x).min(TILE);
+            if seen != (0.0..TILE) {
+                // No layer cuts off what goes over the edge, so it is painted without that each time.
+                let mut frame = Frame::new(renderer, size);
+                paint(&mut frame, self.wave.peaks, from, seen, &now);
+                let painted = frame.into_geometry();
+                renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
+                continue;
+            }
             let at = tiles.iter().position(|(there, _)| *there == tile);
             let at = at.unwrap_or_else(|| {
                 tiles.push((tile, Cache::new()));
                 tiles.len() - 1
             });
-            let from = tile as f64 * f64::from(TILE);
-            let size = Size::new(TILE, plan.bounds.height);
             let painted = tiles[at].1.draw(renderer, size, |frame| {
-                paint(frame, self.wave.peaks, from, &now);
+                paint(frame, self.wave.peaks, from, 0.0..TILE, &now);
             });
-            let x = plan.bounds.x + (from - start) as f32;
-            let to = Vector::new(x, plan.bounds.y);
             renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
         }
     }
@@ -300,7 +313,93 @@ where
         }
     }
 
-    /// Everything over the sound but the words of the flags.
+    fn ground(&self, theme: &Theme) -> Rgb {
+        ground_of(self.wave.ground, theme)
+    }
+
+    /// The colour of a mark as it can be seen on the ground.
+    fn seen(&self, color: Rgb, theme: &Theme) -> Rgb {
+        seen(color, self.ground(theme))
+    }
+
+    /// What was played of a whole one is paler.
+    fn played(&self, plan: Plan, theme: &Theme, renderer: &mut R) {
+        let long = (plan.x(self.wave.at) - plan.bounds.x).clamp(0.0, plan.bounds.width);
+        if self.wave.form == Form::Whole && long > 0.0 {
+            let size = Size::new(long, plan.bounds.height);
+            let mut frame = Frame::new(renderer, size);
+            let color = Color::from(self.ground(theme)).scale_alpha(0.6);
+            frame.fill_rectangle(At::ORIGIN, size, color);
+            let painted = frame.into_geometry();
+            let to = plan.bounds.position() - At::ORIGIN;
+            renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
+        }
+    }
+
+    /// The small triangles that hang down, or those that stand.
+    fn pins(&self, plan: Plan, hanging: bool, theme: &Theme, renderer: &mut R) {
+        let bounds = plan.bounds;
+        let (wide, high) = PIN;
+        let mut frame = Frame::new(renderer, bounds.size());
+        let mut any = false;
+        for pin in self.all_pins().filter(|pin| pin.above == hanging) {
+            let x = plan.x(pin.at) - bounds.x;
+            // Where its foot begins and ends in sight.
+            let from = (x - wide / 2.0).max(0.0);
+            let to = (x + wide / 2.0).min(bounds.width);
+            if from >= to {
+                continue;
+            }
+            let (foot, tip) = if hanging {
+                (0.0, high)
+            } else {
+                (bounds.height, bounds.height - high)
+            };
+            let side = |at: f32| foot + (tip - foot) * (1.0 - (at - x).abs() / (wide / 2.0));
+            let shape = Path::new(|path| {
+                path.move_to(At::new(from, foot));
+                path.line_to(At::new(from, side(from)));
+                if from < x && x < to {
+                    path.line_to(At::new(x, tip));
+                }
+                path.line_to(At::new(to, side(to)));
+                path.line_to(At::new(to, foot));
+                path.close();
+            });
+            frame.fill(&shape, Color::from(self.seen(pin.color, theme)));
+            any = true;
+        }
+        if any {
+            let painted = frame.into_geometry();
+            let to = bounds.position() - At::ORIGIN;
+            renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
+        }
+    }
+
+    /// Whether one of these pins is where the square of a mark is.
+    fn meets_spot(&self, plan: Plan, hanging: bool) -> bool {
+        let meets = |pin: Pin| {
+            let x = plan.x(pin.at);
+            let mut marks = self.wave.marks.iter().map(|mark| plan.x(mark.at));
+            marks.any(|mark| mark < x + PIN.0 / 2.0 && x - PIN.0 / 2.0 < mark + SPOT)
+        };
+        let is_side = self.wave.form == Form::Whole && self.wave.below != hanging;
+        is_side
+            && self
+                .all_pins()
+                .any(|pin| pin.above == hanging && meets(pin))
+    }
+
+    fn all_pins(&self) -> impl Iterator<Item = Pin> + '_ {
+        let pin = self.wave.pin.map(|(at, color)| Pin {
+            at,
+            color,
+            above: false,
+        });
+        self.wave.pins.iter().copied().chain(pin)
+    }
+
+    /// Everything over the sound but the words of the flags. A line that meets a pin ends there.
     fn front(&self, plan: Plan, colors: &Colors, theme: &Theme, renderer: &mut R) {
         let Rectangle {
             x: left,
@@ -308,9 +407,28 @@ where
             width,
             height,
         } = plan.bounds;
-        let text = Color::from(colors.get(Role::Text));
-        let ground = Color::from(colors.get(Role::Surface));
+        let text = Color::from(ink(colors, self.wave.ground));
+        let ground = Color::from(self.ground(theme));
+        let pins: Vec<_> = { self.all_pins() }
+            .map(|pin| (plan.x(pin.at), pin.above))
+            .collect();
+        let bottom = top + height;
         let mut fill = |x: f32, y: f32, width: f32, height: f32, color: Color| {
+            // Those that hang down lie over the bars of the parts, and are painted after them.
+            let (mut y, mut height) = (y, height);
+            for (pin, above) in pins.iter().filter(|_| width <= LINE) {
+                let far = (x + width / 2.0 - pin).abs() / (PIN.0 / 2.0);
+                let high = (PIN.1 * (1.0 - far)).max(0.0);
+                if *above && y < top + high {
+                    height -= top + high - y;
+                    y = top + high;
+                } else if !above {
+                    height = height.min(bottom - high - y);
+                }
+            }
+            if height <= 0.0 {
+                return;
+            }
             let quad = renderer::Quad {
                 bounds: Rectangle {
                     x,
@@ -323,10 +441,7 @@ where
             renderer.fill_quad(quad, color);
         };
         let at = plan.x(self.wave.at);
-        if self.wave.form == Form::Whole {
-            let played = (at - left).clamp(0.0, width);
-            fill(left, top, played, height, ground.scale_alpha(0.6));
-        } else {
+        if self.wave.form != Form::Whole {
             for (second, bar) in self.lines(plan) {
                 let x = plan.x(second) - 0.5;
                 if bar {
@@ -339,8 +454,8 @@ where
         }
         if let Some(span) = self.wave.span {
             let color = match self.wave.span_color {
-                Some(own) => seen(own, theme),
-                None => colors.accent_text(),
+                Some(own) => self.seen(own, theme),
+                None => self.seen(colors.accent_text(), theme),
             };
             let color = Color::from(color);
             for x in [plan.x(span.from), plan.x(span.to) - 2.0] {
@@ -356,11 +471,17 @@ where
             let long = to - from - 1.0;
             if long > 0.0 {
                 let high = if part.held { 2.0 * PART } else { PART };
-                fill(from, top, long, high, Color::from(seen(part.color, theme)));
+                fill(
+                    from,
+                    top,
+                    long,
+                    high,
+                    Color::from(self.seen(part.color, theme)),
+                );
             }
         }
         for mark in &self.wave.marks {
-            let color = Color::from(seen(mark.color, theme));
+            let color = Color::from(self.seen(mark.color, theme));
             let x = plan.x(mark.at);
             fill(x, top, 2.0, height, color);
             if self.wave.form == Form::Whole {
@@ -385,14 +506,30 @@ where
     }
 }
 
-/// The colour of a mark as it can be seen on the ground.
-fn seen(color: Rgb, theme: &Theme) -> Rgb {
-    color.readable(&[Colors::of(theme).get(Role::Surface)], EDGE)
+/// What is behind the sound.
+fn ground_of(own: Option<Rgb>, theme: &Theme) -> Rgb {
+    own.unwrap_or_else(|| Colors::of(theme).get(Role::Surface))
+}
+
+/// The colour of a mark as it can be seen on this ground.
+fn seen(color: Rgb, ground: Rgb) -> Rgb {
+    color.readable(&[ground], EDGE)
+}
+
+/// The colour of texts, as it can be seen on the ground of the program.
+fn ink(colors: &Colors, ground: Option<Rgb>) -> Rgb {
+    let text = colors.get(Role::Text);
+    ground.map_or(text, |ground| seen(text, ground))
 }
 
 /// The colours of the peak, and of what is low, middle and high.
-fn shades(colors: &Colors, tint: Option<Rgb>, bands: Option<[Rgb; 3]>) -> [Rgb; 4] {
-    let ground = colors.get(Role::Surface);
+fn shades(
+    colors: &Colors,
+    own: Option<Rgb>,
+    tint: Option<Rgb>,
+    bands: Option<[Rgb; 3]>,
+) -> [Rgb; 4] {
+    let ground = own.unwrap_or(colors.get(Role::Surface));
     if let Some(bands) = bands {
         let [low, middle, high] = bands.map(|band| band.readable(&[ground], EDGE));
         return [ground.mix(low, 45), low, middle, high];
@@ -400,7 +537,7 @@ fn shades(colors: &Colors, tint: Option<Rgb>, bands: Option<[Rgb; 3]>) -> [Rgb; 
     let (low, high) = (
         tint.unwrap_or(colors.get(Role::Accent))
             .readable(&[ground], EDGE),
-        colors.get(Role::Text),
+        ink(colors, own),
     );
     [ground.mix(low, 45), low, low.mix(high, 50), high]
 }
@@ -423,9 +560,22 @@ fn mixed([_, low, middle, high]: [Rgb; 4], [_, much @ ..]: Point) -> Rgb {
 
 /// One tile, from this column on. One shape for each colour instead of so many rectangles takes a
 /// processor without a graphics card twice as long.
-fn paint<R: geometry::Renderer>(frame: &mut Frame<R>, peaks: &Peaks, from: f64, seen: &Seen) {
+///
+/// Nothing is painted outside of `sight`, in points of the tile.
+fn paint<R: geometry::Renderer>(
+    frame: &mut Frame<R>,
+    peaks: &Peaks,
+    from: f64,
+    sight: std::ops::Range<f32>,
+    seen: &Seen,
+) {
     let middle = seen.height / 2.0;
     for column in 0..TILE as u32 {
+        let left = (column as f32).max(sight.start);
+        let wide = (column as f32 + 1.0).min(sight.end) - left;
+        if wide <= 0.0 {
+            continue;
+        }
         let at = (from + f64::from(column)) * seen.column;
         let point = peaks.between(at, at + seen.column);
         let mut bands: [(u8, usize); 4] = std::array::from_fn(|band| (point[band], band));
@@ -447,9 +597,9 @@ fn paint<R: geometry::Renderer>(frame: &mut Frame<R>, peaks: &Peaks, from: f64, 
             let covered = bands.get(nth + 1).is_some_and(|(next, _)| *next == loud);
             if loud > 0 && !covered {
                 let half = (f32::from(loud) / 255.0 * middle).max(0.5);
-                let corner = At::new(column as f32, middle - half);
+                let corner = At::new(left, middle - half);
                 let color = Color::from(own[band]);
-                frame.fill_rectangle(corner, Size::new(1.0, 2.0 * half), color);
+                frame.fill_rectangle(corner, Size::new(wide, 2.0 * half), color);
             }
         }
     }
@@ -667,61 +817,51 @@ where
             bounds,
             ..renderer::Quad::default()
         };
-        renderer.fill_quad(ground, Color::from(colors.get(Role::Surface)));
-        renderer.with_layer(shown, |renderer| {
-            if let Some(span) = self.wave.span.filter(|span| span.on) {
-                let (from, to) = (plan.x(span.from), plan.x(span.to));
-                let from = from.max(bounds.x);
-                let part = Rectangle {
-                    x: from,
-                    width: (to.min(bounds.x + bounds.width) - from).max(0.0),
-                    ..bounds
-                };
-                let part = renderer::Quad {
-                    bounds: part,
-                    ..renderer::Quad::default()
-                };
-                let color = match self.wave.span_color {
-                    Some(own) => colors.get(Role::Surface).mix(seen(own, theme), 25),
-                    None => colors.get(Role::Selection),
-                };
-                renderer.fill_quad(part, Color::from(color));
-            }
-            self.sound(
-                state,
-                plan,
-                shades(&colors, self.wave.tint, self.wave.bands),
-                renderer,
-            );
-        });
+        renderer.fill_quad(ground, Color::from(self.ground(theme)));
+        if let Some(span) = self.wave.span.filter(|span| span.on) {
+            let (from, to) = (plan.x(span.from), plan.x(span.to));
+            let from = from.max(bounds.x);
+            let part = Rectangle {
+                x: from,
+                width: (to.min(bounds.x + bounds.width) - from).max(0.0),
+                ..bounds
+            };
+            let part = renderer::Quad {
+                bounds: part,
+                ..renderer::Quad::default()
+            };
+            let ground = self.ground(theme);
+            let color = match (self.wave.span_color, self.wave.ground) {
+                (None, None) => colors.get(Role::Selection),
+                (own, _) => ground.mix(seen(own.unwrap_or(colors.get(Role::Accent)), ground), 25),
+            };
+            renderer.fill_quad(part, Color::from(color));
+        }
+        let shades = shades(&colors, self.wave.ground, self.wave.tint, self.wave.bands);
+        self.sound(state, plan, shades, renderer);
+        self.played(plan, theme, renderer);
+        if !self.meets_spot(plan, false) {
+            self.pins(plan, false, theme, renderer);
+        }
+        // They hang over the bars of the parts, which are no shapes, and need a turn of their own then, as
+        // where the square of a mark is at their place.
+        let has_bars = !self.wave.parts.is_empty() && self.all_pins().any(|pin| pin.above);
+        let over = has_bars || self.meets_spot(plan, true);
+        let over_low = self.meets_spot(plan, false);
+        if !over {
+            self.pins(plan, true, theme, renderer);
+        }
         renderer.with_layer(shown, |renderer| {
             self.front(plan, &colors, theme, renderer);
         });
-        let pin = self.wave.pin.map(|(at, color)| Pin {
-            at,
-            color,
-            above: false,
-        });
-        for Pin { at, color, above } in self.wave.pins.iter().copied().chain(pin) {
-            let x = plan.x(at);
-            let (wide, high) = PIN;
-            if x > bounds.x - wide && x < bounds.x + bounds.width + wide {
-                let mut frame = Frame::new(renderer, Size::new(wide, high));
-                let triangle = Path::new(|path| {
-                    let (foot, tip) = if above { (0.0, high) } else { (high, 0.0) };
-                    path.move_to(At::new(0.0, foot));
-                    path.line_to(At::new(wide / 2.0, tip));
-                    path.line_to(At::new(wide, foot));
-                    path.close();
-                });
-                frame.fill(&triangle, Color::from(seen(color, theme)));
-                let painted = frame.into_geometry();
-                let down = if above { 0.0 } else { bounds.height - high };
-                let to = Vector::new(x - wide / 2.0, bounds.y + down);
-                renderer.with_layer(shown, |renderer| {
-                    renderer.with_translation(to, |renderer| renderer.draw_geometry(painted));
-                });
-            }
+        if over || over_low {
+            renderer.with_layer(shown, |renderer| {
+                for hanging in [false, true] {
+                    if if hanging { over } else { over_low } {
+                        self.pins(plan, hanging, theme, renderer);
+                    }
+                }
+            });
         }
         let mut parts = layout.children();
         let place = parts.next().expect("the place");
@@ -737,7 +877,7 @@ where
                         border: border::rounded(border::right(2.0)),
                         ..renderer::Quad::default()
                     };
-                    let color = seen(self.wave.marks[number].color, theme);
+                    let color = self.seen(self.wave.marks[number].color, theme);
                     renderer.fill_quad(quad, Color::from(color));
                     let to = flag.position() + Vector::new(PAD, 0.0) - words.position();
                     renderer.with_translation(to, |renderer| {

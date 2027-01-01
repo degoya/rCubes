@@ -58,6 +58,15 @@ pub(crate) use wants::{Held, Wants};
 pub(crate) use window::name as name_of;
 pub(crate) use window::tab;
 pub use window::{Window, within};
+// For a screen reader, which looks for the same things and leads to them in the same way.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) use caret::of as caret_of;
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) use stop::presses;
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) use walk::{Slow, give, show};
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) use window::{above as over, everywhere};
 
 /// The options before and after the chosen one, for the arrows of [`Stop::choice`]. When none is
 /// chosen, the first comes next.

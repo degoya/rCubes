@@ -62,6 +62,37 @@ impl Peaks {
         self.stamp = stamp();
     }
 
+    /// Puts points at the place `first`, over those that are there, for a file that is read from the middle.
+    /// Behind the end it grows, and what nobody has given between is silent.
+    pub fn put(&mut self, first: usize, points: impl IntoIterator<Item = Point>) {
+        let mut end = first;
+        for point in points {
+            if self.steps[0].len() <= end {
+                self.steps[0].resize(end, [0; 4]);
+                self.steps[0].push(point);
+            } else {
+                self.steps[0][end] = point;
+            }
+            end += 1;
+        }
+        if end == first {
+            return;
+        }
+        let (mut from, mut to) = (first, end);
+        for step in 1..STEPS {
+            let (finer, coarser) = self.steps.split_at_mut(step);
+            let (finer, coarser) = (&finer[step - 1], &mut coarser[0]);
+            from /= 2;
+            to = to.div_ceil(2);
+            coarser.resize(finer.len().div_ceil(2), [0; 4]);
+            for (at, loudest) in coarser.iter_mut().enumerate().take(to).skip(from) {
+                let pair = &finer[2 * at..(2 * at + 2).min(finer.len())];
+                *loudest = louder(pair[0], pair[pair.len() - 1]);
+            }
+        }
+        self.stamp = stamp();
+    }
+
     /// How long the sound is.
     pub fn seconds(&self) -> f64 {
         self.steps[0].len() as f64 / self.rate
@@ -127,6 +158,30 @@ mod tests {
             assert_ne!(grown.stamp(), whole.stamp());
         }
         assert_eq!(whole.seconds(), 5003.0 / 200.0);
+    }
+
+    #[test]
+    fn to_put_parts_anywhere_is_the_same_as_at_once() {
+        let whole = Peaks::new(200.0, (0..5003).map(point));
+        for long in [1, 7, 64, 999] {
+            let mut put = Peaks::new(200.0, []);
+            let mut starts: Vec<_> = (0..5003).step_by(long).collect();
+            // Neither in order nor backwards.
+            starts.sort_by_key(|start| (start * 7919) % 5003);
+            for start in starts {
+                put.put(start, (start..(start + long).min(5003)).map(point));
+            }
+            assert_eq!(put.steps, whole.steps, "{long} at a time");
+        }
+        let mut gap = Peaks::new(200.0, [[9; 4]; 3]);
+        let before = gap.stamp();
+        gap.put(1, []);
+        assert_eq!(gap.stamp(), before, "nothing came");
+        gap.put(100, [[5; 4]]);
+        gap.put(1, [[1; 4]]);
+        let mut points = vec![[0; 4]; 101];
+        (points[0], points[1], points[2], points[100]) = ([9; 4], [1; 4], [9; 4], [5; 4]);
+        assert_eq!(gap.steps, Peaks::new(200.0, points).steps);
     }
 
     #[test]

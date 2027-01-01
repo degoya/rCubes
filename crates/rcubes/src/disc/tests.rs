@@ -334,3 +334,28 @@ fn it_says_whose_hand_it_is_and_ends_with_another_disc() {
     assert!(matches!(heard[2], (Some(own), Turn::End { .. }) if own == grip));
     assert_eq!(heard.len(), 3, "the new one is not held");
 }
+
+/// A program that plays keeps its own keys then.
+#[test]
+fn without_steps_the_arrows_are_left_to_the_program() {
+    let view = |steps: &bool| {
+        let disc = disc("Record", 0.0).on_hand(|_, _| ());
+        let disc = if *steps { disc.on_turn(|_| ()) } else { disc };
+        Window::new(container(row![disc])).into()
+    };
+    for (steps, used) in [(true, true), (false, false)] {
+        let rig = Rig::new(steps, view, |_, ()| Task::none(), (240.0, 220.0));
+        let mut rig = rig.unused(|event| {
+            use iced_core::keyboard::Event::KeyPressed;
+            let Input::Keyboard(KeyPressed { key, .. }) = event else {
+                return None;
+            };
+            (*key == iced_core::keyboard::Key::Named(Named::ArrowRight)).then(|| UNUSED.set(true))
+        });
+        thread_local!(static UNUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+        UNUSED.set(false);
+        rig.named(Named::Tab);
+        rig.named(Named::ArrowRight);
+        assert_eq!(UNUSED.get(), !used, "{steps}");
+    }
+}

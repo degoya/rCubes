@@ -1,13 +1,18 @@
 //! What a control is, for whoever cannot see it: its role, its label and its state.
 //!
 //! Every [`focus::Stop`](crate::focus::Stop) and [`focus::Area`](crate::focus::Area) reports it.
-//! [`tree`] collects the reports of a window, today for tests, later for a screen reader.
+//! [`tree`] collects the reports of a window, for tests and for screen readers (`reader`).
 
 use std::any::Any;
+#[cfg(feature = "rich")]
+use std::sync::Arc;
 
 use iced_core::widget::operation::{Outcome, Scrollable};
 use iced_core::widget::{Id, Operation};
 use iced_core::{Rectangle, Vector};
+
+#[cfg(feature = "rich")]
+use crate::rich::Stand;
 
 /// What kind of control it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -126,8 +131,12 @@ pub struct State {
     /// What it holds, in words. Of a link or a picture in a text it is the address it leads to, of an
     /// item of a list its number or its dot.
     pub value: Option<String>,
+    /// The same as a number, with the ends it goes between.
+    pub amount: Option<Amount>,
     /// It takes several lines, so Enter begins a new one.
     pub multiline: bool,
+    /// What is written there is hidden, such as a password. So screen readers do not speak the keys either.
+    pub password: bool,
     /// The keys that do the same, in words.
     pub keys: Option<String>,
     /// The keys that lead to it one after the other, in words, such as the letters of a ribbon.
@@ -142,6 +151,33 @@ pub struct State {
     pub quoted: usize,
     /// How its words look, in a text.
     pub looks: Looks,
+}
+
+/// A number that goes in steps from one end to the other, as a slider has it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Amount {
+    pub(crate) now: f64,
+    pub(crate) low: f64,
+    pub(crate) high: f64,
+    pub(crate) step: f64,
+}
+
+/// None of them is without a number, see [`new`](Amount::new).
+impl Eq for Amount {}
+
+impl Amount {
+    /// Nothing if one of them is no number, the ends are not in their order or the step is none.
+    #[must_use]
+    pub fn new(now: f64, ends: std::ops::RangeInclusive<f64>, step: f64) -> Option<Self> {
+        let (low, high) = ends.into_inner();
+        let all = [now, low, high, step].iter().all(|one| one.is_finite());
+        (all && low < high && step > 0.0).then(|| Self {
+            now: now.clamp(low, high),
+            low,
+            high,
+            step,
+        })
+    }
 }
 
 /// All there is to say about a control. It may grow, so a program begins with [`new`](Self::new).
@@ -211,17 +247,83 @@ pub fn report(
     operation.custom(id, bounds, &mut node);
 }
 
-/// Asks an operation whether it wants to hear what is inside a text.
-#[cfg(feature = "rich")]
-struct Asks(bool);
+/// One of the options of a group that is one stop. Only screen readers hear of it: for all others the group says
+/// which one is chosen.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) struct Choice(pub Node);
 
-/// Whether an operation wants to hear what is inside a text. Only [`tree`] does: a long text is much
-/// to tell, and most operations look for something else.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) fn report_choice(operation: &mut dyn Operation, bounds: Rectangle, info: &Info) {
+    let mut choice = Choice(Node {
+        info: info.clone(),
+        id: None,
+        bounds,
+        focused: false,
+        inside: false,
+    });
+    operation.custom(None, bounds, &mut choice);
+}
+
+/// A list asks with it right behind each of its rows whether a screen reader wants something done with that row. So
+/// nothing that stands in the row or lies over it is pressed instead.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) struct AsksRow(pub Option<RowWish>);
+
+/// What becomes of a row.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RowWish {
+    Choose,
+    /// Open it, or close it.
+    Turn(bool),
+}
+
+/// What an operation wants to hear of the inside of a text.
 #[cfg(feature = "rich")]
-pub(crate) fn hears_text(operation: &mut dyn Operation, bounds: Rectangle) -> bool {
-    let mut asks = Asks(false);
-    operation.custom(None, bounds, &mut asks);
-    asks.0
+pub(crate) enum Hears {
+    /// Nothing: a long text is much to tell, and most operations look for something else.
+    Nothing,
+    /// The paragraphs and their parts, as [`tree`] does.
+    Parts,
+    /// Also the letters of each part, with the caret, but nothing of a text that is still one of these.
+    /// Only screen readers do.
+    #[cfg_attr(
+        not(all(feature = "reader", any(windows, target_os = "linux"))),
+        expect(dead_code, reason = "only `reader` asks for it")
+    )]
+    Letters(Vec<Arc<Stand>>),
+    /// The answer: it is this one of them.
+    #[cfg_attr(
+        not(all(feature = "reader", any(windows, target_os = "linux"))),
+        expect(dead_code, reason = "only `reader` asks for it")
+    )]
+    Known(usize),
+}
+
+/// Asks an operation what it wants to hear of the inside of a text.
+#[cfg(feature = "rich")]
+pub(crate) fn hears_text(operation: &mut dyn Operation, bounds: Rectangle) -> Hears {
+    let mut hears = Hears::Nothing;
+    operation.custom(None, bounds, &mut hears);
+    hears
+}
+
+/// The letters of a part of a text, told right behind it.
+#[cfg(feature = "rich")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Letters {
+    /// All of them, also the spaces and the break at the end of a line.
+    pub words: String,
+    pub looks: Looks,
+    /// They are what the link or the picture told just before shows.
+    pub shown: bool,
+    /// Which line of its paragraph they stand in.
+    pub line: usize,
+    /// The paragraph ends with them.
+    pub ends: bool,
+    /// Where choosing began and where the caret is, in bytes, if that is here.
+    pub anchor: Option<usize>,
+    pub caret: Option<usize>,
 }
 
 /// Tells of a part of a text. A field reports itself after its content, and [`tree`] puts the parts
@@ -281,8 +383,8 @@ impl Operation<Vec<Node>> for Tree {
 
     fn custom(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Any) {
         #[cfg(feature = "rich")]
-        if let Some(asks) = state.downcast_mut::<Asks>() {
-            asks.0 = true;
+        if let Some(hears) = state.downcast_mut::<Hears>() {
+            *hears = Hears::Parts;
             return;
         }
         if let Some(node) = state.downcast_ref::<Node>() {

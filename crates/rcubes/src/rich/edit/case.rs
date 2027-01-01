@@ -3,7 +3,10 @@
 
 use std::ops::Range;
 
-use super::{super::doc::MAX_TEXT, Block, Editor, Group, Pos, Selection, graphemes};
+use super::{
+    super::doc::{MAX_TEXT, mentions::is_mention},
+    Block, Editor, Group, Pos, Selection, graphemes,
+};
 
 /// Abbreviations that end with a dot in the middle of a sentence.
 const GERMAN: &[&str] = &[
@@ -194,10 +197,12 @@ fn rewritten(block: &Block, range: &Range<usize>, case: Case) -> (Block, Moved) 
     let mut moved = Moved::new();
     for (run, format) in block.runs() {
         let mut out = String::with_capacity(run.len());
+        // A name is written as it is.
+        let fixed = is_mention(format);
         for (at, c) in block.text()[run.clone()].char_indices() {
             let at = run.start + at;
             moved.push((at, new.len() + out.len()));
-            if range.contains(&at) {
+            if range.contains(&at) && !fixed {
                 writer.step(at, c, Some(&mut out));
             } else {
                 writer.step(at, c, None);

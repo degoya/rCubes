@@ -42,7 +42,9 @@
 - [Select](Select.md)
 - [Choice with a search](Choice-with-search.md)
 - [Choice of several](Choice-of-several.md)
+- [Choice in a tree](Choice-in-a-tree.md)
 - [Suggestions](Suggestions.md)
+- [Mentions](Mentions.md)
 - [Chips](Chips.md)
 - [Moving chips](Moving-chips.md)
 - [Chips in a line](Chips-in-a-line.md)
@@ -57,6 +59,7 @@
 - [Wide table](Wide-table.md)
 - [Choosing columns](Choosing-columns.md)
 - [Moving rows](Moving-rows.md)
+- [Task board](Task-board.md)
 - [Tree](Tree.md)
 - [Renaming](Renaming.md)
 - [Cells](Cells.md)
@@ -64,6 +67,7 @@
 - [Data tree](Data-tree.md)
 - [Comparison](Comparison.md)
 - [Properties](Properties.md)
+- [Rules](Rules.md)
 - [Names and values](Names-and-values.md)
 - [Tiles](Tiles.md)
 - [Brief list](Brief-list.md)
@@ -91,6 +95,7 @@
 
 **Messages**
 
+- [Chat](Chat.md)
 - [Message bar](Message-bar.md)
 - [Toasts](Toasts.md)
 - [Progress](Progress.md)
@@ -136,4 +141,5 @@
 - [Ready words](Ready-words.md)
 - [Remembering a window](Remembering-a-window.md)
 - [Accessibility](Accessibility.md)
+- [Screen readers](Screen-readers.md)
 - [Testing](Testing.md)

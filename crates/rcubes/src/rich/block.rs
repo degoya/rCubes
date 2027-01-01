@@ -1,5 +1,7 @@
 //! The editor as a program asks for it.
 
+use std::rc::Rc;
+
 use iced_core::image::{self, Handle};
 use iced_core::widget::Id;
 use iced_core::{Font, Length, Point, Rectangle, text};
@@ -8,7 +10,7 @@ use iced_widget::graphics::text::Paragraph;
 use super::widget::Pane;
 use super::{Action, Link, Rich};
 use crate::Element;
-use crate::focus::Stop;
+use crate::focus::{Live, Stop};
 use crate::input::dotted_if;
 use crate::look;
 use crate::theme::RADIUS;
@@ -32,7 +34,8 @@ pub enum Event {
     Menu(Point),
     /// Ctrl with a click on a link, or Alt+Enter in one: its words and where it goes. Nothing is
     /// opened here. The words may name another address than the target, so show the target first. A
-    /// `mailto:` may ask for files to be attached: hand on only what you know.
+    /// `mailto:` may ask for files to be attached: hand on only what you know. The target of a mention is
+    /// for [`key_of`](super::doc::mentions::key_of), which says who is meant.
     Follow(Link),
     /// Ctrl with the wheel.
     Zoom {
@@ -49,10 +52,10 @@ pub(super) type Hint<'a> = Box<dyn Fn(&Link) -> Vec<(String, bool)> + 'a>;
 
 /// An editor for text with formats, made by [`editor`].
 pub struct Editor<'a, Message, R = iced_widget::Renderer> {
-    pub(super) label: String,
+    pub(crate) label: String,
     pub(super) rich: &'a Rich,
-    pub(super) on_event: Option<Box<dyn Fn(Event) -> Message + 'a>>,
-    pub(super) fixed: bool,
+    pub(crate) on_event: Option<Rc<dyn Fn(Event) -> Message + 'a>>,
+    pub(crate) fixed: bool,
     pub(super) placeholder: String,
     pub(super) zoom: f32,
     pub(super) id: Option<Id>,
@@ -61,6 +64,10 @@ pub struct Editor<'a, Message, R = iced_widget::Renderer> {
     pub(super) painter: Option<Painter<R>>,
     pub(super) hint: Option<Hint<'a>>,
     own_look: bool,
+    /// It is as high as its text and never scrolls.
+    pub(super) whole: bool,
+    /// What a list above it tells of itself.
+    pub(crate) live: Option<Rc<Live>>,
 }
 
 /// Text with formats to write. Nobody sees the label. The program gives each [`Event::Act`] to
@@ -83,6 +90,8 @@ pub fn editor<'a, Message, R>(label: impl Into<String>, rich: &'a Rich) -> Edito
         painter: None,
         hint: None,
         own_look: false,
+        whole: false,
+        live: None,
     }
 }
 
@@ -91,7 +100,7 @@ impl<'a, Message, R> Editor<'a, Message, R> {
     /// disabled.
     #[must_use]
     pub fn on_event(mut self, on_event: impl Fn(Event) -> Message + 'a) -> Self {
-        self.on_event = Some(Box::new(on_event));
+        self.on_event = Some(Rc::new(on_event));
         self
     }
 
@@ -163,6 +172,14 @@ impl<'a, Message, R> Editor<'a, Message, R> {
         self
     }
 
+    /// It is as high as its text, whatever [`height`](Self::height) says, and what is around it scrolls. For
+    /// short texts of which several stand below each other: all of it is laid out.
+    #[must_use]
+    pub fn whole(mut self) -> Self {
+        self.whole = true;
+        self
+    }
+
     /// Draws it as the program does.
     #[must_use]
     pub fn look(mut self, look: look::Rich) -> Self {
@@ -179,6 +196,7 @@ where
     fn from(editor: Editor<'a, Message, R>) -> Self {
         let (label, id) = (editor.label.clone(), editor.id.clone());
         let (enabled, focus) = (editor.on_event.is_some(), editor.look.focus);
+        let live = editor.live.clone();
         let dotted = !enabled && !editor.own_look;
         let mut value = String::new();
         for block in editor.rich.document().blocks() {
@@ -203,6 +221,7 @@ where
             .enabled(enabled)
             .look(focus)
             .multiline()
+            .live(live)
             .value(value);
         match id {
             Some(id) => stop.id(id).into(),

@@ -522,6 +522,43 @@ fn parts_pins_and_a_second_place_show() {
 }
 
 #[test]
+fn a_pin_lies_over_the_square_of_a_mark() {
+    type Given = (&'static Peaks, bool);
+    fn view(&(peaks, below): &Given) -> Element<'static, ()> {
+        let mark = Mark {
+            at: 4.0,
+            color: WHITE,
+            words: String::new(),
+        };
+        let pin = Pin {
+            at: 4.0,
+            color: RED,
+            above: !below,
+        };
+        let all = whole("All", peaks, 0.0).height(200.0);
+        let all = all.marks([mark]).pins([pin]);
+        container(if below { all.flags_below() } else { all }).into()
+    }
+    let peaks = Peaks::new(100.0, (0..800).map(|_| [0, 0, 0, 0]));
+    let peaks: &Peaks = Box::leak(Box::new(peaks));
+    for below in [false, true] {
+        let mut rig = Rig::new((peaks, below), view, |_, ()| Task::none(), (400.0, 200.0));
+        let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+        // The pin is in the middle, and the mark begins there.
+        let y = if below { 198 } else { 1 };
+        let at = (y * size.width as usize + 202) * 4;
+        let pin = Rgb([dots[at], dots[at + 1], dots[at + 2]]);
+        let left = at - 4 * 4;
+        assert_eq!(
+            pin,
+            Rgb([dots[left], dots[left + 1], dots[left + 2]]),
+            "{below}"
+        );
+        assert_ne!(pin, WHITE, "{below}");
+    }
+}
+
+#[test]
 fn a_mixed_one_has_one_colour_at_each_place() {
     let colors = |column: Vec<Rgb>| {
         let all: std::collections::HashSet<_> = column.into_iter().map(|dot| dot.0).collect();
@@ -632,4 +669,96 @@ fn what_is_held_ends_when_another_one_comes_to_its_place() {
         key: 7,
     };
     assert_eq!(rig.app.heard, [(grip, Hold::Start), (grip, Hold::End)]);
+}
+
+/// It has no layer that would cut it off.
+#[test]
+fn nothing_goes_over_the_edge() {
+    struct App {
+        peaks: Peaks,
+        at: f64,
+        whole: bool,
+    }
+    fn view(app: &App) -> Element<'_, ()> {
+        let wave = if app.whole {
+            whole("All", &app.peaks, app.at)
+        } else {
+            running("Near", &app.peaks, app.at).view(2.0)
+        };
+        let pin = |at, above| Pin {
+            at,
+            color: RED,
+            above,
+        };
+        let edge = if app.whole { 0.0 } else { app.at - 1.0 };
+        let pins = [0.0, 0.01, 1.99, 2.0].map(|by| [pin(edge + by, true), pin(edge + by, false)]);
+        let wave = wave.height(60.0).pins(pins.concat());
+        container(wave).padding(20).width(357).into()
+    }
+    let peaks = Peaks::new(200.0, vec![[255, 200, 120, 60]; 1000]);
+    let (at, whole) = (2.0, false);
+    let app = App { peaks, at, whole };
+    let mut rig = Rig::new(app, view, |_, ()| Task::none(), (400.0, 100.0));
+    for step in 0..40 {
+        rig.app.at = 2.0 + f64::from(step) * 0.0137;
+        rig.app.whole = step % 4 == 3;
+        rig.frame();
+        let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+        let wide = size.width as usize;
+        let all = dots.as_chunks::<4>().0;
+        for (nth, dot) in all.iter().enumerate() {
+            let (x, y) = (nth % wide, nth / wide);
+            let inside = (20..337).contains(&x) && (20..80).contains(&y);
+            assert!(inside || *dot == all[0], "{step}: {x}, {y}");
+        }
+        // And up to the edge there is sound.
+        let middle = 50 * wide;
+        for x in [20, 336] {
+            assert_ne!(all[middle + x], all[0], "{step}: {x}");
+        }
+    }
+}
+
+#[test]
+fn the_ground_is_that_of_the_program_and_all_shows_on_it() {
+    // fixed-colour: to find it in the picture
+    const SAND: Rgb = Rgb([240, 225, 190]);
+    const PALE: Rgb = Rgb([250, 240, 210]);
+    let own = heights(|wave| {
+        wave.height(200.0)
+            .ground(SAND)
+            .tint(PALE)
+            .also_at(Some(2.0))
+    });
+    let plain = heights(|wave| wave.height(200.0).tint(PALE).also_at(Some(2.0)));
+    assert!(own.contains(&SAND) && !own.contains(&ground()));
+    assert!(plain.contains(&ground()));
+    let pale = own
+        .iter()
+        .filter(|dot| **dot != SAND && dot.contrast(SAND) < 1.4);
+    assert_eq!(pale.count(), 0);
+}
+
+#[test]
+fn the_keys_go_as_far_as_the_program_says() {
+    fn view(peaks: &Peaks) -> Element<'_, f64> {
+        let all = whole("All", peaks, 50.0).on_seek(|at| at);
+        Window::new(all.steps(0.5, 4.0).steps(f64::NAN, 2.0)).into()
+    }
+    thread_local!(static SEEN: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) });
+    let update = |_: &mut Peaks, at| {
+        SEEN.with_borrow_mut(|seen| seen.push(at));
+        Task::none()
+    };
+    let mut rig = Rig::new(loud_once(), view, update, (400.0, 60.0));
+    rig.named(Named::Tab);
+    for key in [
+        Named::ArrowRight,
+        Named::ArrowLeft,
+        Named::PageUp,
+        Named::PageDown,
+    ] {
+        rig.named(key);
+    }
+    assert_eq!(SEEN.take(), [50.5, 49.5, 54.0, 46.0]);
 }

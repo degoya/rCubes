@@ -77,7 +77,8 @@ A key is a `Pad`:
 | `pad(number, name)` | One with something behind it |
 | `empty(number, words)` | One with nothing behind it yet. The words, such as "Empty", are for a screen reader. |
 | `.color(Rgb)` | Its colour, else the accent. It is made lighter or darker where nobody could see it |
-| `.on(bool)` | What is behind it goes on, and all of the key has its colour |
+| `.on(bool)` | Whether what is behind it goes on. All of the key has its colour then. Also `false` is told to a screen reader, so call it only for keys that can be on. |
+| `.tip(words)` | Words in a hint at the pointer |
 | `.enabled(bool)` | Whether it can be pressed |
 
 ## Keyboard and mouse

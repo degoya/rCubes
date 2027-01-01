@@ -6,6 +6,7 @@ use iced_core::{Font, Length, Pixels};
 use iced_widget::{Column, Row, container};
 
 use super::dots::dotted_if;
+use super::option;
 use super::tick::{MARK, Paint, pressed, spot};
 use crate::Element;
 use crate::access::Role;
@@ -192,22 +193,31 @@ where
         let chosen_at = values
             .iter()
             .position(|value| Some(value) == chosen.as_ref());
+        let count = values.len();
         let mut words = None;
         let buttons = options.into_iter().enumerate().map(|(nth, (value, name))| {
             let on = chosen.as_ref() == Some(&value);
             if on {
                 words = Some(name.clone());
             }
-            if let (Some(look), Some(message)) = (&look, send(&value)) {
+            let is = option::Is {
+                name: &name.clone(),
+                chosen: on,
+                at: (nth, count),
+                enabled: !disabled,
+            };
+            let content = if let (Some(look), Some(message)) = (&look, send(&value)) {
                 let snug = snug || look.snug;
-                return painted(look, name, (nth, chosen_at), message, snug);
-            }
-            pressed(
-                circle(on, disabled),
-                sized(Label::new(name.into()), text),
-                (density, Length::Shrink),
-                send(&value),
-            )
+                painted(look, name, (nth, chosen_at), message, snug)
+            } else {
+                pressed(
+                    circle(on, disabled),
+                    sized(Label::new(name.into()), text),
+                    (density, Length::Shrink),
+                    send(&value),
+                )
+            };
+            option::told(content, &is)
         });
         let buttons = buttons.collect();
         let group = Group {

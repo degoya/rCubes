@@ -41,7 +41,9 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Select](Select.md)**<br>one of a list | [![An open list](pictures/select-light.png)](Select.md) |
 | **[Choice with a search](Choice-with-search.md)**<br>one of many, found by typing | [![A list with what was found](pictures/combo-light.png)](Choice-with-search.md) |
 | **[Choice of several](Choice-of-several.md)**<br>any number of many values | [![An open list with ticks](pictures/several-light.png)](Choice-of-several.md) |
+| **[Choice in a tree](Choice-in-a-tree.md)**<br>a folder or a subcategory, with a search | [![An open field with a tree of folders](pictures/branch-light.png)](Choice-in-a-tree.md) |
 | **[Suggestions](Suggestions.md)**<br>help with typing, a text of one's own counts too | [![A field with two suggestions](pictures/suggestions-light.png)](Suggestions.md) |
+| **[Mentions](Mentions.md)**<br>names proposed after a sign such as @ | [![A note with a list of names](pictures/mentions-light.png)](Mentions.md) |
 | **[Chips](Chips.md)**<br>entries in a field, each to be taken out | [![A field with three chips](pictures/chips-light.png)](Chips.md) |
 | **[Moving chips](Moving-chips.md)**<br>from one field to another | [![A chip is dragged to another field](pictures/moving-chips-light.png)](Moving-chips.md) |
 | **[Chips in a line](Chips-in-a-line.md)**<br>only to look at, with a number for the rest | [![Two labels and +3](pictures/chips-in-a-line-light.png)](Chips-in-a-line.md) |
@@ -58,6 +60,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Wide table](Wide-table.md)**<br>many columns that scroll while the first ones stay | [![Months beside the houses that stay](pictures/wide-table-moved-light.png)](Wide-table.md) |
 | **[Choosing columns](Choosing-columns.md)**<br>which columns a table shows, in a menu or a dialog | [![A dialog with the columns of a table](pictures/choosing-columns-light.png)](Choosing-columns.md) |
 | **[Moving rows](Moving-rows.md)**<br>with the mouse, a finger or the keyboard, also into another list | [![A song is dragged to another place](pictures/moving-light.png)](Moving-rows.md) |
+| **[Task board](Task-board.md)**<br>cards in columns, moved from one to the next | [![Three columns with cards, one on its way](pictures/kanban-light.png)](Task-board.md) |
 | **[Tree](Tree.md)**<br>folders to open and to close | [![Folders in a tree](pictures/tree-light.png)](Tree.md) |
 | **[Renaming](Renaming.md)**<br>another name, typed where the name stands | [![A field in the row of a file](pictures/renaming-light.png)](Renaming.md) |
 | **[Cells](Cells.md)**<br>choose, copy and edit single cells of a table | [![Two chosen cells in a table](pictures/cells-light.png)](Cells.md) |
@@ -65,6 +68,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Data tree](Data-tree.md)**<br>JSON and the like, to look at, to search and to change | [![Names and values in a tree](pictures/data-light.png)](Data-tree.md) |
 | **[Comparison](Comparison.md)**<br>two versions of a text beside each other | [![Two versions of a list, with the lines and the words that differ marked](pictures/compare-light.png)](Comparison.md) |
 | **[Properties](Properties.md)**<br>what a thing is like, to change where it stands | [![The properties of a circle](pictures/properties-light.png)](Properties.md) |
+| **[Rules](Rules.md)**<br>conditions with "and" and "or", also in groups | [![Four conditions, two of them in a group](pictures/rules-light.png)](Rules.md) |
 | **[Names and values](Names-and-values.md)**<br>pairs that somebody adds, switches off and moves | [![The heads of a request](pictures/pairs-light.png)](Names-and-values.md) |
 | **[Tiles](Tiles.md)**<br>pictures beside and below each other | [![Pictures in three columns](pictures/tiles-light.png)](Tiles.md) |
 | **[Brief list](Brief-list.md)**<br>short rows that go on in the next column | [![Names of files in three columns](pictures/brief-light.png)](Brief-list.md) |
@@ -96,6 +100,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 
 | Block | |
 | --- | --- |
+| **[Chat](Chat.md)**<br>messages of two sides, and the field for the next one | [![Two questions with their answers](pictures/chat-light.png)](Chat.md) |
 | **[Message bar](Message-bar.md)**<br>stays until somebody has seen to it | [![A message bar](pictures/message-bar-light.png)](Message-bar.md) |
 | **[Toasts](Toasts.md)**<br>says that it worked, and goes by itself | [![A toast](pictures/toasts-light.png)](Toasts.md) |
 | **[Progress](Progress.md)**<br>how far something is | [![A bar of progress](pictures/progress-light.png)](Progress.md) |
@@ -145,4 +150,5 @@ Every block with a picture. Its name leads to its page, with an example and what
 - [Ready words](Ready-words.md): months, menus and buttons in four languages
 - [Remembering a window](Remembering-a-window.md): its size and place for the next start
 - [Accessibility](Accessibility.md): what is there, and what is not
+- [Screen readers](Screen-readers.md): Orca, Narrator and NVDA read your windows and use them
 - [Testing](Testing.md): your windows without a screen

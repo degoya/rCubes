@@ -24,6 +24,7 @@ use iced_widget::text_input::{Status, Style};
 
 use super::place::Broken;
 use crate::Element;
+use crate::float::{Here, Wants};
 use crate::focus::Spot;
 use crate::input::edit_menu::{Deed, Opened, Told};
 use crate::input::past::{Kind, Past};
@@ -65,6 +66,8 @@ pub(super) struct Frame<'a, R: Renderer> {
     /// `None` for one that grows.
     pub height: Option<Length>,
     pub enabled: bool,
+    /// Enter submits.
+    pub sends: bool,
     pub has_bar: bool,
     /// How many lines a page key goes.
     pub page: Rc<Cell<usize>>,
@@ -119,6 +122,14 @@ pub(super) struct State {
     pub opened: Opened,
     /// What was chosen in the menu.
     pub deeds: Vec<Deed>,
+    /// An input method has letters that are not in the text yet.
+    composes: bool,
+    /// The program has heard of something and not answered yet, so it cannot say what Enter would send.
+    said: bool,
+    /// Enter and what was typed behind it, until it has answered.
+    waits: Vec<Event>,
+    /// A name that takes the place of what was typed.
+    pub put: Option<(String, String)>,
     pub told: Told,
 }
 
@@ -463,7 +474,17 @@ where
                 modifiers,
                 repeat: true,
                 ..
-            }) if focused && modifiers.command() => shell.capture_event(),
+            }) if focused
+                && (modifiers.command()
+                    || (frame.sends && !modifiers.shift() && !modifiers.alt())) =>
+            {
+                shell.capture_event();
+            }
+            // Some systems tell of the key that ends a word of an input method, too.
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Enter),
+                ..
+            }) if focused && frame.sends && state.composes => shell.capture_event(),
             Event::Window(window::Event::RedrawRequested(now)) => {
                 if state.marking
                     && let Some(at) = cursor.land().position()
@@ -520,11 +541,46 @@ where
                     Event::Keyboard(keyboard::Event::KeyPressed { .. }) => {
                         state.typed |= focused && shell.is_event_captured();
                     }
-                    Event::InputMethod(input_method::Event::Commit(_)) => state.typed |= focused,
+                    Event::InputMethod(event) => {
+                        state.typed |= focused && matches!(event, input_method::Event::Commit(_));
+                        state.composes = matches!(event, input_method::Event::Preedit(letters, _)
+                            if !letters.is_empty());
+                    }
                     _ => {}
                 }
             }
         }
+    }
+}
+
+impl<Message, R: Renderer<Font = Font>> Lines<'_, Message, R> {
+    /// Keeps an Enter that sends, and the keys behind it, while the program has not answered to what came
+    /// before in one go. Else Enter would do nothing for the first letter, and two of them would send twice.
+    fn waits(&self, tree: &mut Tree, event: &Event, shell: &mut Shell<'_, Message>) -> bool {
+        let is_focused = editor(tree).is_focused();
+        let state = tree.state.downcast_mut::<State>();
+        let sends = match event {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Enter),
+                modifiers,
+                repeat: false,
+                ..
+            }) => !modifiers.shift() && !modifiers.alt() && !state.composes,
+            _ => false,
+        };
+        let is_key = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                | Event::InputMethod(input_method::Event::Commit(_))
+        );
+        let waits = is_key && !state.waits.is_empty() || sends && state.said;
+        if !waits || !is_focused || shell.is_event_captured() {
+            return false;
+        }
+        state.waits.push(event.clone());
+        shell.capture_event();
+        shell.request_redraw();
+        true
     }
 }
 
@@ -558,6 +614,7 @@ where
         }
         tree.diff_children(std::slice::from_ref(&self.content));
         let state = tree.state.downcast_mut::<State>();
+        state.said = false;
         let text = self.frame.text;
         // To read a long text costs time, so that is done only after a change. Another text shows itself with
         // the next key at the latest.
@@ -644,6 +701,26 @@ where
     ) {
         // The editor would tell the place of all lines, also of those that are out of sight.
         operation.focusable(self.frame.id.as_ref(), layout.bounds(), editor(tree));
+        match Wants::of(operation, layout.bounds()) {
+            Wants::Nothing => {}
+            Wants::Here(_) => {
+                let mut here = Here::default();
+                let caret = self.frame.text.cursor();
+                let (place, marked) = (caret.position, caret.selection);
+                if self.frame.enabled
+                    && editor(tree).is_focused()
+                    && marked.is_none_or(|from| from == place)
+                    && let Some(line) = self.frame.text.line(place.line)
+                {
+                    here.stands(place.line, &line.text, (0, place.column));
+                    here.place = layout.bounds();
+                }
+                operation.custom(None, layout.bounds(), &mut here);
+            }
+            Wants::Put { typed, words } => {
+                tree.state.downcast_mut::<State>().put = Some((typed, words));
+            }
+        }
         let state = tree.state.downcast_mut::<State>();
         operation.custom(None, layout.bounds(), &mut state.told);
         if let Some(spot) = state.spot {
@@ -665,6 +742,25 @@ where
         viewport: &Rectangle,
     ) {
         let event = &*crate::focus::keypad::meant(event);
+        if self.frame.sends {
+            if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
+                let state = tree.state.downcast_mut::<State>();
+                state.said = false;
+                for key in std::mem::take(&mut state.waits) {
+                    let mut said = Vec::new();
+                    let mut inner = Shell::new(&mut said);
+                    self.update(
+                        tree, &key, layout, cursor, renderer, clipboard, &mut inner, viewport,
+                    );
+                    for message in said {
+                        shell.publish(message);
+                    }
+                    shell.request_redraw();
+                }
+            } else if self.waits(tree, event, shell) {
+                return;
+            }
+        }
         let at = (layout, cursor, viewport);
         if self.takes(tree, event, at, renderer, clipboard, shell) {
             return;
@@ -674,6 +770,7 @@ where
             self.hear(
                 tree, event, layout, cursor, renderer, clipboard, shell, viewport,
             );
+            tree.state.downcast_mut::<State>().said |= !shell.is_empty();
             return;
         };
         let mut said = Vec::new();
@@ -686,6 +783,7 @@ where
         );
         if !inner.is_empty() {
             self.note(tree.state.downcast_mut(), kind);
+            tree.state.downcast_mut::<State>().said = true;
         }
         shell.merge(inner, |message| message);
     }

@@ -26,7 +26,9 @@ use iced_core::{Font, Length, Point, Size, Theme, border};
 use iced_widget::{Column, Row, Space, container};
 
 use crate::Element;
-use crate::bar::{Act, Behind, Face, Goal, Held, Items, Line, Now, One, more_name, names};
+use crate::bar::{
+    self, Act, Behind, Does, Face, Goal, Held, Items, Line, Now, One, more_name, names,
+};
 use crate::float::{Entry, Item, Menu, Tooltip};
 use crate::focus::Stop;
 use crate::icon::{self, Glyph};
@@ -47,6 +49,8 @@ pub struct Place<Message> {
     keys: String,
     hint: Option<String>,
     menu: Option<Own<Message>>,
+    menu_lit: Option<Vec<usize>>,
+    menu_on_lit: Option<Says<[usize], Message>>,
     put: Option<Message>,
     aim: Option<(Message, Message)>,
     aimed: bool,
@@ -64,6 +68,34 @@ struct Own<Message> {
     on_close: Message,
 }
 
+/// A function of the program.
+struct Says<In: ?Sized, Message>(Rc<dyn Fn(&In) -> Message>);
+
+impl<In: ?Sized, Message> Clone for Says<In, Message> {
+    fn clone(&self) -> Self {
+        Self(Rc::clone(&self.0))
+    }
+}
+
+impl<In: ?Sized, Message> std::fmt::Debug for Says<In, Message> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a function")
+    }
+}
+
+/// What happens with the menu of the last button, see [`Rail::leads_more`]. The places count from 0 in the
+/// order of the rail, those of [`Rail::apart`] behind all others.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum More {
+    /// These places have no room now and are in the menu, in this order. It comes at first, also
+    /// with none, and when that changes.
+    Hides(Vec<usize>),
+    /// Somebody opened or closed it with the pointer, or it has nothing to show any more.
+    Open(bool),
+    /// The pointer went to this place in the open menu, or to none.
+    Lit(Option<usize>),
+}
+
 impl<Message> Place<Message> {
     /// Leads there with a press. Without a message it is disabled.
     pub fn new(icon: impl Into<Glyph>, name: impl Into<String>, on_press: Option<Message>) -> Self {
@@ -77,6 +109,8 @@ impl<Message> Place<Message> {
             keys: String::new(),
             hint: None,
             menu: None,
+            menu_lit: None,
+            menu_on_lit: None,
             put: None,
             aim: None,
             aimed: false,
@@ -193,6 +227,22 @@ impl<Message> Place<Message> {
         self
     }
 
+    /// The program has the keyboard of the [menu](Self::menu), too, and says which entry that is on, see
+    /// [`Menu::lit`]. The menu uses no key then.
+    #[must_use]
+    pub fn menu_lit(mut self, way: impl IntoIterator<Item = usize>) -> Self {
+        self.menu_lit = Some(way.into_iter().collect());
+        self
+    }
+
+    /// Says when the pointer goes to another entry than the one that is [lit](Self::menu_lit), see
+    /// [`Menu::on_lit`].
+    #[must_use]
+    pub fn menu_on_lit(mut self, message: impl Fn(&[usize]) -> Message + 'static) -> Self {
+        self.menu_on_lit = Some(Says(Rc::new(message)));
+        self
+    }
+
     /// What there is to say besides the name.
     fn hints(&self) -> String {
         if let Some(words) = &self.hint {
@@ -219,6 +269,7 @@ pub struct Rail<Message> {
     density: Density,
     held: Option<Held<Message>>,
     look: Option<look::Rail>,
+    led: Option<(bool, Says<More, Message>)>,
 }
 
 /// The places of a program, each an icon with its name in a hint. In a low window those without room stand
@@ -242,6 +293,7 @@ pub fn rail<Message>(
         density: Density::default(),
         held: None,
         look: None,
+        led: None,
     }
 }
 
@@ -269,6 +321,36 @@ impl<Message> Rail<Message> {
     #[must_use]
     pub fn takes(mut self, hand: Option<&Hand>, let_go: Message) -> Self {
         self.held = hand.cloned().map(|hand| Held { hand, let_go });
+        self
+    }
+
+    /// The program says whether the menu of the last button is open, and hears which places are in it, when
+    /// somebody opens or closes it with the pointer, and where the pointer is in it.
+    ///
+    /// When the program has the keyboard, see [`Place::lit`], that is so in the menu, too: a place in it that
+    /// is lit has the light there while it is open, and the button has the ring while it is closed.
+    ///
+    /// ```
+    /// # use rcubes::rail::{More, Rail};
+    /// # #[derive(Clone)] enum Message { More(More) }
+    /// # #[derive(Default)] struct App { hidden: Vec<usize>, is_open: bool, lit: Option<usize> }
+    /// # fn view(app: &App, rail: Rail<Message>) -> Rail<Message> {
+    /// rail.leads_more(app.is_open, Message::More)
+    /// # }
+    /// # fn update(app: &mut App, more: More) {
+    /// match more {
+    ///     More::Hides(places) => app.hidden = places,
+    ///     More::Open(open) => app.is_open = open,
+    ///     More::Lit(place) => app.lit = place,
+    /// }
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn leads_more(mut self, open: bool, message: impl Fn(More) -> Message + 'static) -> Self {
+        self.led = Some((
+            open,
+            Says(Rc::new(move |more: &More| message(more.clone()))),
+        ));
         self
     }
 
@@ -418,11 +500,26 @@ impl Shape {
         });
         let (open, close) = (Act::Say(own.on_open), Act::Say(own.on_close));
         let menu = Menu::context(face, own.label, items, open, close);
-        menu.look(self.look.menu.clone()).into()
+        let menu = menu.look(self.look.menu.clone());
+        let Some(way) = &place.menu_lit else {
+            return menu.into();
+        };
+        let menu = menu.lit(way.iter().copied());
+        match place.menu_on_lit.clone() {
+            Some(says) => menu.on_lit(move |way| Act::Say(says.0(way))).into(),
+            None => menu.into(),
+        }
     }
 
     /// The button behind which all is that has no room.
-    fn more<'a, Message, R>(&self, words: &str, behind: Behind<Message>) -> Face<'a, Message, R>
+    ///
+    /// With `led` the program leads the menu. It has the places that are lit, by their number.
+    fn more<'a, Message, R>(
+        &self,
+        words: &str,
+        behind: Behind<Message>,
+        led: Option<(Option<usize>, Says<More, Message>)>,
+    ) -> Face<'a, Message, R>
     where
         Message: Clone + 'a,
         R: Renderer<Font = Font> + 'a,
@@ -432,13 +529,25 @@ impl Shape {
         let mut place = Place::<()>::new(self.look.more, words, None);
         place.chosen = behind.on || is_open;
         place.dot = behind.dot;
-        place.lit = Some(behind.lit);
+        // While the menu of the program is open, the light is in there.
+        place.lit = Some(behind.lit && !(is_open && led.is_some()));
         let hint = place.hints();
         let stop = self.button(&place, Some(opens.clone()), behind.least);
         let stop = stop.opens(Some(opens)).expanded(is_open);
         let face = self.hinted(stop, hint, words);
         let menu = Menu::new(face, words, behind.items, Act::Close);
-        menu.look(self.look.menu.clone()).into()
+        let menu = menu.look(self.look.menu.clone());
+        let Some((lit, says)) = led else {
+            return menu.into();
+        };
+        let places = behind.places;
+        let row = lit.and_then(|lit| places.iter().position(|place| *place == lit));
+        let menu = menu.on_lit(move |way| {
+            let place = way.first().and_then(|row| places.get(*row)).copied();
+            Act::Say(says.0(&More::Lit(place)))
+        });
+        // Without a light from the program the menu has its own keyboard.
+        if self.led { menu.lit(row) } else { menu }.into()
     }
 }
 
@@ -491,6 +600,7 @@ where
             density,
             held,
             look,
+            led: more_led,
         } = rail;
         let look = look.unwrap_or_else(|| look::Rail::usual(density));
         let (ground, padding, spacing) = (look.ground.clone(), look.padding, look.spacing);
@@ -498,6 +608,7 @@ where
         let last = apart.len();
         let places: Vec<_> = places.into_iter().chain(apart).collect();
         let led = places.iter().any(|place| place.lit.is_some());
+        let lit = places.iter().position(|place| place.lit == Some(true));
         let shape = Rc::new(Shape { named, look, led });
         let names = names(places.iter().map(|place| place.name.as_str()));
         let ones = places.into_iter().zip(names).map(|(place, name)| {
@@ -525,10 +636,20 @@ where
             }
         });
         let ones = ones.collect();
-        let more = Box::new(move |behind| shape.more(&more, behind));
+        let says = more_led.as_ref().map(|(_, says)| (lit, says.clone()));
+        let more = Box::new(move |behind| shape.more(&more, behind, says.clone()));
         let mut line = Line::new(label, ones, last, more, (true, spacing));
         (line.apart_spacing, line.fills) = (apart_spacing, fills);
         line.held = held;
+        line.led = more_led.map(|(open, says)| bar::Led {
+            open,
+            say: Box::new(move |does| {
+                says.0(&match does {
+                    Does::Hides(places) => More::Hides(places),
+                    Does::Open(open) => More::Open(open),
+                })
+            }),
+        });
         container(Element::new(line))
             .padding(padding)
             .height(Length::Fill)

@@ -17,7 +17,7 @@ use crate::shortcut::Recording;
 use crate::theme::{RING_GAP, RING_WIDTH};
 
 /// Runs an operation over the content of the window.
-pub(super) type Run<'a> = &'a mut dyn FnMut(&mut dyn Operation);
+pub(crate) type Run<'a> = &'a mut dyn FnMut(&mut dyn Operation);
 
 /// How to find something again after the view was built anew.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -227,6 +227,9 @@ pub(super) struct Survey {
     pub records: bool,
     /// See [`HasKeys`].
     pub has_keys: bool,
+    /// Which scrollables are [`Slow`].
+    #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+    slow: Vec<usize>,
 }
 
 impl Survey {
@@ -258,6 +261,8 @@ impl Survey {
             spot: None,
             records: false,
             has_keys: false,
+            #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+            slow: Vec::new(),
         }
     }
 
@@ -474,6 +479,10 @@ impl Operation for Survey {
     }
 
     fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
+        #[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+        if state.is::<Slow>() {
+            return self.slow.push(self.scrolls.len());
+        }
         if let Some(edge) = state.downcast_ref::<Edge>() {
             match *edge {
                 Edge::Begin { key, unasked } => {
@@ -612,12 +621,30 @@ pub(super) fn hand(to: Option<usize>, press: bool, run: Run<'_>) {
 }
 
 /// The same, and what gets the focus scrolls into sight.
-pub(super) fn give(to: Option<usize>, press: bool, run: Run<'_>) {
+pub(crate) fn give(to: Option<usize>, press: bool, run: Run<'_>) {
     hand(to, press, run);
     if let Some(to) = to {
         scroll(run, |survey| survey.needs(to));
     }
 }
+
+/// Scrolls until a place inside of the given scrollable is in sight. Both are told as the view tells them.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) fn show(place: Rectangle, scrollable: Option<usize>, run: Run<'_>) {
+    let again = std::cell::Cell::new(false);
+    scroll(run, |survey| {
+        let mut ways = survey.ways(place, scrollable, Spot::Part);
+        if again.replace(true) {
+            // It has moved and does not show that yet, so another try would lead back.
+            ways.retain(|(at, _)| !survey.slow.contains(at));
+        }
+        ways
+    });
+}
+
+/// Says in `operate` that the scrollable that comes next moves what is in it only with the next layout.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) struct Slow;
 
 /// What a control has opened has all keys. The control has given up the focus for so long and takes
 /// it back itself.

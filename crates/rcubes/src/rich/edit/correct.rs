@@ -36,13 +36,16 @@ impl Editor {
     }
 
     /// `with` in the place of the word `spot`, in its format; the caret keeps its place in the
-    /// text. `false`: the word is not there any more, or there is no room.
+    /// text. `false`: the word is not there any more, it is that of a mention, or there is no room.
     pub fn correct(&mut self, spot: &Spot, with: &str) -> bool {
         let gone = spot.word.len();
         if !self.has(spot) || self.size - gone + with.len() > MAX_TEXT {
             return false;
         }
         let (from, to) = (spot.from, spot.to());
+        if self.has_mention(from.block, from.offset..to.offset) {
+            return false;
+        }
         let block = self.block(from.block);
         let mut new = Block::new(block.shape);
         new.append(&block.slice(0..from.offset));

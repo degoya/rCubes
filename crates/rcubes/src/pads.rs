@@ -8,6 +8,7 @@ use iced_core::{Alignment, Color, Font, Length, border};
 use iced_widget::{Column, Row, Space, Text, container};
 
 use crate::Element;
+use crate::float::Tooltip;
 use crate::focus::{Stop, key};
 use crate::input::{Hold, dotted_if, in_tools};
 use crate::look::{self, PadStatus};
@@ -28,7 +29,9 @@ pub struct Pad {
     name: Option<String>,
     words: String,
     color: Option<Rgb>,
-    on: bool,
+    /// Whether it is on, for one that can be.
+    on: Option<bool>,
+    tip: Option<String>,
     enabled: bool,
 }
 
@@ -48,7 +51,8 @@ pub fn empty(number: impl Into<String>, words: impl Into<String>) -> Pad {
         name: None,
         words: words.into(),
         color: None,
-        on: false,
+        on: None,
+        tip: None,
         enabled: true,
     }
 }
@@ -61,10 +65,18 @@ impl Pad {
         self
     }
 
-    /// What is behind it goes on. All of the pad has its colour then.
+    /// Whether what is behind it goes on. All of the pad has its colour then. Also with `false` a screen
+    /// reader says so, so give it only to a pad that can be on.
     #[must_use]
     pub fn on(mut self, on: bool) -> Self {
-        self.on = on;
+        self.on = Some(on);
+        self
+    }
+
+    /// Words in a hint at the pointer, such as the whole name of what is behind it.
+    #[must_use]
+    pub fn tip(mut self, words: impl Into<String>) -> Self {
+        self.tip = Some(words.into());
         self
     }
 
@@ -195,6 +207,7 @@ where
                 words,
                 color,
                 on,
+                tip,
                 ..
             } = pad;
             let said = match &name {
@@ -210,8 +223,8 @@ where
             if let Some(look) = &look {
                 stop = stop.look(look.focus);
             }
-            if on {
-                stop = stop.checked(true);
+            if let Some(on) = on {
+                stop = stop.checked(on);
             }
             if !words.is_empty() {
                 stop = stop.value(words);
@@ -236,7 +249,7 @@ where
                     let status = PadStatus {
                         color,
                         filled,
-                        on,
+                        on: on == Some(true),
                         held,
                         hovered: over,
                         disabled: !enabled,
@@ -247,7 +260,9 @@ where
                     }
                 })),
             });
-            dotted_if(!enabled && usual, RADIUS, key)
+            let key = dotted_if(!enabled && usual, RADIUS, key);
+            // Also without words, or a hint that comes or goes would let go of a pad that is held.
+            Tooltip::new(key, tip.unwrap_or_default()).into()
         });
         // The last line has as many places as the others.
         let rest = (0..missing).map(|_| Space::new().width(Length::Fill).into());

@@ -9,7 +9,7 @@ Text with formats to write, such as a letter or a note: fonts, colours, lists, q
 It needs the feature `rich`, and `html` to read and to write HTML:
 
 ```toml
-rcubes = { version = "0.9", features = ["rich", "html"] }
+rcubes = { version = "0.10", features = ["rich", "html"] }
 ```
 
 ```rust
@@ -113,6 +113,7 @@ fn words() -> Words {
 | `Action::SetPicture { alt, size }` | Gives the picture here another text and size. The editor sends it when somebody pulls the corner of a chosen picture; the ratio of its sides stays. |
 | `.edit(…)` with `sort(down, key)` or `sort_rows(down, head, key)` | Sorts the chosen paragraphs, or the rows of the table by the column of the caret. `key` says what your program reads in the words, such as a number or a date. A `Sorted` says what came of it. |
 | `.copy(plain)` | What is selected, for the clipboard |
+| `.renew(document)` | Another version of the text, for one that arrives bit by bit. What is selected stays so, and nothing can be undone. |
 | `.without_links()` | An address stays text. Else it becomes a link behind the next space. |
 
 ## Settings
@@ -127,6 +128,7 @@ fn words() -> Words {
 | `.pictures()` | Draws the pictures. This needs the feature `image` of iced; without it, a frame shows their words. |
 | `.hint(lines)` | What stands beside a link, such as where it goes. A line can be a warning. It shows under the pointer, and at the caret while the editor has the keyboard. There it goes with the next letter and with Escape, so that it covers nothing that somebody writes. |
 | `.width(Length)`, `.height(Length)` | All the room without a call |
+| `.whole()` | As high as its text. It does not scroll then; what is around it does. |
 | `.id(id)` | The name for `focus` |
 | `.look(look::Rich)` | [Your own look](Look-of-your-program.md) |
 

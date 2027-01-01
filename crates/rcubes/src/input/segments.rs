@@ -7,7 +7,7 @@ use iced_widget::{Row, container};
 
 use super::button::Part;
 use super::dots::dotted_if;
-use super::{Button, button};
+use super::{Button, button, option};
 use crate::Element;
 use crate::access::{self, Info, Role};
 use crate::focus::{Edge, Stop, neighbours};
@@ -131,14 +131,22 @@ where
         } else {
             Part::InGroup
         };
+        let count = values.len();
         let faces = options.into_iter().enumerate().map(|(nth, (value, name))| {
+            let spoken = names.get(nth).unwrap_or(&name).clone();
             // no-keyboard: the stop below goes round all of them
             let one = button(name, send(&value))
                 .density(density)
                 .on(at == Some(nth));
             let mut one = if equal { one.width(Length::Fill) } else { one };
             one.bar.tight = equal;
-            stands(one, part, look.as_ref()).face()
+            let is = option::Is {
+                name: &spoken,
+                chosen: at == Some(nth),
+                at: (nth, count),
+                enabled: !disabled,
+            };
+            option::told(stands(one, part, look.as_ref()).face(), &is)
         });
         let faces: Vec<_> = faces.collect();
         let focus = look.as_ref().map(|look| look.one.focus).unwrap_or_default();

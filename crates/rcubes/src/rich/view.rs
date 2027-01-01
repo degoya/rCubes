@@ -109,7 +109,7 @@ impl Mark {
 /// A block laid out.
 #[derive(Debug, Clone)]
 pub struct Row {
-    id: u64,
+    pub(crate) id: u64,
     pub paragraph: Paragraph,
     pub top: f32,
     /// A cell's is its table row's.
@@ -157,6 +157,8 @@ pub struct View {
     /// The caret at a wrapped line's end stands there, not at the next line's start.
     upstream: bool,
 }
+
+pub(crate) use text_version::Version;
 
 /// The font system's version: a font loaded later lays everything out anew.
 mod text_version {
@@ -291,6 +293,11 @@ impl Row {
 }
 
 impl View {
+    /// What the lines were broken with.
+    pub fn laid(&self) -> (Option<&Look>, Version) {
+        (self.look.as_ref(), self.fonts)
+    }
+
     /// Lays out what changed since the last time.
     pub fn sync(&mut self, editor: &Editor, look: Look) {
         let fonts = text_version::now();

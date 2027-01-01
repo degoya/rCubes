@@ -29,6 +29,7 @@ mod leave;
 mod link;
 mod numbers;
 mod opens;
+mod option;
 mod pair;
 pub(crate) mod past;
 mod radio;

@@ -1,4 +1,5 @@
 mod led;
+mod menus;
 mod takes;
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};

@@ -260,6 +260,7 @@ where
         let mut stop = Stop::choice(room, &label.text, None, None)
             .role(access::Role::Slider)
             .value(&words)
+            .amount(steps.amount(value))
             .enabled(on_change.is_some())
             .letter(label.letter);
         let mut who = key(&label.text);
@@ -365,6 +366,7 @@ where
     let stop = Stop::choice(line, &label.text, None, None)
         .role(access::Role::Slider)
         .value(words)
+        .amount(steps.amount(value))
         .enabled(enabled)
         .letter(label.letter)
         .look(focus);

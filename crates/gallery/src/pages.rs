@@ -8,11 +8,13 @@ mod annotate;
 mod arrange;
 mod bars;
 mod board;
+mod branch;
 mod buttons;
 mod calendar;
 mod cards;
 mod cells;
 mod chart;
+mod chat;
 mod chips;
 mod code;
 mod colours;
@@ -29,6 +31,7 @@ mod focus;
 mod form;
 mod grid;
 mod input;
+mod kanban;
 mod knob;
 mod list;
 mod looks;
@@ -48,6 +51,7 @@ mod print;
 mod properties;
 mod ribbon;
 mod rich;
+mod rules;
 mod sections;
 pub mod seen;
 mod settings;
@@ -72,6 +76,7 @@ pub enum Page {
     Buttons,
     Note,
     Chips,
+    Chat,
     Notice,
     Float,
     Number,
@@ -82,9 +87,12 @@ pub enum Page {
     Mixer,
     Pick,
     Signs,
+    Branch,
     Values,
     List,
     Order,
+    Kanban,
+    Rules,
     Tree,
     Names,
     Cells,
@@ -132,6 +140,7 @@ pub struct State {
     buttons: buttons::State,
     note: note::State,
     chips: chips::State,
+    chat: chat::State,
     notice: notice::State,
     float: float::State,
     number: number::State,
@@ -142,9 +151,12 @@ pub struct State {
     mixer: mixer::State,
     pick: pick::State,
     signs: signs::State,
+    branch: branch::State,
     values: values::State,
     list: list::State,
     order: order::State,
+    kanban: kanban::State,
+    rules: rules::State,
     tree: tree::State,
     names: names::State,
     cells: cells::State,
@@ -191,6 +203,7 @@ pub enum Message {
     Buttons(buttons::Message),
     Note(note::Message),
     Chips(chips::Message),
+    Chat(chat::Message),
     Notice(notice::Message),
     Float(float::Message),
     Number(number::Message),
@@ -201,9 +214,12 @@ pub enum Message {
     Mixer(mixer::Message),
     Pick(pick::Message),
     Signs(signs::Message),
+    Branch(branch::Message),
     Values(values::Message),
     List(list::Message),
     Order(order::Message),
+    Kanban(kanban::Message),
+    Rules(rules::Message),
     Tree(tree::Message),
     Names(names::Message),
     Cells(cells::Message),
@@ -251,6 +267,7 @@ impl State {
             Message::Buttons(message) => self.buttons.update(message),
             Message::Note(message) => self.note.update(message),
             Message::Chips(message) => self.chips.update(message),
+            Message::Chat(message) => self.chat.update(message),
             Message::Notice(message) => self.notice.update(message),
             Message::Float(message) => self.float.update(message),
             Message::Number(message) => self.number.update(message),
@@ -261,9 +278,12 @@ impl State {
             Message::Mixer(message) => self.mixer.update(message),
             Message::Pick(message) => self.pick.update(message),
             Message::Signs(message) => self.signs.update(message),
+            Message::Branch(message) => self.branch.update(message),
             Message::Values(message) => self.values.update(message),
             Message::List(message) => self.list.update(message),
             Message::Order(message) => self.order.update(message),
+            Message::Kanban(message) => self.kanban.update(message),
+            Message::Rules(message) => self.rules.update(message),
             Message::Tree(message) => self.tree.update(message),
             Message::Names(message) => self.names.update(message),
             Message::Cells(message) => self.cells.update(message),
@@ -311,7 +331,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 57] = [
+    pub const ALL: [Self; 61] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -319,6 +339,7 @@ impl Page {
         Self::Buttons,
         Self::Note,
         Self::Chips,
+        Self::Chat,
         Self::Notice,
         Self::Float,
         Self::Number,
@@ -329,9 +350,12 @@ impl Page {
         Self::Mixer,
         Self::Pick,
         Self::Signs,
+        Self::Branch,
         Self::Values,
         Self::List,
         Self::Order,
+        Self::Kanban,
+        Self::Rules,
         Self::Tree,
         Self::Names,
         Self::Cells,
@@ -395,6 +419,12 @@ impl Page {
                 "Suggestions et puces",
                 "Sugerencias y fichas",
             ],
+            Self::Chat => [
+                "Chat and mentions",
+                "Unterhaltung und Erwähnungen",
+                "Discussion et mentions",
+                "Conversación y menciones",
+            ],
             Self::Notice => [
                 "Messages and progress",
                 "Meldungen und Fortschritt",
@@ -429,6 +459,12 @@ impl Page {
                 "Zeichen wählen",
                 "Choisir un signe",
                 "Elegir un signo",
+            ],
+            Self::Branch => [
+                "Pick in a tree",
+                "Im Baum wählen",
+                "Choisir dans un arbre",
+                "Elegir en un árbol",
             ],
             Self::Values => [
                 "Range, font, path",
@@ -556,6 +592,13 @@ impl Page {
                 "Mover filas",
             ],
             Self::Dialog => ["Dialogs", "Dialoge", "Dialogues", "Diálogos"],
+            Self::Kanban => [
+                "Task board",
+                "Aufgabentafel",
+                "Tableau de tâches",
+                "Tablero de tareas",
+            ],
+            Self::Rules => ["Rules", "Regeln", "Règles", "Reglas"],
             Self::Form => ["Form", "Formular", "Formulaire", "Formulario"],
             Self::Seen => [
                 "Pictures and files",
@@ -608,6 +651,7 @@ impl Page {
             Self::Buttons => buttons::view(app).map(Message::Buttons),
             Self::Note => note::view(app).map(Message::Note),
             Self::Chips => chips::view(app).map(Message::Chips),
+            Self::Chat => chat::view(app).map(Message::Chat),
             Self::Notice => notice::view(app).map(Message::Notice),
             Self::Float => float::view(app).map(Message::Float),
             Self::Number => number::view(app).map(Message::Number),
@@ -618,9 +662,12 @@ impl Page {
             Self::Mixer => mixer::view(app).map(Message::Mixer),
             Self::Pick => pick::view(app).map(Message::Pick),
             Self::Signs => signs::view(app).map(Message::Signs),
+            Self::Branch => branch::view(app).map(Message::Branch),
             Self::Values => values::view(app).map(Message::Values),
             Self::List => list::view(app).map(Message::List),
             Self::Order => order::view(app).map(Message::Order),
+            Self::Kanban => kanban::view(app).map(Message::Kanban),
+            Self::Rules => rules::view(app).map(Message::Rules),
             Self::Tree => tree::view(app).map(Message::Tree),
             Self::Names => names::view(app).map(Message::Names),
             Self::Cells => cells::view(app).map(Message::Cells),

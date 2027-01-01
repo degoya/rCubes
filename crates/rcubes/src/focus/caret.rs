@@ -7,7 +7,7 @@ use iced_core::widget::{Tree, tree};
 use iced_widget::text_input::{State, Value, cursor};
 
 /// The caret, or what is selected from its beginning to its end.
-pub(super) type Caret = (usize, usize);
+pub(crate) type Caret = (usize, usize);
 
 /// The field with the focus.
 fn field<P: Paragraph + 'static>(tree: &mut Tree) -> Option<&mut State<P>> {
@@ -18,7 +18,7 @@ fn field<P: Paragraph + 'static>(tree: &mut Tree) -> Option<&mut State<P>> {
     tree.children.iter_mut().find_map(field)
 }
 
-pub(super) fn of<P: Paragraph + 'static>(tree: &mut Tree) -> Option<Caret> {
+pub(crate) fn of<P: Paragraph + 'static>(tree: &mut Tree) -> Option<Caret> {
     let state = field::<P>(tree)?;
     let value = Value::new(state.text());
     Some(match state.cursor().state(&value) {

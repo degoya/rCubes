@@ -10,7 +10,7 @@ Less motion, high contrast and the accent colour that somebody has set in the sy
 It needs one package more, [mundy](https://crates.io/crates/mundy), which brings others with it. So it is a feature. Without it nothing of that is built:
 
 ```toml
-rcubes = { version = "0.9", features = ["ring", "system"] }
+rcubes = { version = "0.10", features = ["ring", "system"] }
 ```
 
 ```rust

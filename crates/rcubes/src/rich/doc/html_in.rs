@@ -45,22 +45,31 @@ pub fn from_html(html: &str) -> (Document, bool) {
 /// out.
 #[must_use]
 pub fn with_pictures(html: &str, known: Known<'_>) -> (Document, bool) {
-    document(&html::read(html), known, (MAX_BLOCKS, true))
+    document(&html::read(html), known, (MAX_BLOCKS, true), false)
+}
+
+/// The same for what the program has written itself with [`Document::to_html`]: its mentions are mentions
+/// again. In a text from outside they are words, because anybody could name anyone there.
+#[must_use]
+pub fn with_mentions(html: &str, known: Known<'_>) -> (Document, bool) {
+    document(&html::read(html), known, (MAX_BLOCKS, true), true)
 }
 
 /// What another program put on the clipboard as a document: its own style sheet
 /// counts, its tables have at most `cells` cells, and its pictures are those that are `known`.
 #[must_use]
 pub fn pasted(html: &str, cells: usize, known: Known<'_>) -> (Document, bool) {
-    document(&html::read(html), known, (cells, false))
+    document(&html::read(html), known, (cells, false), false)
 }
 
 fn document(
     read: &html::Read,
     known: Known<'_>,
     (cells, spaced): (usize, bool),
+    mentions: bool,
 ) -> (Document, bool) {
     let mut reader = Reader::new(known);
+    reader.mentions = mentions;
     reader.cells = cells;
     reader.spaced = spaced;
     reader.nodes(&read.tree, &Format::default(), Around::default());
@@ -113,6 +122,8 @@ impl Around {
 
 pub(super) struct Reader<'a> {
     known: Known<'a>,
+    /// Mentions are read, too.
+    mentions: bool,
     pub(super) blocks: Vec<Block>,
     /// The most cells of one table.
     pub(super) cells: usize,
@@ -139,6 +150,7 @@ impl<'a> Reader<'a> {
     fn new(known: Known<'a>) -> Self {
         Self {
             known,
+            mentions: false,
             blocks: Vec::new(),
             cells: MAX_BLOCKS,
             runs: Vec::new(),
@@ -158,6 +170,7 @@ impl<'a> Reader<'a> {
     /// A reader for a cell's content, within what is left for the whole document.
     pub(super) fn inner(&self) -> Self {
         Self {
+            mentions: self.mentions,
             text: self.text,
             count: self.count,
             links: self.links,
@@ -216,7 +229,8 @@ impl<'a> Reader<'a> {
                 return;
             }
             Tag::A => {
-                if let Some(link) = &element.attrs.link {
+                let own = element.attrs.mention.as_ref().filter(|_| self.mentions);
+                if let Some(link) = own.or(element.attrs.link.as_ref()) {
                     format.link = Some(Arc::from(link.as_str()));
                 }
             }

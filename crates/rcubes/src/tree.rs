@@ -63,7 +63,7 @@ type Build<'a, Message, R> = Box<dyn Fn(usize) -> Element<'a, Message, R> + 'a>;
 /// program does it when it hears of [`Event::Turn`]. When a row is closed that the cursor is in, the
 /// cursor goes to that row first.
 pub struct Tree<'a, Key, Message, Renderer = iced_widget::Renderer> {
-    list: List<'a, Key, Message, Renderer>,
+    pub(crate) list: List<'a, Key, Message, Renderer>,
     level: Rc<dyn Fn(usize) -> Level + 'a>,
     sign: Option<Build<'a, Message, Renderer>>,
     shape: look::Tree,
@@ -236,6 +236,12 @@ impl<'a, Key, Message, Renderer> Tree<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn single(self) -> Self {
         self.with(List::single)
+    }
+
+    /// As [`List::shows`].
+    #[must_use]
+    pub(crate) fn shows(self, number: Option<u64>) -> Self {
+        self.with(|list| list.shows(number))
     }
 
     /// As [`List::id`].

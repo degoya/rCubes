@@ -30,11 +30,11 @@ use crate::theme::{Density, space};
 /// What a [`Suggest`] offers.
 #[derive(Debug, Clone)]
 pub struct Suggestions<'a, T: Clone> {
-    options: Cow<'a, [T]>,
+    pub(super) options: Cow<'a, [T]>,
     /// The text that this is the answer to. Without one the field looks for what fits.
-    typed: Option<Cow<'a, str>>,
+    pub(super) typed: Option<Cow<'a, str>>,
     sole: bool,
-    more: Option<String>,
+    pub(super) more: Option<String>,
 }
 
 impl<'a, T: Clone> Suggestions<'a, T> {

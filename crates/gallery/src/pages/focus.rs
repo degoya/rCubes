@@ -38,6 +38,12 @@ const KEYS: Texts = [
     "Tab et Maj+Tab avancent. Espace et Entrée appuient. Maintenir Alt montre les lettres.",
     "Tab y Mayús+Tab avanzan. Espacio e Intro pulsan. Mantener Alt muestra las letras.",
 ];
+const READER: Texts = [
+    "On Linux and Windows a screen reader can read this window and use it.",
+    "Unter Linux und Windows kann ein Vorleseprogramm dieses Fenster lesen und bedienen.",
+    "Sous Linux et Windows, un lecteur d’écran peut lire et utiliser cette fenêtre.",
+    "En Linux y Windows, un lector de pantalla puede leer y usar esta ventana.",
+];
 const QUESTION: Texts = [
     "Overwrite the file?",
     "Datei überschreiben?",
@@ -145,6 +151,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let last = state.last.map_or("", |last| app.say(last));
     let page = column![
         text(app.say(KEYS)),
+        text(app.say(READER)),
         buttons.spacing(space::MEDIUM).wrap(),
         toggle,
         column![Label::new(size.clone()), choice].spacing(space::SMALL),

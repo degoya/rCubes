@@ -20,6 +20,7 @@ use super::edit_menu::{Can, Deed, EditMenu, Opened, Told, asks, may_paste};
 use super::past::{Kind, Past, turns};
 use crate::Element;
 use crate::float::typing::Written;
+use crate::float::{Here, Wants};
 
 /// The caret, or where somebody began to mark and where that ends, in characters as a person counts them.
 pub(crate) type Caret = (usize, usize);
@@ -141,6 +142,18 @@ impl<Message, R: Renderer> Hands<'_, Message, R> {
         shell: &mut Shell<'_, Message>,
     ) {
         let before = self.caret();
+        self.write_from(event, (kind, before), around, clipboard, shell);
+    }
+
+    /// The same as a step that began with this caret.
+    fn write_from(
+        &mut self,
+        event: &Event,
+        (kind, before): (Kind, Caret),
+        around: Around<'_, R>,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
         let mut said = Vec::new();
         let mut inner = Shell::new(&mut said);
         if shell.is_event_captured() {
@@ -169,6 +182,27 @@ impl<Message, R: Renderer> Hands<'_, Message, R> {
         };
         let event = Event::InputMethod(input_method::Event::Commit(text));
         self.write(&event, kind, around, clipboard, shell);
+    }
+
+    /// Puts `words` in the place of `typed`, when that stands right before the caret.
+    fn mention(
+        &mut self,
+        typed: &str,
+        words: String,
+        around: Around<'_, R>,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let (at, to) = self.caret();
+        let head = Value::new(self.text).until(at).to_string();
+        let back = Value::new(typed).len();
+        if at != to || back > at || !head.ends_with(typed) || !self.is_focused() {
+            return;
+        }
+        self.state().select_range(at - back, at);
+        let event = Event::InputMethod(input_method::Event::Commit(words));
+        self.write_from(&event, (Kind::Put, (at, at)), around, clipboard, shell);
+        shell.request_redraw();
     }
 
     /// Takes the next step back that somebody asked for, once the program has answered.
@@ -490,6 +524,8 @@ struct State {
     past: Past<Caret>,
     opened: Opened,
     told: Told,
+    /// A name that takes the place of what was typed, with the next event.
+    put: Option<(String, String)>,
 }
 
 impl<Message, R> Edits<'_, Message, R> {
@@ -565,6 +601,29 @@ where
     ) {
         let state = tree.state.downcast_mut::<State>();
         operation.custom(None, layout.bounds(), &mut state.told);
+        match Wants::of(operation, layout.bounds()) {
+            Wants::Here(_) => {
+                let field = &tree.children[0];
+                let mut here = Here::default();
+                let (at, to) = caret::<R>(field, &self.text);
+                let focused = field.state.downcast_ref::<Written<R>>().is_focused();
+                // What nobody may see is no help for names.
+                if self.enabled && focused && at == to && !self.secret {
+                    let before = Value::new(&self.text).until(at).to_string();
+                    here.stands(0, &self.text, (0, before.len()));
+                    let bounds = layout.bounds();
+                    here.place = self.frame.map_or(bounds, |(before, height)| Rectangle {
+                        x: bounds.x - before,
+                        y: bounds.center_y() - height / 2.0,
+                        width: before + bounds.width,
+                        height,
+                    });
+                }
+                operation.custom(None, layout.bounds(), &mut here);
+            }
+            Wants::Put { typed, words } => state.put = Some((typed, words)),
+            Wants::Nothing => {}
+        }
         let field = self.field.as_widget_mut();
         field.operate(&mut tree.children[0], layout, renderer, operation);
     }
@@ -581,7 +640,11 @@ where
         viewport: &Rectangle,
     ) {
         let State {
-            past, opened, told, ..
+            past,
+            opened,
+            told,
+            put,
+            ..
         } = tree.state.downcast_mut::<State>();
         if opened.list.closed.swallows(event) {
             shell.capture_event();
@@ -610,6 +673,9 @@ where
             renderer,
             viewport,
         };
+        if let Some((typed, words)) = put.take() {
+            hands.mention(&typed, words, around, clipboard, shell);
+        }
         let opens =
             menu.is_some_and(|menu| hands.opens(event, (&menu, opened), around, clipboard, shell));
         if !opens && !(is_hidden && copies(event)) {

@@ -9,7 +9,7 @@ A large disc to take hold of and turn, such as a record or the wheel of a machin
 It is drawn with the canvas of iced. A program that has no disc need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.9", features = ["disc"] }
+rcubes = { version = "0.10", features = ["disc"] }
 ```
 
 ```rust
@@ -67,7 +67,7 @@ The face and the rim are two `Zone`s, and the program can do something else for 
 | `.no_rim()` | Leaves the rim out, where both parts would do the same |
 | `.words(words)` | What a screen reader says of the place |
 | `.size(points)` | How wide it is, 200 without a call |
-| `.step(degrees)` | A step of the wheel and the arrows, 5 without a call |
+| `.step(degrees)` | A step of the wheel and the arrows, 5 without a call. Without `.on_turn` the arrows are left to your program. |
 | `.mark(Some(degrees))` | A mark on the rim that stands still. Add the angle for one that turns along. |
 | `.tint(Rgb)` | Another colour for the pointer. It is made lighter or darker where nobody could see it |
 | `.look(look::Disc)` | Your own style, also with grooves and a light on it, see [Look of your program](Look-of-your-program.md) |

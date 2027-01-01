@@ -20,12 +20,14 @@
 mod arranger;
 #[cfg(feature = "board")]
 mod board;
+mod branches;
 mod button;
 mod calendar;
 mod card;
 mod cells;
 #[cfg(feature = "chart")]
 mod chart;
+mod chat;
 mod chips;
 mod chooser;
 #[cfg(feature = "code")]
@@ -96,12 +98,14 @@ mod zoom;
 pub use arranger::Arranger;
 #[cfg(feature = "board")]
 pub use board::{Board, BoardStyle};
+pub use branches::Branches;
 pub use button::Button;
 pub use calendar::{Calendar, CalendarStyle, EventStyle};
 pub use card::{Card, Divider};
 pub use cells::{CellStatus, CellStyle, Cells};
 #[cfg(feature = "chart")]
 pub use chart::{Chart, ChartStyle};
+pub use chat::Chat;
 pub use chips::{ChipStatus, ChipStyle, Chips};
 pub use chooser::Chooser;
 #[cfg(feature = "code")]

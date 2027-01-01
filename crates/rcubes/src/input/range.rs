@@ -213,6 +213,7 @@ where
             let mut stop = Stop::choice(place, name, None, None)
                 .role(Role::Slider)
                 .value(words(value[at]))
+                .amount(steps.amount(value[at]))
                 .description(label.text.clone())
                 .enabled(on_change.is_some())
                 .letter(label.letter.filter(|_| at == 0))

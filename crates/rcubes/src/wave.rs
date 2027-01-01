@@ -129,6 +129,9 @@ pub struct Wave<'a, Message> {
     pins: Vec<Pin>,
     below: bool,
     height: Length,
+    ground: Option<Rgb>,
+    /// How far the keys go in a whole one, in seconds.
+    steps: (f64, f64),
     views: RangeInclusive<f64>,
     on_hold: Send<'a, Hold, Message>,
     on_hand: Send<'a, (Grip, Hold), Message>,
@@ -167,6 +170,8 @@ fn wave<'a, Message>(
         pins: Vec::new(),
         below: false,
         height: height.into(),
+        ground: None,
+        steps: (1.0, 10.0),
         views: 2.0..=32.0,
         on_hold: None,
         on_hand: None,
@@ -213,6 +218,25 @@ impl<'a, Message> Wave<'a, Message> {
     #[must_use]
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
+        self
+    }
+
+    /// The colour behind the sound, such as that of the frame it stands in, instead of the one of a field.
+    /// Everything on it is moved towards black or white until it can be seen there.
+    #[must_use]
+    pub fn ground(mut self, ground: Rgb) -> Self {
+        self.ground = Some(ground);
+        self
+    }
+
+    /// How many seconds the arrows go in a whole one, and how many Page Up and Page Down, else 1 and 10. A
+    /// program that goes from beat to beat works them out for the place that plays.
+    #[must_use]
+    pub fn steps(mut self, near: f64, far: f64) -> Self {
+        let usable = |step: f64| step > 0.0 && step.is_finite();
+        if usable(near) && usable(far) {
+            self.steps = (near, far);
+        }
         self
     }
 

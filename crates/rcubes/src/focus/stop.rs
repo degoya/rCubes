@@ -13,7 +13,7 @@ use iced_core::{
 
 use super::key;
 use crate::Element;
-use crate::access::{self, Info, Role};
+use crate::access::{self, Amount, Info, Role};
 use crate::input::turns;
 use crate::look::{Focus, Ring};
 use crate::theme::{self, Colors};
@@ -283,6 +283,13 @@ impl<'a, Message, Renderer> Stop<'a, Message, Renderer> {
         self
     }
 
+    /// The same as a number, for one that goes in steps.
+    #[must_use]
+    pub(crate) fn amount(mut self, amount: Option<Amount>) -> Self {
+        self.info.state.amount = amount;
+        self
+    }
+
     /// What it goes round, and what it says.
     pub(crate) fn parts(&mut self) -> (&mut Element<'a, Message, Renderer>, &Info) {
         (&mut self.content, &self.info)
@@ -455,6 +462,13 @@ impl Focusable for State {
     fn unfocus(&mut self) {
         self.focused = false;
     }
+}
+
+/// What a stop tells an operation: whether Enter or Space press it. `None` for anything else.
+#[cfg(all(feature = "reader", any(windows, target_os = "linux")))]
+pub(crate) fn presses(state: &dyn std::any::Any) -> Option<bool> {
+    let state = state.downcast_ref::<State>()?;
+    Some(state.enabled && state.presses())
 }
 
 /// Whether anything in the content has the keyboard.

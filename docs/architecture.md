@@ -20,6 +20,7 @@ What the parts are and why. Change this file together with the structure.
 | `pick` | a font out of the list that the program gives, and a path with a button to look for it. Neither reads the disk |
 | `focus` | Tab, the ring, arrows, letters, several windows |
 | `access` | label, role and state of every block |
+| `reader` | what `access` collects, for the screen readers of Windows and Linux, and what they wish. A feature |
 | `form` | which fields somebody has left, what is wrong with them, whether something has changed, and the way to the first fault |
 | `pads` | a grid of keys to hold, on top of `input::hold` |
 | `disc` | a large disc that a hand turns, with two zones |
@@ -29,14 +30,17 @@ What the parts are and why. Change this file together with the structure.
 | `float` | what opens above the rest: tooltip, popover, menu, select, choice with a search |
 | `layout` | dialogs, rows of buttons, pages of settings, wizards and their steps |
 | `list` | rows of any content: which are in sight, what is chosen, the scroll bar, wheel, finger, keys and letters |
+| `kanban` | cards in columns, one list for each, and what becomes of a card that goes from one to another |
 | `table` | a list with columns below a head |
 | `properties` | what a thing is like: a table of names and values of several kinds, in groups |
+| `rules` | conditions with "and" and "or", in groups: the data, what the program can compare, and a tree with their controls |
 | `pairs` | names and values that somebody adds to, orders and switches off |
 | `palette` | finds one of many things over the window |
 | `tree` | a list whose rows stand in each other |
 | `data` | JSON and the like: the data, what is open and typed, and a tree with two columns |
 | `tiles` | a list with several rows beside each other |
 | `signs` | emojis or symbols in groups to choose from, with a search that keeps the keyboard |
+| `branch` | a field that chooses one or several of a tree, with a search, and with branches that load later |
 | `brief` | a list whose rows go down and on in the next column |
 | `person` | a round picture of a person, else the first letters of the name in a colour of its own; the program reads the file |
 | `words` | feature `words`: what blocks ask for in four languages, for programs that take it. No block does |
@@ -55,6 +59,7 @@ What the parts are and why. Change this file together with the structure.
 | `annotate` | the notes on a picture as data with their steps, which part may be cut out, and all of it as items of a board |
 | `board` | items that lie freely, what is in sight of them, what a drag would do, what pulls on the way, and the overview |
 | `print` | paper and margins in points, which pages are seen and how large as data, where lines end, the settings, and the pages as items of a board that is only looked at (`board/sheets.rs`). What is on a page is a list of texts, lines, areas and pictures (`print/page.rs`); the preview shows it, and `print/pdf.rs` writes a PDF from it, with each letter where the text engine of iced has put it |
+| `chat` | messages of two sides below each other, each as high as it likes, and the field for the next one |
 | `system` | what somebody has set in the system, as the program asks for it; only this module knows the package that reads it |
 | `geometry` | size, place and maximized of a window for the next start: when to save, and what cannot be opened |
 | `shortcut` | a shortcut as text, in words and in signs, and drawn as keys; recording one; which keys are possible next |
@@ -71,7 +76,7 @@ What the parts are and why. Change this file together with the structure.
 5. **Nothing global.** Colours come from the theme (`Colors::of`), measures from `Density`. Two windows can look different.
 6. **Generic over the message and the renderer**, with the theme `iced::Theme`, so blocks and iced's own widgets can be mixed.
 7. **Put together iced's widgets where it is enough.** Every own `impl Widget` has to be written again for the next iced.
-8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `board`, `chart`, `disc`, `knob`, `ring`, `timeline` and `wave` bring the canvas. So is a large block that most programs do without, such as `ribbon` and `code`, and one that needs a package of its own: `compare` brings `similar`, which is pure Rust and needs nothing more, and `pdf` brings `krilla` and `open`, pure Rust with about twenty small packages. `rcubes-test` is for tests and brings its own renderer and font.
+8. **No `unsafe`, no C code, no feature of iced switched on but `advanced`.** The program alone chooses how it draws. What needs more of iced is a feature of `rcubes` that is off at first: `board`, `chart`, `disc`, `knob`, `ring`, `timeline` and `wave` bring the canvas. So is a large block that most programs do without, such as `ribbon` and `code`, and one that needs a package of its own: `compare` brings `similar`, which is pure Rust and needs nothing more, and `pdf` brings `krilla` and `open`, pure Rust with about twenty small packages. `reader` brings `accesskit`. `rcubes-test` is for tests and brings its own renderer and font.
 9. **A resting window draws nothing.** A block asks for a new frame only when something changes.
 10. **The shape of a view stays.** A wrapper that is there only sometimes costs scrolling, caret and focus.
 
@@ -97,6 +102,20 @@ When a wizard shows another step, the window leads the focus into its page (`Edg
 
 **The shortcuts of commands come last** (`command/answer.rs`). They stand round the content, also round `focus::Window`, so a key that anything has used is captured by then. Only two things are looked up when a key belongs to a command (`focus/cover.rs`): whether an area is open that lets keys pass, such as a popover, and whether a text field has the focus, which does not capture the keys that it has just no use for. A control that says nothing counts as a text field, so that those of iced and of programs are safe. So a block that takes the focus and no text tells an operation of itself with `focus::no_text` and never with `focusable` alone; a check walks through all pages of the gallery and finds one that does not.
 
+## Screen readers
+
+`reader` hands what `access` tells to `accesskit`, and that to AT-SPI on Linux (`accesskit_unix`) and to UI Automation on Windows (`accesskit_windows`). It is a feature.
+
+- **A widget round the window does it** (`reader/live.rs`), not a subscription. It gets every picture, so it sees each change once, and it reaches what lies in the overlay of iced. A message for each picture would draw the next one for ever.
+- **The threads of the system only note** what a reader wants (`reader/seat.rs`) and ring. The one task of `listen` hears that and has iced draw a picture, so the program gets no message of its own. Collecting and doing happen on the thread of the window.
+- **What costs nothing:** nothing is made before `listen` runs, so no test of a program reaches the bus of the machine. Without a reader a picture looks at one number. With one the tree is made anew with each picture and handed over whole when it differs, because the system may have forgotten the last one.
+- **What belongs to what** (`reader/collect.rs`) comes from the depth at which an operation meets it, and for what a widget tells right behind itself, from its place. A dialog begins and ends by the same marks as for the focus.
+- **A text with formats** (`reader/text.rs`) tells its paragraphs, and the letters of each part as a run with its look. The field itself has no value then, so nothing is told twice. Of 10,000 words that is much, so the editor first compares itself with how it stood at the last picture (`rich/widget/told.rs`), and when nothing has changed, the nodes of the last picture stay.
+- **A name that stays** (`reader/tree.rs`) is made of what a control belongs to, its role and its id or else its label, the rule of `focus::Stop`. Two that are the same in that go by their order. A `Status` has no label in its name, so other words at the same place are news of the same one.
+- **What a reader wishes is done with the ways that are there** (`reader/act.rs`): a stop is led to and pressed as by its letter, anything else gets a click where it is seen, a field gets words as from an input method. One wish goes with one picture, because the layout is old after it. What has to scroll first is pressed with the next one, because a list builds its rows only then. Each event looks anew for what lies above, as in iced, because the one before may have closed it.
+- **On Windows** the adapter puts itself before the procedure of the window, which has to happen before the window is seen. iced shows a window before any task of it runs, so `open` opens it hidden and shows it afterwards. All `unsafe` for that is in `accesskit_windows`.
+- **No new runtime:** `accesskit_unix` runs its small executor on one thread of its own, and `zbus` waits with `async-io`. It does not matter which executor iced has.
+
 ## Fields
 
 **A field of several lines is the editor of iced, as high as all of its text**, and `input/area/lines.rs` shows a part of it. The editor can scroll by itself, but it does not tell where it stands, keeps every turn of the wheel for itself and does not hear a finger. iced tells where the caret is only while nothing is marked. So the end that moves is measured then, counted from the last place that was known (`input/area/place.rs`). While somebody writes, the window asks once more where the caret is, because the page around a high field has to follow it, too.
@@ -106,6 +125,10 @@ With 10,000 lines a key takes 1 ms and a new width 6 ms. A program that draws wi
 **A field and its list are told as one part with the focus** (`focus::Live`). While a row of the list has the keyboard, the row is told as focused and the field is not. The field stays the stop, so typing goes on in it.
 
 **A suggestion belongs to the text it was made for** (`float/suggest.rs`). All keys of a fast hand may come with one frame, when the list still shows the rows of the text before. So Enter is left to the field, and it takes a row only when that row was made for what stands in the field now. In a `float::Combo` such an Enter does nothing, and the next one takes what is seen by then.
+
+**A list of names asks its field** (`float/mentions.rs`). The text belongs to the program and the caret to the field, and iced tells neither to what is around it. So the list sends an operation with its question through the field, which answers with what stands before the caret (`Here`), and another one with what to put there (`Wants::Put`). A name goes in with the next event, when the program has answered to all letters before it: Enter in one batch with letters waits for that and never takes a name for older ones. In the text editor a mention is a link whose target begins with `mention:`, because a `Format` with one more field would break programs that build one.
+
+**A chat stands at a message and not at a height** (`chat/stand.rs`). Nobody knows how high a message is before it is laid out, and to lay out ten thousand of them takes too long. So the place is the message at the upper edge and how much of it is above, or simply the end. Nothing that comes above or below moves it. Only the scroll bar needs the height of all of them, and guesses those that nobody has seen.
 
 **Chips and filters are one widget** (`chips/flow.rs`). It measures each text once and draws and tells only what is in sight, so ten thousand chips cost little. A chip with the keyboard is a stop of its own before the field, and the field really has no focus then.
 
@@ -129,6 +152,9 @@ With 10,000 lines a key takes 1 ms and a new width 6 ms. A program that draws wi
 - **Properties and pairs are tables with cells.** What they add is one value of state (`sheet.rs`): the cursor and a text on its way. It makes a change for the program out of each event, and holds the text that the program has just got, so that `refuse` can put it back. A heading of properties is a row, so that the arrows reach it. The empty row of pairs becomes a row with the next key when somebody types in it, and the program gives that key in: so field and cursor stay while the row becomes a pair.
 - **A list says where rows go, and the program moves them.** What is dragged within a list is known only to the list, like a thumb that is held. What goes from one list to another is kept by the program (`Hand`), because no list knows of another one. A place is named by the row beside it and never by a number, which would be wrong as soon as a filter hides something.
 - **A tree and tiles are lists.** A tree gives each row an indent and a sign, tiles give each line several rows. So choice, scrolling, finger and letters are the same code. The program flattens its tree, because only it knows what is in a folder that is not loaded. Rows of a tree go into a row and before another one in it (`Spot`), both named by their keys. That is all a program needs, however it keeps them, and it is right also when others come or go meanwhile. A row that does not exist yet has a number in the list and no key, so whatever is about keys passes over it.
+- **A task board is a list in each column.** So only cards in sight are built, and dragging, fingers and the clipboard are those of `list`, with one `Hand` that the `State` of the board holds. What the board adds is about all columns together (`kanban/desk.rs`): they go to the side while a card is at an edge and under a finger that swipes, and Left and Right lead to the next one.
+- **Rules are a tree with controls in its rows.** The data are a tree of values with a key each, so that a line stays the same one while others come and go; the keys are no part of what is saved or compared. A change always makes a new condition out of the old one, and the state puts it in its place. The text of a half typed number stands in the state and never in the data.
+- **A block can lead the keyboard into itself** (`led.rs`). Its state counts up and names a part; the widget looks for that part in its own content and nowhere else. So a program needs no task after a card was moved or a line was added.
 - **Cells and columns with arrows are modes of the table.** `Table::cells` and `Table::tree` give the list below where the columns stand, and it does the rest: the pointer, the keys, the field over a cell and what a reader hears. So a table in groups, a tree with columns and an editable one are the same code.
 - **Data stand one after the other, not in each other.** `data::Data` is one row of nodes with their depth and size, so reading, copying, changing and letting go of it never goes into itself, however deep it is. It reads JSON itself, because numbers have to stay as they were written.
 - **Sections are a list, too.** Headings and rows are lines of one list, so arrows, letters, finger and scrolling are the same code. A heading is let go on another heading and not in a gap, because the rows between them are no place for it.

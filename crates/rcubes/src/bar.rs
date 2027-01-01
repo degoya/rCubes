@@ -14,7 +14,7 @@ use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Event, Font, Layout, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
-    mouse, overlay, renderer, touch,
+    mouse, overlay, renderer, touch, window,
 };
 
 use crate::Element;
@@ -83,6 +83,22 @@ pub(crate) struct Behind<Message> {
     pub dot: Option<String>,
     /// So long is the button at least.
     pub least: f32,
+    /// The places of it among all parts.
+    pub places: Rc<[usize]>,
+}
+
+/// What the menu of the last button does, for a program that leads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Does {
+    /// These have no room, by their place among all.
+    Hides(Vec<usize>),
+    Open(bool),
+}
+
+/// The program says whether the menu of the last button is open.
+pub(crate) struct Led<'a, Message> {
+    pub open: bool,
+    pub say: Box<dyn Fn(Does) -> Message + 'a>,
 }
 
 /// The last button.
@@ -102,6 +118,7 @@ pub(crate) struct Line<'a, Message, R> {
     pub fills: bool,
     /// Something is on its way.
     pub held: Option<Held<Message>>,
+    pub led: Option<Led<'a, Message>>,
     /// One for each, and the last button behind them.
     parts: Vec<Face<'a, Message, R>>,
 }
@@ -138,6 +155,11 @@ struct Kept {
     way: goal::Way,
     /// The part that the pointer is on, if that wants to say so.
     over: Cell<Option<u64>>,
+    /// The places of what has no room, and what the program was told of that.
+    out: Rc<[usize]>,
+    told: Option<Vec<usize>>,
+    /// The program knows that the menu it wants open has nothing to show.
+    told_closed: bool,
 }
 
 /// So many of the first ones have room, each as long as `lengths` says, with `spacing` between them: all
@@ -223,6 +245,7 @@ impl<'a, Message, R> Line<'a, Message, R> {
             apart_spacing: spacing,
             fills: false,
             held: None,
+            led: None,
             parts: Vec::new(),
         }
     }
@@ -287,13 +310,37 @@ impl<Message: Clone, R> Line<'_, Message, R> {
     }
 }
 
+impl<Message, R> Line<'_, Message, R> {
+    /// Tells a program that leads the last menu what is in it, when that is not what it knows.
+    fn tell(&self, kept: &mut Kept, shell: &mut Shell<'_, Message>) {
+        let Some(led) = &self.led else {
+            return;
+        };
+        // Also at first when it hides nothing: the program may remember what an earlier bar said.
+        if kept.told.as_deref() != Some(&kept.out[..]) {
+            kept.told = Some(kept.out.to_vec());
+            shell.publish((led.say)(Does::Hides(kept.out.to_vec())));
+        }
+        let is_empty = led.open && kept.out.is_empty();
+        if is_empty && !kept.told_closed {
+            shell.publish((led.say)(Does::Open(false)));
+        }
+        kept.told_closed = is_empty;
+    }
+}
+
 /// Whether the menu with this name is one of the part with that name.
 fn belongs(open: u64, name: u64) -> bool {
     open == name || open == about(name)
 }
 
 /// What a part said, for the program or for the line itself.
-fn hear<Message>(open: &Cell<Option<u64>>, act: Act<Message>, shell: &mut Shell<'_, Message>) {
+fn hear<Message>(
+    open: &Cell<Option<u64>>,
+    led: Option<&Led<'_, Message>>,
+    act: Act<Message>,
+    shell: &mut Shell<'_, Message>,
+) {
     let now = match act {
         Act::Say(message) => {
             shell.publish(message);
@@ -302,6 +349,12 @@ fn hear<Message>(open: &Cell<Option<u64>>, act: Act<Message>, shell: &mut Shell<
         Act::Open(name) => Some(name),
         Act::Close => None,
     };
+    if let Some(led) = led
+        && (now == Some(more_name()) || open.get() == Some(more_name()))
+    {
+        shell.publish((led.say)(Does::Open(now.is_some())));
+        return;
+    }
     if open.replace(now) != now {
         shell.invalidate_layout();
         shell.request_redraw();
@@ -342,6 +395,11 @@ where
         let trees = &mut tree.children;
         let count = self.ones.len();
         let first = count - self.apart;
+        if let Some(led) = &self.led {
+            let other = kept.open.get().filter(|open| *open != more_name());
+            kept.open
+                .set(if led.open { Some(more_name()) } else { other });
+        }
         let open = kept.open.get();
         let is_open = |one: &One<'a, Message, R>| open.is_some_and(|open| belongs(open, one.name));
         let aim = self.held.as_ref().and(kept.way.aim.get());
@@ -359,6 +417,7 @@ where
                 lit: false,
                 dot: None,
                 least: 0.0,
+                places: Rc::default(),
             })])
             .collect();
         let names: Vec<_> = { self.ones.iter().map(|one| one.name) }
@@ -398,6 +457,7 @@ where
         let is_out = |at: usize| at >= shown && at < end.start.min(count);
         let out = || (0..count).filter(|at| is_out(*at));
         let hides = out().any(|at| !self.ones[at].is_line);
+        let places: Rc<[usize]> = out().collect();
         let behind = |least: f32| {
             let dots: Vec<_> = out().filter_map(|at| self.ones[at].dot.clone()).collect();
             let is_open = open == Some(more_name());
@@ -407,6 +467,7 @@ where
                 lit: out().any(|at| self.ones[at].lit),
                 dot: (!dots.is_empty()).then(|| dots.join(", ")),
                 least,
+                places: Rc::clone(&places),
             })
         };
         if hides {
@@ -511,6 +572,7 @@ where
             };
         }
         kept.shown = order;
+        kept.out = places;
         Node::with_children(size, nodes)
     }
 
@@ -549,6 +611,9 @@ where
         viewport: &Rectangle,
     ) {
         self.dragged(tree, event, layout, cursor, shell);
+        if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
+            self.tell(tree.state.downcast_mut::<Kept>(), shell);
+        }
         let kept = tree.state.downcast_ref::<Kept>();
         self.hover(kept, event, layout, cursor, shell);
         for at in &kept.shown {
@@ -559,7 +624,8 @@ where
                     tree, event, place, cursor, renderer, clipboard, shell, viewport,
                 );
             };
-            relay(shell, run, |act, shell| hear(&kept.open, act, shell));
+            let led = self.led.as_ref();
+            relay(shell, run, |act, shell| hear(&kept.open, led, act, shell));
         }
     }
 
@@ -608,6 +674,7 @@ where
         moved: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, R>> {
         let kept = tree.state.downcast_ref::<Kept>();
+        let led = self.led.as_ref();
         let parts = self.parts.iter_mut().zip(&mut tree.children);
         let parts = parts.zip(layout.children()).enumerate();
         let above: Vec<_> = parts
@@ -617,8 +684,8 @@ where
                 part.overlay(child, place, renderer, viewport, moved)
             })
             .map(|above| {
-                let say = Rc::new(|act, shell: &mut Shell<'_, Message>| {
-                    hear(&kept.open, act, shell);
+                let say = Rc::new(move |act, shell: &mut Shell<'_, Message>| {
+                    hear(&kept.open, led, act, shell);
                 });
                 overlay::Element::new(Box::new(Above { above, say }))
             })

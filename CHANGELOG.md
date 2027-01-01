@@ -4,6 +4,29 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
+### Added
+
+- `kanban`: a task board. `Kanban` shows cards in columns that are moved with the mouse, a finger or the keyboard, within a column and to another one. The program keeps the order, says which column takes which card, and does the move, `Move::bring` helps. A column can have a limit that shows, be folded and have a hundred thousand cards.
+- `rules`: conditions that somebody puts together with "and" and "or", also in groups. The program gives the fields, their comparisons and the kind of value of each, and gets plain data that it saves. `Group::holds` puts its answers together. What is missing is said when somebody leaves a condition, or with `State::check`.
+- `branch`: a field that chooses a folder or a subcategory, one or several. The closed field shows the way to the chosen one. It opens a tree with a search that shows what was found with all it stands in. What is in a branch can be loaded when somebody opens it.
+- `float::Mentions`: names that a text field, a text area or the text editor proposes after a sign such as `@`. Enter or Tab takes the one that is lit, Escape closes only the list. In the editor a mention stays one piece that knows its key: `Document::mentions` finds them, `html_in::with_mentions` reads them.
+- `chat::Chat`: messages of two sides that stay at the end while more arrives, and at the same line for whoever reads further up. `chat::Entry` is the field below it, in which Enter sends. `chat::reading` shows a text with formats in a message.
+- `Rich::renew`: another version of a text that arrives bit by bit; what is marked stays so. `rich::Editor::whole`: as high as its text.
+- `TextArea::enter_submits`: Enter submits, and Shift+Enter begins a new line.
+- `reader`, a feature: screen readers of Linux and Windows read a window and use it, also the text editor with its formats and its caret. `reader::Window` goes round the content, `reader::start` or `reader::listen` waits for readers, `reader::settings` and `reader::open` open windows that they can find. On Windows it is built and not yet tried, on a Mac it does nothing.
+- `rail::Place::menu_lit` and `menu_on_lit`: the program has the keyboard of the menu of a place in the navigation bar, too.
+- `rail::Rail::leads_more`: the program opens the menu of the last button, and hears with `rail::More` which places are in it, when somebody opens or closes it and where the pointer is.
+- `Wave::ground`: the colour behind the sound. `Wave::steps`: how far the keys go in a whole one. `Peaks::put`: points at any place, for a file that is read from the middle.
+- `Pad::tip`: words in a hint at the pointer.
+
+### Changed
+
+- A waveform and a disc no longer cost a graphics card turns of their own over the whole window: all shapes of a page take one together. A line in a waveform ends at the edge of a pin and no longer runs on below it, so a few dots at the slanted edges differ.
+- `Pad::on(false)` tells a screen reader that the pad can be on and is off.
+- A disc with the keyboard and without `on_turn` leaves the arrows to the program.
+
 ## [0.9.0] - 2027-01-01
 
 ### Added

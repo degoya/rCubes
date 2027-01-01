@@ -66,6 +66,7 @@ A field where something is wrong, one of a fixed height with more lines than it 
 | `text_area(label, content)` | A `TextArea` under its label. `input::text_editor` has the `Content` and the `Action`. |
 | `.on_action(message)` | What is sent when somebody writes, marks something or moves the caret. Without it the field is disabled. |
 | `.on_submit(message)` | What Ctrl+Enter sends, on a Mac Cmd+Enter |
+| `.enter_submits()` | Enter does that, too, and Shift+Enter begins a new line |
 | `.placeholder(example)` | An example while the field is empty |
 | `.help(words)` | An explanation below the field |
 | `.error(words)` | What is wrong, or `None`. It colours the edge and stands below the field, before the explanation. |
