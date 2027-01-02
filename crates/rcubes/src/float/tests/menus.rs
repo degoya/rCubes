@@ -1,6 +1,7 @@
 use iced_widget::column;
 
 use super::*;
+use crate::icon::Pictures;
 use crate::look;
 
 #[derive(Default)]
@@ -512,4 +513,42 @@ fn a_long_menu_of_a_fixed_width_measures_only_what_is_seen() {
     assert!(all >= 300, "{all}");
     assert!((1..60).contains(&some), "{some}");
     assert!(fixed == free, "it looks as before");
+}
+
+/// A picture of its own size takes nothing from the ticks and nothing where there is none.
+#[test]
+fn pictures_have_their_own_size_and_ticks_keep_theirs() {
+    let open = |large: bool| {
+        fn view(large: &bool) -> Element<'_, Message> {
+            let items = vec![
+                entry("Wide").picture(1).checked(true).into(),
+                entry("Flat").checked(false).into(),
+                Entry::submenu("More", vec![entry("Words").checked(true).into()]).into(),
+            ];
+            let mut look = look::Menu::usual(crate::theme::Density::default()).icon(14, 8.0);
+            if *large {
+                look = look.pictures((60.0, 40.0));
+            }
+            let menu = Menu::new(
+                plain("Edit", Message::Open),
+                "Edit",
+                Some(items),
+                Message::Close,
+            )
+            .pictures(Pictures::new(|_, _| space().width(60).height(40).into()))
+            .look(look);
+            Window::new(column![menu]).into()
+        }
+        let mut rig = Rig::new(large, view, |_, _| Task::none(), (600.0, 400.0));
+        rig.write("m");
+        let nodes = rig.result(access::tree()).expect("the controls");
+        ["Wide", "Flat", "Words"].map(|name| {
+            let node = nodes.iter().find(|node| node.info.label == name);
+            node.expect("open").bounds
+        })
+    };
+    let (usual, large) = (open(false), open(true));
+    assert!((large[0].height - 40.0 - crate::theme::space::TINY).abs() < 0.1);
+    assert!((large[1].height - usual[1].height).abs() < 0.1);
+    assert_eq!(large[2].size(), usual[2].size(), "no picture there");
 }

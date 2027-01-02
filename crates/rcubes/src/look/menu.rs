@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use iced_core::text::Shaping;
-use iced_core::{Border, Color, Font, Pixels, Theme};
+use iced_core::{Border, Color, Font, Pixels, Size, Theme};
 use iced_widget::container;
 
 use super::{Focus, Paint};
@@ -93,6 +93,8 @@ pub struct Menu {
     pub(crate) foot: (Option<f32>, Option<Pixels>),
     pub(crate) hovered: Option<Paint<(), Color>>,
     pub(crate) icon: (Option<Pixels>, f32),
+    /// How large the pictures of the program are, else like the icons.
+    pub(crate) pictures: Option<Size>,
     pub(crate) keys: f32,
     pub(crate) keys_text: Option<Pixels>,
     pub(crate) width: (f32, f32),
@@ -143,6 +145,7 @@ impl Menu {
             foot: (None, None),
             hovered: None,
             icon: (None, space::SMALL),
+            pictures: None,
             keys: space::LARGE,
             keys_text: None,
             width: (160.0, f32::INFINITY),
@@ -267,6 +270,14 @@ impl Menu {
     #[must_use]
     pub fn icon(mut self, size: impl Into<Pixels>, gap: f32) -> Self {
         self.icon = (Some(size.into()), gap);
+        self
+    }
+
+    /// The size of the [pictures](crate::float::Entry::picture), else that of the icons. A row with one is as high as
+    /// it needs, and a menu without any keeps no room for them. Ticks and icons stay as they are.
+    #[must_use]
+    pub fn pictures(mut self, size: impl Into<Size>) -> Self {
+        self.pictures = Some(size.into());
         self
     }
 

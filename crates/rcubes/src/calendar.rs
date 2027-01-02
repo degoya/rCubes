@@ -20,6 +20,7 @@ mod lines;
 mod month;
 mod page;
 mod picture;
+mod plan;
 mod scene;
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ mod writing;
 pub use days::View;
 pub use entry::{Chosen, Entry, Held, Moment, Slot};
 pub use led::{Draft, reveal};
+pub use plan::Person;
 
 use iced_core::widget::Id;
 use iced_core::{Point, Rectangle};
@@ -172,8 +174,8 @@ pub enum Event<Key> {
     },
     /// An event is to be opened: a double click, or Enter.
     Open(Key),
-    /// A new event is to be opened in hours or days: a double click, or Enter. In a month, which has no
-    /// room to write in, also the first letter of its title.
+    /// A new event is to be opened in hours or days: a double click, or Enter. In a month and in a plan, which
+    /// have no room to write in, also the first letter of its title.
     New {
         /// When.
         slot: Slot,
@@ -202,7 +204,7 @@ pub enum Event<Key> {
         from: Moment,
         /// Its end, which is not part of it.
         to: Moment,
-        /// The number of the calendar that it goes to, where each has its own columns.
+        /// The number of the calendar that it goes to, where each has its own columns or its own row.
         calendar: Option<usize>,
         /// It stays where it is, and one like it goes there.
         copy: bool,
@@ -266,6 +268,7 @@ pub struct Calendar<'a, Key, Message, Renderer = iced_widget::Renderer> {
     entries: &'a [Entry<Key>],
     words: Box<dyn Words + 'a>,
     calendars: &'a [Group],
+    people: &'a [Person],
     beside: bool,
     chosen: Chosen<Key>,
     first: Weekday,
@@ -322,6 +325,7 @@ pub fn calendar<'a, Key, Message, Renderer>(
         entries,
         words: Box::new(words),
         calendars: &[],
+        people: &[],
         beside: false,
         chosen: Chosen::Nothing,
         first: Weekday::Monday,
@@ -372,6 +376,13 @@ impl<'a, Key, Message, Renderer> Calendar<'a, Key, Message, Renderer> {
     #[must_use]
     pub fn calendars(mut self, calendars: &'a [Group]) -> Self {
         self.calendars = calendars;
+        self
+    }
+
+    /// People whose time shows below the calendars of a [plan](View::Plan), such as the guests of an event.
+    #[must_use]
+    pub fn people(mut self, people: &'a [Person]) -> Self {
+        self.people = people;
         self
     }
 

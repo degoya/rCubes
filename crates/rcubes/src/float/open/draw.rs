@@ -25,6 +25,8 @@ const PALE: f32 = 0.5;
 /// How wide the parts of a menu are.
 pub(super) struct Columns {
     pub(super) lead: f32,
+    /// How large a picture is, or the icon in its place.
+    picture: Size,
     /// The marks, the icon and the words.
     words: f32,
     /// The keys, 0 where no entry has any.
@@ -64,6 +66,7 @@ impl<Message: Clone> Open<'_, Message> {
         // A whole dot more than needed, so that rounding shortens nothing.
         let mut columns = Columns {
             lead,
+            picture: self.picture(items),
             words: words.ceil() + 1.0,
             keys: keys.ceil(),
         };
@@ -346,7 +349,7 @@ impl<Message: Clone> Open<'_, Message> {
             let x = if arrow { end - keys } else { end - icon_size.0 };
             sign(x, icon, style.keys);
         }
-        let size_of = self.picture();
+        let size_of = columns.picture;
         let picture = words - size_of.width - look.icon.1;
         if let Some(color) = entry.more().swatch {
             let side = icon_size.0 - 2.0;

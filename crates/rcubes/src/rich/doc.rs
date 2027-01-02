@@ -179,8 +179,8 @@ impl Block {
         }
     }
 
-    /// `text` in one format; what a text of the document may not hold is cleaned.
-    #[cfg(test)]
+    /// `text` in one format. A line break in it is one within the block, and what a text of the document may not hold
+    /// is cleaned. Put several in a row with [`append`](Self::append).
     #[must_use]
     pub fn of(shape: Shape, text: &str, format: &Format) -> Self {
         let mut block = Self::new(shape);

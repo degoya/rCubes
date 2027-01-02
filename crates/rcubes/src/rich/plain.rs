@@ -67,16 +67,28 @@ impl Rich {
     /// paste that had to be made ready first: what was written meanwhile stays behind it, and the caret
     /// with what is being written. `None`: no such place is held, and nothing was done.
     pub fn act_held(&mut self, key: u64, action: Action) -> Option<bool> {
+        self.at_held(key, |rich| rich.act(action))
+    }
+
+    /// Does `run` with the text as [`edit`](Self::edit) does, at the place that
+    /// [`Editor::hold`](super::edit::Editor::hold) noted: that is what is chosen meanwhile. Afterwards the caret
+    /// is back with what is being written, as after [`act_held`](Self::act_held). `None`: no such place is held,
+    /// and nothing was done.
+    pub fn edit_held<T>(&mut self, key: u64, run: impl FnOnce(&mut Editor) -> T) -> Option<T> {
+        self.at_held(key, |rich| rich.edit(run))
+    }
+
+    fn at_held<T>(&mut self, key: u64, run: impl FnOnce(&mut Self) -> T) -> Option<T> {
         if !self.editor.awaits(key) {
             return None;
         }
         let scrolled = self.scrolled();
         self.editor.begin_held(key);
-        let room = self.act(action);
+        let done = run(self);
         // The page stays under the writer's eyes.
         self.scroll_to(scrolled);
         self.edit(Editor::end_held);
-        Some(room)
+        Some(done)
     }
 
     /// `action` as plain text takes it: itself, or done already, and then whether there was room.

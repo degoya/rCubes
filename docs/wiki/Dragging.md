@@ -105,7 +105,28 @@ A key for something that is not possible changes nothing. A goal that can do non
 | --- | --- |
 | ![The sign says "It can only be read", and the folder has no edge, in light colours](pictures/dragging-refused-light.png) | ![The same in dark colours](pictures/dragging-refused-dark.png) |
 
-Everywhere that takes nothing the pointer says so. With `.refuses(Some(reason))` a goal also says why.
+Everywhere that takes nothing the pointer says so. With `.refuses(Some(reason))` a goal also says why. A long reason has two lines before it is shortened.
+
+## What your program drags itself
+
+Your program may follow the pointer with code of its own and know best what is below it. Then it tells the window what is in the hand and what letting go does there:
+
+```rust,ignore
+Window::new(content)
+    .drag_words(&words)
+    .drags(self.hand.as_ref(), self.there.as_ref())
+```
+
+| `There` | What the sign says |
+| --- | --- |
+| `There::new(Effect::Move).named("Pictures")` | "Move to Pictures" |
+| `There::says(Icon::Add, "Make a note of it")` | Your own words, with your own icon |
+| `There::refuses("It is locked")` | Why it does not go. With an empty reason it says "Not possible here". |
+| `There::rests()` | Only what is dragged, because it is where it was |
+
+With `None` in place of a `There` the blocks under the pointer say what they do with it. The sign shows while the button or the finger is down.
+
+A program that leads the keyboard itself, too, puts its whole window into `Window::new(content).leads(false)`. Then the window has the sign and the menu of the fields, and leaves Tab, Escape, Alt and the focus alone.
 
 ## Settings
 
@@ -118,7 +139,8 @@ Everywhere that takes nothing the pointer says so. With `.refuses(Some(reason))`
 | `goal(…).effects(effects, message)` | What the goal can do. The message comes with the effect that the sign showed. |
 | `goal(…).refuses(reason)` | It takes nothing now, and why |
 | `Window::drag_words(words)` | The words in the sign. Without them it has pictures and names alone. `language.drag_words()` has them ready, see [Ready words](Ready-words.md). |
-| `Window::on_effect(message)` | Says what letting go does now, and `None` where nothing can go. It comes before the message of the block that takes it. For a [list](List.md), [tabs](Tabs.md), [chips](Moving-chips.md) and the [navigation bar](Navigation-bar.md), when a hand has several effects. |
+| `Window::on_effect(message)` | Says what letting go does now, and `None` where nothing can go or where your program has said itself what happens, with `There::says` or `There::rests`. It comes before the message of the block that takes it. For a [list](List.md), [tabs](Tabs.md), [chips](Moving-chips.md) and the [navigation bar](Navigation-bar.md), when a hand has several effects. |
+| `Window::drags(hand, there)` | What your program drags itself, see [above](#what-your-program-drags-itself) |
 | `Window::drag_sign(false)` | No sign, for a program that has one of its own. `on_effect` goes on. |
 | `look::Drag::no_words` | No sign for what comes out of this list. The pointer still says what happens. |
 

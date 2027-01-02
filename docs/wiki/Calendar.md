@@ -1,12 +1,13 @@
 # Calendar
 
-Events in the hours of a day, of several days, of a week of work or a whole week, in a month, and as a list. Your program keeps the events, reads the clock and calculates time zones. The calendar shows them and says what somebody wants to do.
+Events in the hours of a day, of several days, of a week of work or a whole week, in a month, as a list, and as a plan with a row for each calendar. Your program keeps the events, reads the clock and calculates time zones. The calendar shows them and says what somebody wants to do.
 
 | Light | Dark |
 | --- | --- |
 | ![A week with events beside each other, one bar over three days and a red line for now](pictures/calendar-light.png) | ![The same in dark colours](pictures/calendar-dark.png) |
 | ![A month with its events as rows](pictures/calendar-month-light.png) | ![The same in dark colours](pictures/calendar-month-dark.png) |
 | ![A list of days with their events](pictures/calendar-list-light.png) | ![The same in dark colours](pictures/calendar-list-dark.png) |
+| ![One day from left to right, with a row for each of two calendars and for two people](pictures/calendar-plan-light.png) | ![The same in dark colours](pictures/calendar-plan-dark.png) |
 | ![A week of work with low rows](pictures/calendar-compact-light.png) | ![The same in dark colours](pictures/calendar-compact-dark.png) |
 | ![The week in high contrast](pictures/calendar-high-contrast-light.png) | ![The same in dark colours](pictures/calendar-high-contrast.png) |
 
@@ -143,8 +144,23 @@ fn update(plans: &mut Plans, message: Message) {
 | `View::Week` | the seven days of the week |
 | `View::Month` | whole weeks from the first to the last day of the month |
 | `View::List` | the days of the month that have events, below each other |
+| `View::Plan` | one day from left to right, with a row for each calendar, see [below](#a-plan) |
 
 `view.span(day, first, works)` gives the first and the last day of a view. Read the events that touch one of these days. `view.step(day, forward)` is the day for an arrow in your toolbar.
+
+## A plan
+
+`View::Plan` shows when everybody is free. Each of `.calendars(…)` has its row, and what happens at once stands below each other in it. The hours from 7 to 19 always show, and more of them where you work longer or something takes place. A title that is too long for a short event stands beside it, where there is room.
+
+Below them stand the people that you give with `.people(…)`, such as the guests of an event. A `Person` has a name and what takes the time, each an `Entry` with `()` as its key. Without a title it says how the time counts, such as "away". Whole days are a thin line. Set `note` where nothing is known. Nobody can choose or move anything in these rows.
+
+```rust,ignore
+let mut away = Entry::new((), "", from, to);
+away.held = Held::Away;
+let people = [Person::new("Ada", vec![away])];
+```
+
+A drag moves an event along the hours, and its left and right edge its begin and its end. It stays in its calendar: with Ctrl a copy goes into the row of another one. Chosen hours belong to the calendar of their row, `slot.calendar` is its number. Hours that were chosen in another view and belong to none stand in the first row.
 
 ## Events
 
@@ -169,7 +185,7 @@ fn update(plans: &mut Plans, message: Message) {
 | `Show { view, day }` | Another day or view is to be shown |
 | `Open(key)` | A double click on an event, or Enter |
 | `Create { slot, title }` | A title was typed into chosen hours or days |
-| `New { slot, title }` | A new event is to be opened in your form: a double click or Enter on a free place, or a letter in a month |
+| `New { slot, title }` | A new event is to be opened in your form: a double click or Enter on a free place, or a letter in a month or a plan |
 | `Rename { key, title }` | An event has another title |
 | `Move { key, from, to, calendar, copy }` | It was dragged, or its begin or its end was. With `copy` a second one goes there. |
 | `Delete(keys)` | Delete was pressed |
@@ -189,6 +205,7 @@ The calendar changes nothing by itself. An event that your program does not move
 | `.on_event(message)` | What is sent. Without it the calendar only shows. |
 | `.chosen(Chosen)` | What is chosen |
 | `.calendars(&[Group])` | The calendars, each a `Group` with its name and colour |
+| `.people(&[Person])` | Whose time stands below the calendars of a [plan](#a-plan) |
 | `.beside(true)` | Each calendar has columns of its own, in the views with hours |
 | `.first(Weekday)` | With which day a week begins, Monday without a call |
 | `.weeks(Some(WeekRule))` | Shows the numbers of the weeks beside a month, see [Date](Date.md) |
@@ -221,6 +238,9 @@ A finger scrolls. After half a second of rest it drags, and when it did not move
 | Alt+Home | today |
 | Alt+Left, Alt+Right | move the chosen event by a day |
 | Alt+Up, Alt+Down | move it by a quarter of an hour, in a month by a week |
+| In a plan: Left, Right, Up, Down | go through the hours, and to the calendar above or below |
+| In a plan: Alt+Left, Alt+Right | move the chosen event by a quarter of an hour |
+| In a plan: Ctrl+Shift+Up, Ctrl+Shift+Down | put a copy into the calendar above or below |
 | Alt+Shift with an arrow | makes it longer or shorter by as much |
 | Letters | write the title of a new event in the chosen place; Enter makes it, Escape does not |
 | Enter | opens what is chosen, or a new event |

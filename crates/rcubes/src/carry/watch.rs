@@ -9,7 +9,8 @@ use iced_core::touch::{self, Finger};
 use iced_core::widget::{Id, Operation};
 use iced_core::{Event, Point, Rectangle, window};
 
-use super::Effect;
+use super::{Effect, There};
+use crate::icon::Icon;
 use crate::list::Hand;
 use crate::look;
 
@@ -38,6 +39,8 @@ pub(crate) struct Here {
     pub name: Option<String>,
     /// What the block says itself in place of the name of what is dragged, such as the number that it gets.
     pub words: Option<String>,
+    /// What happens in the words of the program, with its picture, in place of an effect.
+    pub says: Option<(Icon, String)>,
     /// It is where it was, so nothing happens.
     pub rests: bool,
     /// It takes nothing of this, and why if that is known.
@@ -194,6 +197,8 @@ pub(crate) struct Watch {
     fingers: Vec<(Finger, Point)>,
     at: Option<Point>,
     pub shown: Option<Shown>,
+    /// What the program drags itself, and what it says of the place under the pointer.
+    pub own: Option<(Hand, Option<There>)>,
     /// The program wants no sign.
     pub hidden: bool,
     /// How the block that it comes from draws the words.
@@ -272,7 +277,10 @@ impl Watch {
         LOOK.take();
         run(&mut survey);
         let look = LOOK.take();
-        let hand = survey.hand?;
+        let (hand, there) = match &self.own {
+            Some((hand, there)) => (hand.clone(), there.clone()),
+            None => (survey.hand?, None),
+        };
         let at = match hand.finger() {
             Some(id) => {
                 let own = self.fingers.iter().find(|(finger, _)| *finger == id);
@@ -281,9 +289,10 @@ impl Watch {
             None if self.pressed => self.at,
             None => self.fingers.first().map(|(_, at)| *at),
         }?;
-        let mut here = survey.here;
+        let mut here = there.map(|there| there.0).or(survey.here);
         if let Some(here) = &mut here
             && here.does.is_none()
+            && here.says.is_none()
             && here.refused.is_none()
             && !Effect::fits(hand.may(), &here.effects)
         {
@@ -292,7 +301,7 @@ impl Watch {
         self.look = look;
         let effect = here
             .as_ref()
-            .filter(|here| here.refused.is_none() && !here.rests)
+            .filter(|here| here.refused.is_none() && here.says.is_none() && !here.rests)
             .and_then(|here| {
                 here.does
                     .or_else(|| Effect::chosen(hand.may(), &here.effects, self.modifiers))

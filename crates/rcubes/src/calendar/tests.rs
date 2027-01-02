@@ -6,6 +6,7 @@ mod geometry;
 mod keys;
 mod led;
 mod lines;
+mod plan;
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::mouse::Button;

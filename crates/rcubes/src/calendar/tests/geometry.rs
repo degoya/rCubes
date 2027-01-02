@@ -42,9 +42,12 @@ fn on_page<T>(
         now: at(24, 11, 20),
         day: on,
         entries: &shown,
+        settled: entries,
+        people: &[],
         calendars: &[],
         chosen: &[],
         slot: None,
+        hours: None,
         typing: None,
         naming: None,
     })

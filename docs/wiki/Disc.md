@@ -9,7 +9,7 @@ A large disc to take hold of and turn, such as a record or the wheel of a machin
 It is drawn with the canvas of iced. A program that has no disc need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.14", features = ["disc"] }
+rcubes = { version = "0.15", features = ["disc"] }
 ```
 
 ```rust

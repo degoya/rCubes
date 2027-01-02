@@ -1,7 +1,7 @@
 use iced_core::keyboard::key::{Named, NativeCode, Physical};
 use iced_core::keyboard::{self, Key, Modifiers};
 use iced_core::mouse::Button;
-use iced_core::{InputMethod, Point, Rectangle, Theme, image::Handle, input_method};
+use iced_core::{InputMethod, Point, Rectangle, Size, Theme, image::Handle, input_method};
 use iced_runtime::Task;
 use iced_widget::{column, text_input};
 use rcubes_test::{Element, Rig};
@@ -1167,6 +1167,44 @@ fn the_program_finds_a_place_of_the_text_in_the_window() {
         assert!((place.y - moved - now.y).abs() < 0.1, "{place:?} {now:?}");
         assert!((rig.app.rich.zoomed() - f32::from(zoom) / 100.0).abs() < 0.01);
     }
+}
+
+#[test]
+fn a_point_of_the_window_finds_its_place_and_the_caret_stays() {
+    for zoom in [100, 200] {
+        let lines = (0..40).map(|at| format!("<div>line {at}</div>"));
+        let mut rig = rig(&lines.collect::<String>());
+        assert_eq!(Rich::default().at(Point::ORIGIN), None, "never drawn");
+        rig.app.zoom = zoom;
+        rig.app.rich.act(Action::Scroll(50.0));
+        rig.picture(&Theme::Light, 1.0);
+        let pos = Pos::new(5, 3);
+        let place = rig.app.rich.place(pos).expect("drawn");
+        let there = Point::new(place.x + 1.0, place.center_y());
+        assert_eq!(rig.app.rich.at(there), Some(pos), "{zoom}");
+        assert_eq!(chosen(&rig).caret, Pos::default());
+    }
+}
+
+#[test]
+fn the_program_knows_what_is_in_sight_and_when_lines_wrap_anew() {
+    let lines = (0..90).map(|at| format!("<div>line {at}</div>"));
+    let mut rig = rig(&lines.collect::<String>());
+    assert!(Rich::default().seen().is_empty(), "never drawn");
+    let seen = rig.app.rich.seen();
+    assert!(seen.start == 0 && seen.end > 3 && seen.end < 90, "{seen:?}");
+    let before = rig.app.rich.wrapped();
+    rig.app.rich.act(Action::Scroll(400.0));
+    rig.frame();
+    let later = rig.app.rich.seen();
+    assert!(later.start > 0 && later.end > seen.end, "{later:?}");
+    assert_eq!(rig.app.rich.wrapped(), before, "it only scrolled");
+    rig.app.rich.act(Action::Insert("x".into()));
+    let written = rig.app.rich.wrapped();
+    assert_ne!(written, before);
+    let Size { width, height } = rig.size();
+    rig.resize(Size::new(width - 90.0, height));
+    assert_ne!(rig.app.rich.wrapped(), written);
 }
 
 #[test]

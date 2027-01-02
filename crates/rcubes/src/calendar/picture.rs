@@ -20,7 +20,7 @@ use iced_core::{
 
 use super::lines::broken;
 use super::page::Sizes;
-use super::scene::{Face, Hit, Room, Scene, Shape, Spot, Step, Tint, Words, rect};
+use super::scene::{Face, Hit, Room, Scene, Shade, Shape, Spot, Step, Tint, Words, rect};
 use crate::access::{self, Info};
 use crate::clock::{self, Click};
 use crate::list::Scrolled;
@@ -377,6 +377,9 @@ impl<R: Renderer<Font = Font>> Widget<Told, Theme, R> for Picture {
         let hit = hit.and_then(|at| self.scene.hit(at));
         let held = tree.state.downcast_ref::<State>().held.is_some();
         match hit.map(|hit| hit.spot) {
+            Some(Spot::Start(_) | Spot::End(_)) if self.scene.along => {
+                mouse::Interaction::ResizingHorizontally
+            }
             Some(Spot::Start(_) | Spot::End(_)) => mouse::Interaction::ResizingVertically,
             Some(Spot::Event(_) | Spot::Name(_) | Spot::Rest(_)) if !held => {
                 mouse::Interaction::Pointer
@@ -410,17 +413,8 @@ impl<R: Renderer<Font = Font>> Widget<Told, Theme, R> for Picture {
         // layer before its words. A layer of its own where that may happen.
         let mut over = shapes.as_slice();
         while !over.is_empty() {
-            let mut worded: Vec<Rectangle> = Vec::new();
-            let split = over.iter().position(|shape| {
-                let fill = shape.fill.map(|tint| paints.color(tint));
-                let hides = fill.is_some_and(|fill| fill.a > 0.99)
-                    && worded.iter().any(|one| one.intersects(&shape.at));
-                if shape.words.is_some() {
-                    worded.push(shape.at);
-                }
-                hides
-            });
-            let (now, later) = over.split_at(split.unwrap_or(over.len()));
+            let hides = |tint| paints.color(tint).a > 0.99;
+            let (now, later) = over.split_at(together(over, hides));
             renderer.with_layer(seen, |renderer| {
                 for shape in now {
                     self.draw_shape(renderer, state, &paints, shape, (shape.at + by, seen));
@@ -429,6 +423,21 @@ impl<R: Renderer<Font = Font>> Widget<Told, Theme, R> for Picture {
             over = later;
         }
     }
+}
+
+/// How many of these shapes go into one layer: up to the first whose fill hides words before it.
+fn together(shapes: &[&Shape], hides: impl Fn(Tint) -> bool) -> usize {
+    let mut worded: Vec<Rectangle> = Vec::new();
+    let split = shapes.iter().position(|shape| {
+        let over = shape.fill.is_some_and(&hides);
+        let over = over && worded.iter().any(|one| one.intersects(&shape.at));
+        if let Some(words) = &shape.words {
+            worded.push(shape.at);
+            worded.extend(words.beside.filter(|beside| beside.width > 0.0));
+        }
+        over
+    });
+    split.unwrap_or(shapes.len())
 }
 
 /// The colours of one theme.
@@ -446,7 +455,14 @@ impl<'a> Paints<'a> {
 
     fn color(&self, tint: Tint) -> Color {
         let style = &self.style;
-        let event = |shade| self.look.event.style(self.theme, shade);
+        let event = |shade| {
+            let color = match shade {
+                Shade::Usual => None,
+                Shade::Own(color) => Some(color),
+                Shade::Quiet => Some(crate::theme::rgb(style.quiet)),
+            };
+            self.look.event.style(self.theme, color)
+        };
         match tint {
             Tint::Ground => style.ground,
             Tint::Off => style.off,
@@ -515,7 +531,27 @@ impl Picture {
             words.text.clone()
         } else {
             let rows = if several { rows } else { 1.0 };
-            state.shortened::<R>(words, (font, size), at.width, rows)
+            let short = state.shortened::<R>(words, (font, size), at.width, rows);
+            let beside = words.beside.filter(|beside| {
+                let wider = beside.width > at.width.max(2.0 * size);
+                wider && short != words.text
+            });
+            if let Some(beside) = beside {
+                // It stands on the days then, and not on the block.
+                let tint = match words.tint {
+                    Tint::Ink(_) => Tint::Text,
+                    tint => tint,
+                };
+                let words = Words {
+                    beside: None,
+                    tint,
+                    ..words.clone()
+                };
+                let by = at.position() - shape.at.position();
+                let shape = Shape::words(beside, words);
+                return self.draw_shape(renderer, state, paints, &shape, (beside + by, seen));
+            }
+            short
         };
         // Whole lines only, and an icon as high as its line.
         let height = if several { rows * line } else { at.height };
@@ -555,5 +591,25 @@ impl Picture {
             wrapping: Wrapping::None,
         };
         renderer.fill_text(text, Point::new(x, y), paints.color(words.tint), room);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A title that stands beside its event is hidden by a fill over it, like any other.
+    #[test]
+    fn a_fill_over_a_title_beside_its_event_begins_a_layer() {
+        let words = |beside| {
+            let mut words = Words::small("A long title", Tint::Text);
+            words.beside = Some(beside);
+            Shape::words(rect(0.0, 0.0, 18.0, 20.0), words)
+        };
+        let fill = Shape::fill(rect(60.0, 0.0, 160.0, 20.0), Tint::Line);
+        let layers = |beside| together(&[&words(beside), &fill], |_| true);
+        assert_eq!(layers(rect(22.0, 0.0, 100.0, 20.0)), 1);
+        assert_eq!(layers(rect(22.0, 0.0, 30.0, 20.0)), 2);
+        assert_eq!(layers(rect(222.0, 0.0, -150.0, 20.0)), 2);
     }
 }

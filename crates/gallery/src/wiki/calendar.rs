@@ -122,8 +122,11 @@ fn update(plans: &mut Plans, message: Message) {
 
 // Below: only for the picture and the test.
 
+use std::sync::LazyLock;
+
 use iced::keyboard::key::Named;
 use iced::Task;
+use rcubes::calendar::Person;
 use rcubes::theme::Density;
 use rcubes_test::Rig;
 
@@ -151,6 +154,25 @@ fn compact(plans: &Plans) -> Element<'_, Message> {
             .density(Density::Compact),
     )
 }
+
+fn planned(plans: &Plans) -> Element<'_, Message> {
+    let entries = &plans.entries;
+    let days = calendar::calendar("Plans", plans.view, plans.day, plans.now, entries, English);
+    framed(
+        days.calendars(&plans.calendars)
+            .people(&PEOPLE)
+            .chosen(plans.chosen.clone()),
+    )
+}
+
+static PEOPLE: LazyLock<Vec<Person>> = LazyLock::new(|| {
+    let mut away = Entry::new((), "", at(24, 14, 0), at(24, 16, 30));
+    away.held = Held::Away;
+    let review = Entry::new((), "Review", at(24, 9, 30), at(24, 11, 30));
+    let mut unknown = Person::new("Ben", Vec::new());
+    unknown.note = Some("not known".to_owned());
+    vec![Person::new("Ada", vec![review, away]), unknown]
+});
 
 fn open(view: View, size: (f32, f32), shown: Shown) -> Rig<Plans, Message> {
     let mut entries = vec![
@@ -197,6 +219,9 @@ pub fn pictures(shoot: &mut Shoot) {
     shoot.all_looks("calendar", || open(View::Week, (780.0, 420.0), usual));
     shoot.take("calendar-month", || open(View::Month, (780.0, 640.0), usual));
     shoot.take("calendar-list", || open(View::List, (560.0, 400.0), usual));
+    shoot.take("calendar-plan", || {
+        open(View::Plan, (780.0, 290.0), planned)
+    });
     shoot.take("calendar-compact", || {
         open(View::WorkWeek, (620.0, 300.0), compact)
     });

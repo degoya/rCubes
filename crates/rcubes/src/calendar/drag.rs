@@ -71,7 +71,11 @@ pub(super) fn inside(slot: Option<Slot>, hit: &Hit) -> bool {
         return false;
     }
     match (hit.spot, slot.span()) {
-        (Spot::Hours(_), Some((from, to))) => (from..to).contains(&hit.minute(SLOT)),
+        (Spot::Hours(_) | Spot::Along { .. }, Some((from, to))) => {
+            (from..to).contains(&hit.minute(SLOT))
+        }
+        // The program chose the whole day there.
+        (Spot::Along { .. }, None) => true,
         (Spot::Day(_), None) => true,
         _ => false,
     }
@@ -80,7 +84,7 @@ pub(super) fn inside(slot: Option<Slot>, hit: &Hit) -> bool {
 /// From one place to another: whole slots of a day, or days.
 fn slot(from: &Hit, to: &Hit) -> Option<Slot> {
     let (one, two) = (from.day?, to.day?);
-    let slot = if matches!(from.spot, Spot::Hours(_)) {
+    let slot = if matches!(from.spot, Spot::Hours(_) | Spot::Along { .. }) {
         // Hours stay in their day.
         let to = if one == two { to } else { from };
         let (a, b) = (from.minute(SLOT), to.minute(SLOT));
@@ -99,7 +103,17 @@ impl<Key: Clone> Drag<Key> {
     /// Other keys are held: whether a copy of it goes along is another thing now.
     pub(super) fn holds_keys(&mut self, modifiers: Modifiers) -> bool {
         let copies = self.moving && self.kind == Kind::Move && copies(modifiers);
-        copies != std::mem::replace(&mut self.copies, copies)
+        let changed = copies != std::mem::replace(&mut self.copies, copies);
+        self.lands();
+        changed
+    }
+
+    /// A copy shows in the calendar that it goes to. What is moved stays in its own.
+    fn lands(&mut self) {
+        let over = self.over.filter(|_| self.copies);
+        if let Some((entry, next)) = &mut self.event {
+            next.calendar = over.unwrap_or(entry.calendar);
+        }
     }
 
     /// Says which event is moved, whether a copy of it, and that one stays where it is.
@@ -128,7 +142,12 @@ impl<Key: Clone> Drag<Key> {
     fn dragged(&self, entry: &Entry<Key>, to: &Hit) -> Entry<Key> {
         let days = self.from.day.zip(to.day);
         let days = days.map_or(0, |(from, to)| between(from, to));
-        let minutes = to.minute(STEP) - self.from.minute(STEP);
+        // Whole days stay whole, also where they stand over hours.
+        let minutes = if entry.whole {
+            0
+        } else {
+            to.minute(STEP) - self.from.minute(STEP)
+        };
         // How long it is on the clock, and the least that stays.
         let room = (entry.to.since(entry.from) - STEP).max(0);
         let by = days * DAY + minutes;
@@ -165,7 +184,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         }
         // A press into what is chosen keeps it: a double click or the menu takes all of it; a drag from
         // there chooses anew.
-        if !inside(state.chosen.slot(), hit)
+        if !inside(self.chosen_slot(state), hit)
             && let Some(slot) = slot(hit, hit)
         {
             self.choose(state, Chosen::Slot(slot), shell);
@@ -212,7 +231,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
                     self.show(state, state.view, day, shell);
                 } else if let Some(entry) = self.take(state, &hit, shell) {
                     self.say(shell, Event::Open(entry.key));
-                } else if let Some(slot) = state.chosen.slot() {
+                } else if let Some(slot) = self.chosen_slot(state) {
                     let title = String::new();
                     self.say(shell, Event::New { slot, title });
                 }
@@ -318,7 +337,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
                 again
             }
             None => {
-                let again = inside(state.chosen.slot(), hit);
+                let again = inside(self.chosen_slot(state), hit);
                 self.take(state, hit, shell);
                 again
             }
@@ -375,6 +394,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         }
         drag.moving = true;
         drag.over = hit.calendar;
+        drag.lands();
         if hit.day.is_some() {
             drag.last = *hit;
         }
@@ -391,7 +411,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             return;
         };
         if !drag.moving {
-            match (drag.kind, state.chosen.slot()) {
+            match (drag.kind, self.chosen_slot(state)) {
                 (Kind::Slot, Some(slot)) if drag.again => {
                     let at = self.slot_place(state, &slot).map(window);
                     if let Some(at) = at {
@@ -455,6 +475,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         if let Some((entry, _)) = &drag.event {
             let next = drag.dragged(entry, &drag.last);
             drag.event = Some((entry.clone(), next));
+            drag.lands();
         }
         (drag.moving, drag.crossed) = (true, true);
         drag.edge = Some((forward, now + HOLD));

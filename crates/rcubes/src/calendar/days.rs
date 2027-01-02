@@ -17,12 +17,20 @@ pub enum View {
     Month,
     /// The days of a month that have events, with a row for each of them.
     List,
+    /// One day from left to right, with a row for each calendar and for each of the
+    /// [people](super::Calendar::people), so that free time in all of them is seen at once.
+    Plan,
 }
 
 impl View {
     /// Whether the days stand over their hours.
     pub fn has_hours(self) -> bool {
-        !matches!(self, Self::Month | Self::List)
+        !matches!(self, Self::Month | Self::List | Self::Plan)
+    }
+
+    /// Whether a place has hours, over each other or beside each other.
+    pub(super) fn has_times(self) -> bool {
+        self.has_hours() || self == Self::Plan
     }
 
     /// The first and the last day that it shows with `day`, so that a program knows which events to
@@ -35,6 +43,7 @@ impl View {
         let week = |day: Day| day.plus_days(-day.days_into(first));
         match self {
             Self::Days(count) => (day, day.plus_days(i32::from(count.max(1)) - 1)),
+            Self::Plan => (day, day),
             Self::WorkWeek => {
                 let days = self.days(day, first, works);
                 let ends = days.first().zip(days.last());
@@ -70,6 +79,7 @@ impl View {
         let by = if forward { 1 } else { -1 };
         match self {
             Self::Days(count) => day.plus_days(by * i32::from(count.max(1))),
+            Self::Plan => day.plus_days(by),
             Self::WorkWeek | Self::Week => day.plus_days(7 * by),
             // The 31st of a month without one is its last.
             Self::Month | Self::List => day.plus_months(by),

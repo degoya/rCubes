@@ -8,6 +8,9 @@
 //! - where it can go: [`goal`](crate::list::goal), a [`List`](crate::list::List) and the other blocks that take it
 //! - the words, if there are to be any: [`Words`]
 //!
+//! For what the program drags itself it says with [`Window::drags`](crate::focus::Window::drags) what is in the hand and,
+//! if it knows that, what letting go does there: [`There`].
+//!
 //! What somebody asks for with Shift and Ctrl shows at once. The program hears of it with
 //! [`Window::on_effect`](crate::focus::Window::on_effect) before something is put down, and does just that.
 //!
@@ -32,12 +35,14 @@ use crate::list::Hand;
 pub(crate) mod sign;
 #[cfg(test)]
 mod tests;
+mod there;
 mod top;
 mod watch;
 
 pub(crate) use sign::Sign;
 #[cfg(test)]
 pub(crate) use tests::told;
+pub use there::There;
 pub(crate) use top::Top;
 pub(crate) use watch::{Here, Report, Watch, is_report};
 

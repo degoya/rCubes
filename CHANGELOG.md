@@ -4,6 +4,25 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-02
+
+### Added
+
+- `calendar::View::Plan`: one day from left to right, with a row for each calendar. `Calendar::people` puts a row for each `calendar::Person` below them, such as for the guests of an event.
+- `Rich::edit_held` does what `edit` does at a place that was held with `Editor::hold`.
+- `Rich::seen` are the blocks in sight, `Rich::wrapped` is another number each time the lines may stand elsewhere, and `Rich::at` is the text under a point of the window.
+- `rich::doc::Block::of` makes a block with a text in one format.
+- `focus::Window::drags` shows the sign for what the program drags with code of its own, and `carry::There` says what letting go does there, also in words of the program with a picture, or why it does not go.
+- `focus::Window::leads` with `false` leaves the keyboard and the focus to the program. The sign and the menu of the fields go on.
+- `look::Menu::pictures` is the size of the pictures in a menu. Ticks and icons keep theirs.
+
+### Changed
+
+- `calendar::View` has one more case. Who matches on all of them adds `View::Plan`.
+- `theme::Colors::of` takes a colour that lets the ground through as it is seen there. Before, a marked ground of 16 in 100 of the accent counted as the whole accent.
+- Why something cannot be let go somewhere has two lines in the sign before it is shortened.
+- With calendars beside each other, a copy that is dragged into another calendar shows there.
+
 ## [0.14.0] - 2027-01-02
 
 ### Added

@@ -6,6 +6,7 @@
 use std::{
     cell::{Cell, Ref, RefCell},
     collections::HashSet,
+    ops::Range,
     rc::Rc,
     sync::Arc,
 };
@@ -346,6 +347,30 @@ impl Rich {
         let number = self.editor.ids().get(block);
         let lines = number.and_then(|number| self.view.borrow().lines(block, *number));
         lines.unwrap_or_default()
+    }
+
+    /// The blocks in sight, as the text was drawn last. Nothing before that.
+    #[must_use]
+    pub fn seen(&self) -> Range<usize> {
+        self.view.borrow().seen()
+    }
+
+    /// Another number each time the lines may stand elsewhere: after a change of the text, of the width or of the
+    /// fonts, and not when it only scrolls. So who keeps the [`lines`](Self::lines) knows when to ask again.
+    #[must_use]
+    pub fn wrapped(&self) -> u64 {
+        self.view.borrow().wrapped
+    }
+
+    /// The place in the text under a point of the window, or the nearest, as the text was drawn last. The caret
+    /// stays where it is. `None` before the first picture. Where the editor stands in something else that
+    /// scrolls, that is not counted.
+    #[must_use]
+    pub fn at(&self, point: Point) -> Option<Pos> {
+        let by = point - self.corner.get()?;
+        let zoom = self.zoomed();
+        let there = Point::new(by.x / zoom, by.y / zoom + self.scrolled());
+        Some(self.editor.clamp(self.view.borrow().under(there)))
     }
 
     /// How far the text is scrolled down, in its own size.

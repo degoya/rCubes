@@ -28,7 +28,7 @@ use super::page::{Page, Sizes};
 use super::picture::{Picture, Pointer, Report, Told};
 use super::scene::{Scene, Spot, rect};
 use super::writing::Writing;
-use super::{Calendar, Chosen, Event, View, grid, month};
+use super::{Calendar, Chosen, Event, View, grid, month, plan};
 use crate::Element;
 use crate::access::{self, Info, Role};
 use crate::date::Day;
@@ -55,6 +55,8 @@ pub(super) struct State<Key> {
     pub reveals: bool,
     /// The hours have not been scrolled to the begin of the work yet.
     fresh: bool,
+    /// The day of a plan and the hours that it has shown.
+    hours: Option<(Day, (i32, i32))>,
     pub modifiers: Modifiers,
     /// Where the keys are in the window, for a menu.
     pub stands: Point,
@@ -219,7 +221,8 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
         with: impl FnOnce(&Page<'_, Key>) -> T,
     ) -> T {
         let (shown, days) = (self.shown(state), self.days(state));
-        let beside = self.beside && state.view.has_hours() && !self.calendars.is_empty();
+        let apart = self.beside && state.view.has_hours() || state.view == View::Plan;
+        let beside = apart && !self.calendars.is_empty();
         let parts: Vec<Option<usize>> = if beside {
             (0..self.calendars.len()).map(Some).collect()
         } else {
@@ -246,8 +249,9 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
         };
         let slot = match &state.writing {
             Some(Writing::New { slot, .. }) => Some(*slot),
-            _ => state.chosen.slot(),
+            _ => self.chosen_slot(state),
         };
+        let hours = state.hours.filter(|(day, _)| *day == state.day);
         with(&Page {
             sizes,
             texts: &*self.words,
@@ -261,12 +265,24 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
             now: self.now,
             day: state.day,
             entries: &shown,
+            settled: self.entries,
+            people: self.people,
             calendars: self.calendars,
             chosen: &chosen,
             slot,
+            hours: hours.map(|(_, hours)| hours),
             typing,
             naming,
         })
+    }
+
+    /// The chosen place. In a plan it is in the row of a calendar, in the first one if nothing says which.
+    pub(super) fn chosen_slot(&self, state: &State<Key>) -> Option<Slot> {
+        let mut slot = state.chosen.slot()?;
+        if state.view == View::Plan && !self.calendars.is_empty() {
+            slot.calendar.get_or_insert(0);
+        }
+        Some(slot)
     }
 
     /// Where a place is in its picture.
@@ -282,6 +298,21 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
                 let at = self.place(Spot::Hours(slot.first), slot.calendar)?;
                 let part = |minute: i32| at.height * minute as f32 / 1440.0;
                 Some(rect(at.x, at.y + part(from), at.width, part(to - from)))
+            }
+            span if state.view == View::Plan => {
+                let scene = &self.parts.last()?.scene;
+                let day = slot.first;
+                let along = scene.spots.iter().find_map(|(_, spot)| match spot {
+                    Spot::Along { day: one, from, to } if *one == day => Some((*from, *to)),
+                    _ => None,
+                });
+                let (from, to) = along?;
+                let at = scene.place_in(Spot::Along { day, from, to }, slot.calendar)?;
+                let x = |minute: i32| {
+                    at.width * (minute.clamp(from, to) - from) as f32 / (to - from) as f32
+                };
+                let (begin, end) = span.unwrap_or((from, to));
+                Some(rect(at.x + x(begin), at.y, x(end) - x(begin), at.height))
             }
             _ => self.place(Spot::Day(slot.first), slot.calendar),
         }
@@ -402,6 +433,17 @@ where
                 let part = self.part(agenda::list(page, &rows, size), size, sizes, true);
                 (vec![part], 0.0)
             }
+            View::Plan => {
+                let rows = plan::Rows::new(page, room.width);
+                let high = plan::head_height(page);
+                let head = Size::new(room.width, high);
+                let size = Size::new(room.width, rows.height);
+                let parts = vec![
+                    self.part(plan::head(page, &rows, head), head, sizes, false),
+                    self.part(plan::plan(page, &rows, size), size, sizes, true),
+                ];
+                (parts, high)
+            }
             _ => {
                 let high = grid::head_height(page);
                 let head = Size::new(room.width, high);
@@ -421,7 +463,7 @@ where
         if let Some(found) = lead.and_then(|lead| self.event_place(state, lead)) {
             return Some(found);
         }
-        self.slot_part(state, &state.chosen.slot()?)
+        self.slot_part(state, &self.chosen_slot(state)?)
     }
 
     /// Scrolls what `scroll` says, and returns how far the part is scrolled then.
@@ -461,6 +503,7 @@ where
             writing: self.drafted(),
             reveals: false,
             fresh: true,
+            hours: None,
             modifiers: Modifiers::default(),
             stands: Point::ORIGIN,
             focused: false,
@@ -483,6 +526,7 @@ where
         }
         // The program has the last word on what shows and what is chosen.
         state.fresh |= !state.view.has_hours() && self.view.has_hours();
+        state.fresh |= state.view != View::Plan && self.view == View::Plan;
         (state.view, state.day) = (self.view, self.day);
         if state.chosen != self.chosen {
             state.chosen = self.chosen.clone();
@@ -506,10 +550,11 @@ where
     fn layout(&mut self, tree: &mut Tree, renderer: &R, limits: &Limits) -> Node {
         let room = limits.resolve(Length::Fill, Length::Fill, Size::ZERO);
         let sizes = self.sizes(renderer);
-        let state = tree.state.downcast_ref::<State<Key>>();
+        let state = tree.state.downcast_mut::<State<Key>>();
+        let is_plan = state.view == View::Plan;
+        state.hours = is_plan.then(|| (state.day, self.page(state, sizes, plan::span)));
         let (parts, high) = self.parts(state, room, sizes);
         // Another kind of parts begins anew.
-        let state = tree.state.downcast_mut::<State<Key>>();
         let old = std::mem::replace(&mut state.parts, parts.len());
         if old != parts.len() {
             let new = parts.iter().map(|part| Tree::new(&part.content));
@@ -544,8 +589,11 @@ where
             let from = work.map_or(8 * 60, |(from, _)| from) - 30;
             let minute = sizes.slot / self.grid.clamp(5, 60) as f32;
             scroll.jump = Some(from.max(0) as f32 * minute);
+        } else if is_plan && state.fresh {
+            // Another view may have been scrolled.
+            scroll.jump = Some(0.0);
         }
-        if hours {
+        if hours || is_plan {
             state.fresh = false;
         }
         if scroll.to.is_some() || scroll.jump.is_some() {
@@ -589,7 +637,11 @@ where
         let focused = state.focused && stands.is_none();
         access::report(operation, self.id.as_ref(), bounds, &grid, focused);
         self.page(state, sizes, |page| {
-            self.reports(state, page, stands);
+            if state.view == View::Plan {
+                self.plan_reports(state, page, stands, bounds.width);
+            } else {
+                self.reports(state, page, stands);
+            }
         });
         if shows && let Some((at, place)) = stands {
             let corner = layout.child(at).position() - Point::ORIGIN;
@@ -950,6 +1002,99 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             }
             part.reports.replace(reports);
         }
+    }
+
+    /// The same for a plan: the day, and each row with what stands in it.
+    fn plan_reports(
+        &self,
+        state: &State<Key>,
+        page: &Page<'_, Key>,
+        stands: Option<(usize, Rectangle)>,
+        width: f32,
+    ) {
+        let [head, body] = self.parts.as_slice() else {
+            return;
+        };
+        let mut day = Info::new(Role::List, self.words.day(page.day));
+        day.description = (page.now.day == page.day).then(|| self.words.today());
+        let size = Size::new(width, plan::head_height(page));
+        let at = Rectangle::with_size(size);
+        head.reports.replace(vec![(day, at, false)]);
+        let mut reports = Vec::new();
+        if let (Some(slot), Some((_, place))) = (self.chosen_slot(state), stands) {
+            let group = slot.calendar.and_then(|at| page.calendars.get(at));
+            let words = self.slot_words(&slot);
+            let words = match group {
+                Some(group) => format!("{}, {words}", group.name),
+                None => words,
+            };
+            let mut info = Info::new(Role::ListItem, words);
+            info.state.checked = Some(true);
+            reports.push((info, place, state.focused));
+        }
+        let rows = plan::Rows::new(page, width);
+        let lead = page.chosen.first();
+        // Those round the one with the keys, or the first ones.
+        let order = rows.told().flat_map(|(.., events)| events);
+        let order: Vec<usize> = order.collect();
+        let here = lead.and_then(|lead| order.iter().position(|one| one == lead));
+        let from = here.map_or(0, |at| at.saturating_sub(TOLD / 2));
+        let from = from.min(order.len().saturating_sub(TOLD));
+        let places: HashMap<usize, Rectangle> = body
+            .scene
+            .spots
+            .iter()
+            .filter_map(|(at, spot)| match spot {
+                Spot::Event(event) => Some((*event, *at)),
+                _ => None,
+            })
+            .collect();
+        let list = |name: String, empty: bool| {
+            let mut info = Info::new(Role::List, name);
+            info.description = empty.then(|| self.words.nothing());
+            info
+        };
+        let mut number = 0;
+        for (part, at, events) in rows.told() {
+            let group = part.and_then(|part| page.calendars.get(part));
+            let name = group.map_or_else(|| self.words.day(page.day), |group| group.name.clone());
+            reports.push((list(name, events.is_empty()), at, false));
+            for event in events {
+                number += 1;
+                let Some(place) = places.get(&event) else {
+                    continue;
+                };
+                if !(from..from + TOLD).contains(&(number - 1)) {
+                    continue;
+                }
+                let entry = page.entries[event];
+                let mut info = Info::new(Role::ListItem, self.entry_words(page, entry));
+                info.description.clone_from(&entry.description);
+                info.state.checked = Some(page.chosen.contains(&event));
+                let focused = state.focused && lead == Some(&event);
+                reports.push((info, *place, focused));
+            }
+        }
+        let mut room = TOLD;
+        for (one, at) in page.people.iter().zip(rows.told_people()) {
+            let today = one.taken.iter().filter(|one| one.is_on(page.day));
+            let today: Vec<_> = today.collect();
+            let mut info = list(one.name.clone(), today.is_empty() && one.note.is_none());
+            if one.note.is_some() {
+                info.description.clone_from(&one.note);
+            }
+            reports.push((info, at, false));
+            for entry in today.into_iter().take(room) {
+                room -= 1;
+                let words = [agenda::when(page, entry), plan::says(page, entry)];
+                let words = words.into_iter().filter(|words| !words.is_empty());
+                let words: Vec<_> = words.collect();
+                let place = entry.minutes_on(page.day);
+                let place = place.map_or(at, |taken| rows.taken(taken, at.y, at.height));
+                reports.push((Info::new(Role::ListItem, words.join(", ")), place, false));
+            }
+        }
+        body.reports.replace(reports);
     }
 
     /// When, what, how it counts and where: a long place cuts off nothing that matters.

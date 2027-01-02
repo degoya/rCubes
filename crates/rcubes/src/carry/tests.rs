@@ -6,7 +6,7 @@ use iced_widget::{column, container, row, space};
 use rcubes_test::{Element, Rig};
 
 use super::sign::place;
-use super::{Effect, Words};
+use super::{Effect, There, Words};
 use crate::access::{self, Role};
 use crate::chips::{Chip, Chips};
 use crate::float::Popover;
@@ -734,6 +734,137 @@ fn room_below_the_rows_takes_it_too() {
             .iter()
             .any(|one| matches!(one, Message::List(Event::Move { .. })))
     );
+}
+
+/// A program that has the keyboard for itself and drags with code of its own, with a goal at the left.
+#[derive(Default)]
+struct Own {
+    led: bool,
+    hand: Option<Hand>,
+    there: Option<There>,
+    effects: Vec<Option<Effect>>,
+    pressed: usize,
+    unused: usize,
+}
+
+#[derive(Debug, Clone)]
+enum Act {
+    Press,
+    Put,
+    Effect(Option<Effect>),
+    Unused,
+}
+
+fn own(app: Own) -> Rig<Own, Act> {
+    fn view(app: &Own) -> Element<'_, Act> {
+        let stop = |name| {
+            let button = iced_widget::button(name).on_press(Act::Press);
+            crate::focus::Stop::button(button, name, Some(Act::Press))
+        };
+        let goal = goal(space().width(200).height(200), app.hand.as_ref(), Act::Put);
+        Window::new(column![goal.name("Notes"), stop("One"), stop("Two")])
+            .leads(app.led)
+            .drags(app.hand.as_ref(), app.there.as_ref())
+            .drag_words(&Words::default())
+            .on_effect(Act::Effect)
+            .into()
+    }
+    let update = |app: &mut Own, act| {
+        match act {
+            Act::Press => app.pressed += 1,
+            Act::Put => app.hand = None,
+            Act::Effect(effect) => app.effects.push(effect),
+            Act::Unused => app.unused += 1,
+        }
+        Task::none()
+    };
+    Rig::new(app, view, update, (500.0, 300.0)).unused(|event| {
+        matches!(event, Input::Keyboard(keyboard::Event::KeyPressed { .. })).then_some(Act::Unused)
+    })
+}
+
+#[test]
+fn what_the_program_drags_has_the_same_sign() {
+    let mut rig = own(Own::default());
+    let free = Point::new(400.0, 100.0);
+    rig.hold(free, Button::Left);
+    rig.app.hand = Some(Hand::new("Letter"));
+    rig.frame();
+    assert_eq!(told(&mut rig).as_deref(), Some("Letter, Not possible here"));
+    for (there, sign, looks) in [
+        (
+            There::new(Effect::Move).named("Archive"),
+            "Letter, Move to Archive",
+            Interaction::Grabbing,
+        ),
+        (
+            There::new(Effect::Copy),
+            "Letter, Copy here",
+            Interaction::Copy,
+        ),
+        (
+            There::says(Icon::Add, "Make a note of it"),
+            "Letter, Make a note of it",
+            Interaction::Grabbing,
+        ),
+        (
+            There::refuses("It is locked"),
+            "Letter, It is locked",
+            Interaction::NotAllowed,
+        ),
+        (
+            There::refuses(""),
+            "Letter, Not possible here",
+            Interaction::NotAllowed,
+        ),
+        (There::rests(), "Letter", Interaction::Grabbing),
+    ] {
+        rig.app.there = Some(there);
+        rig.frame();
+        assert_eq!(told(&mut rig).as_deref(), Some(sign));
+        assert_eq!(rig.interaction(), looks, "{sign}");
+    }
+    let heard = [Some(Effect::Move), Some(Effect::Copy), None];
+    assert_eq!(rig.app.effects, heard);
+    // Over a block of the library that one says it, when the program does not.
+    rig.app.there = None;
+    rig.point(Point::new(100.0, 100.0));
+    rig.frame();
+    assert_eq!(told(&mut rig).as_deref(), Some("Letter, Notes"));
+    rig.let_go(Button::Left);
+    assert_eq!(told(&mut rig), None);
+}
+
+#[test]
+fn a_program_may_keep_the_keyboard_for_itself() {
+    use iced_core::keyboard::key::Named;
+    let focused = |rig: &mut Rig<Own, Act>| {
+        let nodes = rig.result(access::tree()).expect("at once");
+        nodes.iter().any(|node| node.focused)
+    };
+    for led in [true, false] {
+        let mut rig = own(Own {
+            led,
+            ..Own::default()
+        });
+        rig.named(Named::Tab);
+        assert_eq!(
+            (focused(&mut rig), rig.app.unused),
+            (led, usize::from(!led))
+        );
+        rig.named(Named::Escape);
+        rig.press(
+            iced_core::keyboard::Key::Character("o".into()),
+            iced_core::keyboard::Modifiers::ALT,
+        );
+        if !led {
+            assert_eq!(rig.app.unused, 3, "all keys are for the program");
+        }
+        // The pointer presses the same as ever, and that gives no focus.
+        let one = rig.find("One");
+        rig.click(one);
+        assert_eq!((rig.app.pressed, focused(&mut rig)), (1, false));
+    }
 }
 
 #[test]

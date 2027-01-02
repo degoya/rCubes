@@ -199,13 +199,18 @@ impl<Message: Clone> Open<'_, Message> {
     fn lead(&self, items: &[Item<Message>]) -> f32 {
         let look = self.shape.look;
         let gap = look.icon.1;
-        let picture = self.picture().width + gap;
+        let picture = self.picture(items).width + gap;
         lead(items, self.icon().0 + gap, picture, look.ticks)
     }
 
-    /// How large the picture before the words is, or the icon in its place.
-    fn picture(&self) -> Size {
+    /// How large the pictures before the words of a level are, or the icons in their place.
+    fn picture(&self, items: &[Item<Message>]) -> Size {
         let own = self.shape.typed.and_then(|typed| typed.picture);
+        let has_any = || {
+            (items.iter())
+                .any(|item| matches!(item, Item::Entry(one) if one.more().picture.is_some()))
+        };
+        let own = own.or_else(|| self.shape.look.pictures.filter(|_| has_any()));
         own.unwrap_or_else(|| Size::new(self.icon().0, self.icon().0))
     }
 
@@ -340,8 +345,10 @@ impl<Message: Clone> Open<'_, Message> {
     }
 
     /// The same with room for its picture, which does not touch the one of the next row.
-    fn pictured(&self, size: Pixels) -> f32 {
+    fn pictured(&self, size: Pixels, entry: Option<&Entry<Message>>) -> f32 {
         let own = self.shape.typed.and_then(|typed| typed.picture);
+        let has_one = entry.is_some_and(|entry| entry.more().picture.is_some());
+        let own = own.or(self.shape.look.pictures.filter(|_| has_one));
         let picture = own.map_or(0.0, |own| own.height + space::TINY);
         self.line(size).max(picture)
     }
@@ -359,7 +366,8 @@ impl<Message: Clone> Open<'_, Message> {
             },
             Item::Entry(entry) => {
                 let size = entry.more().font.and_then(|(_, size)| size);
-                self.pictured(size.unwrap_or(self.state.size)) + self.state.levels[at].reason(row)
+                self.pictured(size.unwrap_or(self.state.size), Some(entry))
+                    + self.state.levels[at].reason(row)
             }
         }
     }
@@ -832,7 +840,8 @@ impl<Message: Clone> Open<'_, Message> {
                 clippy::cast_sign_loss,
                 reason = "a small number of rows"
             )]
-            let page = (self.inner(last, menu).height / self.pictured(self.state.size)) as usize;
+            let page =
+                (self.inner(last, menu).height / self.pictured(self.state.size, None)) as usize;
             let (rows, blank) = (self.rows(last), typed.blank && !typed.own && !typed.iced);
             let step = below_field(rows, level.cursor, event, page, typed.iced);
             let step = step.or_else(|| ends(rows, event).filter(|_| blank).map(Below::Step));

@@ -12,7 +12,7 @@ use super::entry::Slot;
 use super::scene::{Spot, rect};
 use super::widget::{Frame, Scroll, State};
 use super::writing::Writing;
-use super::{Event, Moment, Target};
+use super::{Event, Moment, Target, View};
 use crate::date::Day;
 use crate::look::Focus;
 
@@ -100,7 +100,11 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
     /// Where hours or days are, and in which part.
     pub(super) fn slot_part(&self, state: &State<Key>, slot: &Slot) -> Option<(usize, Rectangle)> {
         let last = self.parts.len().checked_sub(1)?;
-        let part = if slot.minutes.is_some() { last } else { 0 };
+        let part = if slot.minutes.is_some() || state.view == View::Plan {
+            last
+        } else {
+            0
+        };
         Some((part, self.slot_place(state, slot)?))
     }
 
@@ -267,7 +271,7 @@ where
                 let by = if number == last { moved } else { Vector::ZERO };
                 let at = Point::ORIGIN + (at - layout.position()) + by;
                 let hit = part.scene.hit(at)?;
-                let hours = number == last && state.view.has_hours();
+                let hours = number == last && state.view.has_times();
                 let minute = hours.then(|| hit.minute(step.clamp(1, 1440) as i32) as u32);
                 Some((hit.day?, minute, hit.calendar))
             })

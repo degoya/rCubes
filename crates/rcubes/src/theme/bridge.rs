@@ -68,7 +68,7 @@ impl Colors {
             (Role::Warning, plain.warning),
             (Role::Danger, plain.danger),
         ] {
-            colors.set(role, rgb(color));
+            colors.set(role, rgb(seen_on(color, plain.background)));
         }
         let mut grounds = vec![colors.get(Role::Background), colors.get(Role::Surface)];
         // Nobody chose these shades. Those that a program gives its own theme are left alone.
@@ -84,6 +84,18 @@ impl Colors {
         let muted = colors.get(Role::TextMuted).readable(&grounds, TEXT);
         colors.set(Role::TextMuted, muted);
         colors
+    }
+}
+
+/// What is seen of a colour that lets the ground through.
+fn seen_on(color: Color, ground: Color) -> Color {
+    let part = |color: f32, ground: f32, share: f32| ground + (color - ground) * share;
+    // fixed-colour: mixed of two of the theme
+    Color {
+        r: part(color.r, ground.r, color.a),
+        g: part(color.g, ground.g, color.a),
+        b: part(color.b, ground.b, color.a),
+        a: 1.0,
     }
 }
 
@@ -229,6 +241,30 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+    }
+
+    /// A program may mark with a colour that is mostly clear. What counts is what somebody sees.
+    #[test]
+    fn a_clear_colour_is_the_one_that_is_seen() {
+        // fixed-colour: a dark ground with a light accent
+        let [ground, accent] = [0x22_272b, 0x60_cdff].map(|number: u32| {
+            let [_, red, green, blue] = number.to_be_bytes();
+            Color::from_rgb8(red, green, blue)
+        });
+        let palette = Palette {
+            background: ground,
+            primary: accent,
+            ..Palette::DARK
+        };
+        let theme = Theme::custom_with_fn("Clear", palette, move |palette| {
+            let mut all = Extended::generate(palette);
+            all.primary.weak.color = accent.scale_alpha(0.16);
+            all
+        });
+        let colors = Colors::of(&theme);
+        // fixed-colour: 16 parts of the accent in 100
+        assert_eq!(colors.get(Role::Selection), Rgb([0x2c, 0x42, 0x4d]));
+        assert!(colors.get(Role::Text).contrast(colors.get(Role::Selection)) >= TEXT);
     }
 
     #[test]

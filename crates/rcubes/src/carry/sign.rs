@@ -40,6 +40,33 @@ struct Face {
     what: String,
     /// What happens, or why nothing does.
     does: Option<String>,
+    /// It cannot go here. The reason is not cut before it has two lines.
+    refused: bool,
+}
+
+impl Face {
+    /// The smaller lines below the first one, and how wide each is.
+    fn below<R: text::Renderer<Font = Font>>(
+        &self,
+        size: Pixels,
+        font: Font,
+    ) -> Vec<(String, f32)> {
+        let Some(does) = &self.does else {
+            return Vec::new();
+        };
+        let fits = |part: &str| {
+            let part = crate::text::reveal(part);
+            R::Paragraph::with_text(line(&*part, size, font)).min_width() <= WIDEST
+        };
+        if !self.refused || fits(does) {
+            return vec![fitted::<R>(does, size, font)];
+        }
+        let blanks = does.match_indices(' ').map(|(at, _)| does.split_at(at));
+        let broken = blanks.take_while(|(first, _)| fits(first)).last();
+        let parts = broken.map_or(vec![does.as_str()], |(first, rest)| vec![first, rest]);
+        let parts = parts.into_iter().map(str::trim);
+        parts.map(|part| fitted::<R>(part, size, font)).collect()
+    }
 }
 
 impl Sign<'_> {
@@ -49,7 +76,11 @@ impl Sign<'_> {
         } = self.shown;
         let goes = self.shown.goes();
         let name = here.as_ref().and_then(|here| here.name.as_deref());
-        let does = if goes {
+        let says = here.as_ref().filter(|_| goes);
+        let says = says.and_then(|here| here.says.as_ref());
+        let does = if let Some((_, words)) = says {
+            Some(words.clone())
+        } else if goes {
             match (effect, self.words) {
                 (Some(effect), Some(words)) => Some(words.does(*effect, name)),
                 _ => name.map(str::to_owned),
@@ -60,7 +91,8 @@ impl Sign<'_> {
             reason.flatten().or_else(nowhere)
         };
         let picture = if goes {
-            effect.map(Effect::icon).or(hand.picture())
+            let own = says.map(|(icon, _)| *icon);
+            own.or(effect.map(Effect::icon)).or(hand.picture())
         } else {
             Some(Icon::Forbidden)
         };
@@ -81,6 +113,7 @@ impl Sign<'_> {
             picture,
             what,
             does,
+            refused: !goes,
         }
     }
 
@@ -154,11 +187,12 @@ where
         let (size, font) = self.letters(renderer);
         let (_, what) = fitted::<R>(&face.what, size, font);
         let small = Pixels(size.0 * SMALL);
-        let does = face.does.map(|does| fitted::<R>(&does, small, font).1);
+        let below = face.below::<R>(small, font);
         let picture = face.picture.map_or(0.0, |_| PICTURE + space::SMALL);
-        let lines = size.0 * LINE + does.map_or(0.0, |_| small.0 * LINE);
+        let lines = (0..below.len()).fold(size.0 * LINE, |high, _| high + small.0 * LINE);
+        let widest = below.iter().fold(what, |most, (_, wide)| most.max(*wide));
         let all = Size::new(
-            what.max(does.unwrap_or(0.0)) + picture + 2.0 * space::SMALL,
+            widest + picture + 2.0 * space::SMALL,
             lines + 2.0 * space::TINY,
         );
         let place = place(self.shown.at, all, window);
@@ -216,11 +250,42 @@ where
         let (what, _) = fitted::<R>(&face.what, size, font);
         let at = Point::new(x, bounds.y + space::TINY);
         renderer.fill_text(line(what, size, font), at, ink, bounds);
-        if let Some(does) = face.does {
-            let small = Pixels(size.0 * SMALL);
-            let (does, _) = fitted::<R>(&does, small, font);
-            let at = Point::new(x, at.y + size.0 * LINE);
-            renderer.fill_text(line(does, small, font), at, ink, bounds);
+        let small = Pixels(size.0 * SMALL);
+        let mut y = at.y + size.0 * LINE;
+        for (below, _) in face.below::<R>(small, font) {
+            renderer.fill_text(line(below, small, font), Point::new(x, y), ink, bounds);
+            y += small.0 * LINE;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn below(does: &str, refused: bool) -> Vec<String> {
+        let face = Face {
+            picture: None,
+            what: String::new(),
+            does: Some(does.to_owned()),
+            refused,
+        };
+        let lines = face.below::<iced_widget::Renderer>(Pixels(13.0), Font::DEFAULT);
+        assert!(lines.iter().all(|(_, wide)| *wide <= WIDEST + 1.0));
+        lines.into_iter().map(|(line, _)| line).collect()
+    }
+
+    #[test]
+    fn a_reason_has_two_lines_before_it_is_cut() {
+        let reason = "You may not take it out of its folder: hold the key for a copy instead";
+        let lines = below(reason, true);
+        assert_eq!((lines.len(), lines.join(" ").as_str()), (2, reason));
+        // What happens stays in one line, and a short reason, too.
+        assert_eq!(below(reason, false).len(), 1);
+        assert_eq!(below("Full", true), ["Full"]);
+        // Too long for both, and without a blank.
+        let long = below(&reason.repeat(3), true);
+        assert!(long.len() == 2 && long[0].starts_with("You may") && long[1].contains('\u{2026}'));
+        assert_eq!(below(&"m".repeat(200), true).len(), 1);
     }
 }

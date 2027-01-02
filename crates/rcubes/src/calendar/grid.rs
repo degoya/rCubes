@@ -127,8 +127,9 @@ pub(super) fn head<Key>(page: &Page<'_, Key>, size: Size) -> Scene {
         {
             let wide = width * page.days.len() as f32;
             let at = rect(x + 1.0, 1.0, wide - 2.0, calendar - 2.0);
-            scene.push(Shape::fill(at, Tint::Fill(group.color)));
-            let name = Words::small(group.name.clone(), Tint::Ink(group.color)).face(Face::Strong);
+            scene.push(Shape::fill(at, Tint::Fill(group.color.into())));
+            let name =
+                Words::small(group.name.clone(), Tint::Ink(group.color.into())).face(Face::Strong);
             let room = rect(x + 8.0, 1.0, wide - 12.0, calendar - 2.0);
             scene.push(Shape::words(room, name));
         }

@@ -156,6 +156,25 @@ fn what_is_put_where_it_was_asked_for_leaves_the_caret_with_the_writer() {
 }
 
 #[test]
+fn a_change_of_the_program_goes_where_it_was_asked_for() {
+    let mut rich = Rich::from_text("ab\nc").0;
+    rich.act(Action::Select(Pos::new(0, 1), Pos::new(0, 1)));
+    let key = rich.edit(Editor::hold);
+    rich.act(Action::Select(Pos::new(1, 1), Pos::new(1, 1)));
+    rich.act(Action::Insert("x".into()));
+    let piece = Document::from_text("P").0;
+    let done = rich.edit_held(key, |editor| {
+        let there = editor.selection().caret;
+        // Two steps at once.
+        (there, editor.paste(&piece) && editor.paste(&piece))
+    });
+    assert_eq!(done, Some((Pos::new(0, 1), true)));
+    assert_eq!(text(&rich), "aPPb\ncx");
+    assert_eq!(rich.editor().selection().caret, Pos::new(1, 2));
+    assert_eq!(rich.edit_held(key, |_| ()), None, "it is no longer held");
+}
+
+#[test]
 fn a_prefix_stands_once_before_the_own_words_in_a_quote() {
     let html = "<blockquote><div>alt</div><div>mehr</div></blockquote><div>frei</div>";
     let mut rich = Rich::new(from_html(html).0);

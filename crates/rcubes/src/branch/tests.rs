@@ -339,16 +339,12 @@ fn the_pointer_opens_turns_and_takes() {
     let row = |rig: &mut Rig<App, Message>, name: &str| {
         let nodes = nodes(rig);
         let is_it = |node: &&Node| node.info.role == Role::Row && node.info.label == name;
-        nodes
-            .iter()
-            .find(is_it)
-            .unwrap_or_else(|| panic!("{name}"))
-            .bounds
+        nodes.iter().find(is_it).expect("a row of this name").bounds
     };
     let house = row(&mut rig, "House");
     assert!(
         (200.0..=240.0).contains(&house.width),
-        "not all of the window: {house:?}"
+        "not all of the window"
     );
     rig.click(iced_core::Point::new(house.x + 8.0, house.center_y()));
     assert_eq!(shown(&rig.app.all), [1, 11, 12, 2, 3, 4]);
@@ -406,10 +402,10 @@ fn of_many_only_those_in_sight_are_built() {
         .iter()
         .filter(|node| node.info.role == Role::Row)
         .count();
-    assert!((5..25).contains(&rows), "{rows}");
+    assert!((5..25).contains(&rows), "only those in sight");
     rig.named(Named::PageDown);
     let on = rig.app.all.on().copied().unwrap_or_default();
-    assert!((5..12).contains(&on), "{on}");
+    assert!((5..12).contains(&on), "one page further");
     let window = iced_core::Rectangle::with_size(iced_core::Size::new(300.0, 500.0));
     for _ in 0..5 {
         rig.named(Named::PageDown);
@@ -420,7 +416,7 @@ fn of_many_only_those_in_sight_are_built() {
         .expect("in sight");
     assert!(
         iced_core::Rectangle::is_within(&row.bounds, &window),
-        "{row:?}"
+        "the row with the keyboard is in sight"
     );
 }
 

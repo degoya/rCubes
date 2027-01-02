@@ -9,7 +9,7 @@ Text with formats to write, such as a letter or a note: fonts, colours, lists, q
 It needs the feature `rich`, and `html` to read and to write HTML:
 
 ```toml
-rcubes = { version = "0.14", features = ["rich", "html"] }
+rcubes = { version = "0.15", features = ["rich", "html"] }
 ```
 
 ```rust
@@ -118,7 +118,8 @@ fn words() -> Words {
 | `Rich::from_plain(text)`, `.set_plain(on)` | Plain text, see [below](#plain-text) |
 | `.changed()` | The blocks that changed since you asked last, see [Words with a wavy line](#words-with-a-wavy-line) |
 | `.place(pos)`, `.lines(block)`, `.in_window(place)` | Where the text stands, see [Places in the window](#places-in-the-window) |
-| `.act_held(key, action)` | Does something at a place that was noted before, see [What comes later](#what-comes-later) |
+| `.seen()`, `.wrapped()`, `.at(point)` | The blocks in sight, a number for the lines, and the text under a point, see [Places in the window](#places-in-the-window) |
+| `.act_held(key, action)`, `.edit_held(key, change)` | Do something at a place that was noted before, see [What comes later](#what-comes-later) |
 
 ## Settings
 
@@ -166,6 +167,8 @@ What is pasted is an `Event::Act` with `Action::Paste` or `Action::PasteText`. W
 
 The change is one step. Undo brings back the formats, the tables and the pictures. What belongs to the text beside its words goes along: `.editor().way()` is a `Way` with `plain` and `carried`, a list of names. The pictures that the text showed are in it, so that a program can send them as files. `Editor::carry` adds a name and `Editor::let_go` takes one out.
 
+A text with formats of your own is made of blocks: `doc::Block::of(shape, text, &format)` is one with a text, `block.append(&other)` puts another one behind it, and `Document::new(blocks)` takes them all.
+
 `.edit(|editor| editor.rewrite(document, way, caret))` replaces the whole text in one step. What is the same before and after keeps its place.
 
 ## Marks
@@ -184,11 +187,13 @@ To put a word right, give `Editor::correct` the `edit::Spot` with the word and t
 
 ## Places in the window
 
-`.place(pos)` is the place of the caret at a `Pos` in the window, for a card of your own beside a word. `.lines(block)` gives each `Line` of a block as the window breaks it, and `line.place_of(&bytes)` where letters stand in it. These places are those of the text itself, `.in_window(place)` turns one into a place in the window. `.scrolled()` and `.zoomed()` say how far it is scrolled and how large it is shown. All of it is as the text was drawn last.
+`.place(pos)` is the place of the caret at a `Pos` in the window, for a card of your own beside a word. `.lines(block)` gives each `Line` of a block as the window breaks it, and `line.place_of(&bytes)` where letters stand in it. These places are those of the text itself, `.in_window(place)` turns one into a place in the window. `.at(point)` is the other way round: the `Pos` under a point of the window, such as that of `Event::Menu`. The caret stays where it is. `.scrolled()` and `.zoomed()` say how far it is scrolled and how large it is shown.
+
+`.seen()` are the blocks in sight, so you need not ask for the lines of all the others. Keep what you asked for until `.wrapped()` is another number: the lines stand elsewhere then. All of it is as the text was drawn last.
 
 ## What comes later
 
-Something takes time, such as a picture that is made smaller first, and somebody goes on writing. `.edit(|editor| editor.hold())` notes the place and gives a key. `.act_held(key, action)` puts something there later. The place moves with the text, and the caret stays with the writer. `Editor::let_place_go` forgets it. It is found again by the words around it. Where one step changes several places of its paragraph, or where the same letter stands several times side by side, it can be off within the paragraph.
+Something takes time, such as a picture that is made smaller first, and somebody goes on writing. `.edit(|editor| editor.hold())` notes the place and gives a key. `.act_held(key, action)` puts something there later, and `.edit_held(key, |editor| …)` does there what `.edit` does. The place moves with the text, and the caret stays with the writer. `Editor::let_place_go` forgets it. It is found again by the words around it. Where one step changes several places of its paragraph, or where the same letter stands several times side by side, it can be off within the paragraph.
 
 `Editor::set_prefix(Some("[Ada] ".into()))` puts a name before what somebody writes in a quote, once in each block.
 

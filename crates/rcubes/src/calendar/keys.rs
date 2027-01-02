@@ -61,6 +61,10 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
                 longer,
                 true,
             ) => self.carry(state, *named, longer, shell),
+            (Named::ArrowUp | Named::ArrowDown, true, true, false) if state.view == View::Plan => {
+                // A key that is held makes one copy, not many.
+                repeat || self.copy_over(state, *named == Named::ArrowDown, shell)
+            }
             // What is chosen stays so while Tab goes on. Cmd+Space is macOS' own.
             (Named::Space, true, shift, false) if shift == crate::MAC => {
                 state.keeps = !state.keeps && !state.chosen.events().is_empty();
@@ -119,6 +123,8 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         let across = matches!(named, Named::ArrowLeft | Named::ArrowRight);
         let (days, minutes) = match state.view {
             View::List => return false,
+            View::Plan if across && !entry.whole => (0, STEP * by),
+            View::Plan => return false,
             _ if across => (by, 0),
             View::Month => (7 * by, 0),
             _ if entry.is_bar() => return false,
@@ -151,6 +157,38 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         if !self.days(state).contains(&from.day) {
             self.show(state, state.view, from.day, shell);
         }
+        true
+    }
+
+    /// Does in a plan what the pointer does when it drags a copy into the row of another calendar.
+    fn copy_over(&self, state: &State<Key>, down: bool, shell: &mut Shell<'_, Message>) -> bool {
+        let [key] = state.chosen.events() else {
+            return false;
+        };
+        let Some(entry) = self.entry(key) else {
+            return false;
+        };
+        let to = if down {
+            entry.calendar.checked_add(1)
+        } else {
+            entry.calendar.checked_sub(1)
+        };
+        let Some(to) = to.filter(|to| *to < self.calendars.len()) else {
+            return true;
+        };
+        let key = key.clone();
+        let event = if entry.locked {
+            Event::Locked(key)
+        } else {
+            Event::Move {
+                key,
+                from: entry.from,
+                to: entry.to,
+                calendar: Some(to),
+                copy: true,
+            }
+        };
+        self.say(shell, event);
         true
     }
 
@@ -237,7 +275,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
 
     /// Where the keys stand: the chosen place, that of the chosen event, else where the work begins.
     pub(super) fn stand(&self, state: &State<Key>) -> Slot {
-        if let Some(slot) = state.chosen.slot() {
+        if let Some(slot) = self.chosen_slot(state) {
             return slot;
         }
         let hour = |minute: i32| {
@@ -245,18 +283,29 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             Some((from, from + SLOT))
         };
         let lead = state.chosen.events().first();
-        let (day, minutes) = match lead.and_then(|key| self.entry(key)) {
-            Some(entry) if entry.is_bar() => (entry.from.day, None),
+        let lead = lead.and_then(|key| self.entry(key));
+        let is_plan = state.view == View::Plan;
+        let (day, minutes) = match lead {
+            Some(entry) if entry.is_bar() && !is_plan => (entry.from.day, None),
+            // In a plan each row has hours, also below what takes the whole day.
+            Some(entry) if is_plan && (entry.is_bar() || entry.from.day != state.day) => {
+                let work = (self.work)(state.day).minutes();
+                (state.day, hour(work.map_or(8 * 60, |(from, _)| from)))
+            }
             Some(entry) => (entry.from.day, hour(entry.from.minute())),
             None => {
                 let work = (self.work)(state.day).minutes();
                 (state.day, hour(work.map_or(8 * 60, |(from, _)| from)))
             }
         };
-        match minutes.filter(|_| state.view.has_hours()) {
+        let mut slot = match minutes.filter(|_| state.view.has_times()) {
             Some(minutes) => Slot::with(day, minutes),
             None => Slot::day(day),
+        };
+        if is_plan && !self.calendars.is_empty() {
+            slot.calendar = Some(lead.map_or(0, |entry| entry.calendar));
         }
+        slot
     }
 
     /// An arrow: a day, a week, half an hour on; with Shift what is chosen grows.
@@ -277,6 +326,10 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
                     self.next(state, named == Named::Home, true, shell)
                 }
             };
+            return;
+        }
+        if view == View::Plan {
+            self.walk_plan(state, named, extend, shell);
             return;
         }
         let first = state.chosen == Chosen::Nothing;
@@ -307,21 +360,17 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         let (begins, ends) = (self.work)(stand.first)
             .minutes()
             .unwrap_or((8 * 60, 17 * 60));
-        let slot_at = |minute: i32| {
-            let from = (minute / SLOT * SLOT).min(DAY - SLOT);
-            (from, from + SLOT)
-        };
         let mut slot = stand;
         if let Some((from, to)) = hours.filter(|_| !first && day.is_none()) {
             let minutes = match (named, extend) {
                 (Named::ArrowUp, true) => Some((from, (to - SLOT).max(from + SLOT))),
                 (Named::ArrowDown, true) => Some((from, (to + SLOT).min(DAY))),
-                (Named::Home, _) => Some(slot_at(begins)),
-                (Named::End, _) => Some(slot_at(ends)),
+                (Named::Home, _) => Some(half_hour(begins)),
+                (Named::End, _) => Some(half_hour(ends)),
                 // Up from the first hour: the whole day over it.
                 (Named::ArrowUp, _) if from == 0 => None,
                 (Named::ArrowUp, _) => Some((from - SLOT, from)),
-                _ => Some(slot_at(from + SLOT)),
+                _ => Some(half_hour(from + SLOT)),
             };
             slot = match minutes {
                 Some(minutes) => Slot::with(stand.first, minutes),
@@ -346,6 +395,51 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         self.choose(state, Chosen::Slot(slot), shell);
         state.reveals = true;
     }
+
+    /// An arrow in a plan: half an hour on or back, a calendar up or down.
+    fn walk_plan(
+        &self,
+        state: &mut State<Key>,
+        named: Named,
+        extend: bool,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let first = state.chosen == Chosen::Nothing;
+        let mut slot = self.stand(state);
+        let work = (self.work)(state.day).minutes();
+        let (begins, ends) = work.unwrap_or((8 * 60, 17 * 60));
+        let (from, to) = slot.span().unwrap_or(half_hour(begins));
+        let last = self.calendars.len().saturating_sub(1);
+        let minutes = match named {
+            // The first key only shows where the keys stand.
+            _ if first => (from, to),
+            Named::ArrowLeft if extend => (from, (to - SLOT).max(from + SLOT)),
+            Named::ArrowRight if extend => (from, (to + SLOT).min(DAY)),
+            Named::ArrowLeft => half_hour(from - SLOT),
+            Named::ArrowRight => half_hour(from + SLOT),
+            Named::Home => half_hour(begins),
+            Named::End => half_hour(ends),
+            _ => {
+                let down = named == Named::ArrowDown;
+                let row = |at: usize| if down { at + 1 } else { at.saturating_sub(1) };
+                slot.calendar = slot.calendar.map(|at| row(at).min(last));
+                (from, to)
+            }
+        };
+        let calendar = slot.calendar;
+        let slot = Slot {
+            calendar,
+            ..Slot::with(state.day, minutes)
+        };
+        self.choose(state, Chosen::Slot(slot), shell);
+        state.reveals = true;
+    }
+}
+
+/// The half hour that begins at a minute or before it.
+fn half_hour(minute: i32) -> (i32, i32) {
+    let from = (minute / SLOT * SLOT).clamp(0, DAY - SLOT);
+    (from, from + SLOT)
 }
 
 fn month_of<Key>(state: &State<Key>) -> (i32, u32) {

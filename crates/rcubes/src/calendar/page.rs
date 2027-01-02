@@ -8,7 +8,7 @@ use iced_core::alignment::Horizontal;
 
 use super::entry::{Entry, Held, Slot};
 use super::scene::{Face, Room, Scene, Shade, Shape, Spot, Tint, Words, rect};
-use super::{Group, Moment, Words as Texts, Work, Zone};
+use super::{Group, Moment, Person, Words as Texts, Work, Zone};
 use crate::date::{Day, WeekRule};
 
 /// The edge at the left of an event.
@@ -61,10 +61,15 @@ pub(super) struct Page<'a, Key> {
     pub now: Moment,
     pub day: Day,
     pub entries: &'a [&'a Entry<Key>],
+    /// Those of the program, without what is dragged.
+    pub settled: &'a [Entry<Key>],
+    pub people: &'a [Person],
     pub calendars: &'a [Group],
     /// The places of the chosen events in `entries`, the one with the keys first.
     pub chosen: &'a [usize],
     pub slot: Option<Slot>,
+    /// The hours that a plan has shown on this day.
+    pub hours: Option<(i32, i32)>,
     /// The title that is written into the slot.
     pub typing: Option<&'a str>,
     /// The event whose title is being written, by its place, and the words.
@@ -88,7 +93,8 @@ impl<Key> Page<'_, Key> {
 
     pub fn shade(&self, entry: &Entry<Key>) -> Shade {
         let own = self.calendars.get(entry.calendar);
-        entry.color.or_else(|| own.and_then(|group| group.color))
+        let color = entry.color.or_else(|| own.and_then(|group| group.color));
+        color.into()
     }
 
     pub fn title(&self, entry: &Entry<Key>) -> String {

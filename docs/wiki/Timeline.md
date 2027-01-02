@@ -9,7 +9,7 @@ A timeline shows blocks on tracks along an axis: the clips of a film, the tasks 
 It keeps what it has painted, and only the canvas of iced can do that. A program without a timeline need not build it, so it is a feature:
 
 ```toml
-rcubes = { version = "0.14", features = ["timeline"] }
+rcubes = { version = "0.15", features = ["timeline"] }
 ```
 
 ```rust

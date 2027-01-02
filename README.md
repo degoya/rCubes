@@ -26,7 +26,7 @@ cargo run --locked -p gallery
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = "0.14"
+rcubes = "0.15"
 ```
 
 With `rcubes = { git = "https://github.com/degoya/rCubes" }` you get the newest state from GitHub instead.
@@ -77,6 +77,7 @@ On Windows a debug build of a larger window can need more than the usual 1 MiB o
 
 | rCubes | iced | Rust |
 | --- | --- | --- |
+| 0.15 | 0.14 | 1.98 |
 | 0.14 | 0.14 | 1.98 |
 | 0.13 | 0.14 | 1.98 |
 | 0.12 | 0.14 | 1.98 |

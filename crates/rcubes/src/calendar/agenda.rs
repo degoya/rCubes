@@ -62,7 +62,7 @@ pub(super) fn height<Key>(page: &Page<'_, Key>, rows: &[Row]) -> f32 {
 
 /// From when to when, as the list and whoever reads it aloud say it: times on one day, days and times
 /// over several.
-pub(super) fn when<Key>(page: &Page<'_, Key>, entry: &Entry<Key>) -> String {
+pub(super) fn when<Key, Of>(page: &Page<'_, Key>, entry: &Entry<Of>) -> String {
     let texts = page.texts;
     let (first, last) = (entry.from.day, entry.last_day());
     match (entry.whole, between(first, last) == 0) {

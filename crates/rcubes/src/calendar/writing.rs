@@ -49,7 +49,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         shell: &mut Shell<'_, Message>,
     ) -> bool {
         let words = letters(key, text, modifiers).filter(|words| !words.trim().is_empty());
-        let (Some(words), Some(slot)) = (words, state.chosen.slot()) else {
+        let (Some(words), Some(slot)) = (words, self.chosen_slot(state)) else {
             return false;
         };
         let text = words.to_owned();

@@ -8,8 +8,23 @@ use iced_core::{Font, Point, Rectangle};
 use crate::date::Day;
 use crate::theme::Rgb;
 
-/// The colour of an event: its own, that of its calendar, or none.
-pub(super) type Shade = Option<Rgb>;
+/// The colour of an event.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(super) enum Shade {
+    /// That of the design.
+    #[default]
+    Usual,
+    /// Its own, or that of its calendar.
+    Own(Rgb),
+    /// That of quiet words, for the time of somebody else.
+    Quiet,
+}
+
+impl From<Option<Rgb>> for Shade {
+    fn from(color: Option<Rgb>) -> Self {
+        color.map_or(Self::Usual, Self::Own)
+    }
+}
 
 /// What a colour is for. The look says which it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,13 +58,19 @@ pub(super) enum Tint {
 pub(super) enum Spot {
     /// The hours of a day: how far down says which minute.
     Hours(Day),
+    /// The hours of a day from left to right, from one minute to another.
+    Along {
+        day: Day,
+        from: i32,
+        to: i32,
+    },
     /// The column of the calendar with this number, under what stands in it.
     Of(usize),
     /// A day as a whole.
     Day(Day),
     /// The event with this place in what is shown.
     Event(usize),
-    /// Its upper or lower border, which drags its start or its end.
+    /// Its upper or lower border, or the left and the right one in a plan, which drags its start or its end.
     Start(usize),
     End(usize),
     /// A day's name: it leads to the day.
@@ -86,9 +107,11 @@ impl Hit {
         (minute / step * step).min(1440 - step)
     }
 
-    /// Whether the pointer says something new here: another place, or another minute.
+    /// Whether the pointer says something new here: another place, another calendar or
+    /// another minute.
     pub fn differs(&self, now: &Self) -> bool {
-        self.spot != now.spot || self.day != now.day || self.minute(1) != now.minute(1)
+        let place = |hit: &Self| (hit.spot, hit.day, hit.calendar, hit.minute(1));
+        place(self) != place(now)
     }
 }
 
@@ -127,6 +150,8 @@ pub(super) struct Words {
     pub tint: Tint,
     pub align: Horizontal,
     pub room: Room,
+    /// Where they stand instead when their own place is too short and this one is wider.
+    pub beside: Option<Rectangle>,
 }
 
 impl Words {
@@ -138,6 +163,7 @@ impl Words {
             tint,
             align: Horizontal::Left,
             room: Room::Line,
+            beside: None,
         }
     }
 
@@ -207,6 +233,8 @@ impl Shape {
 pub(super) struct Scene {
     pub shapes: Vec<Shape>,
     pub spots: Vec<(Rectangle, Spot)>,
+    /// The hours go from left to right.
+    pub along: bool,
 }
 
 pub(super) fn rect(x: f32, y: f32, width: f32, height: f32) -> Rectangle {
@@ -240,6 +268,11 @@ impl Scene {
         // The day an event stands on, for a drag that began on it.
         let day_of = |(at, spot): &(Rectangle, Spot)| match spot {
             Spot::Hours(day) => Some((*day, (point.y - at.y) / at.height.max(1.0))),
+            Spot::Along { day, from, to } => {
+                let share = (point.x - at.x) / at.width.max(1.0);
+                let minute = *from as f32 + share * (to - from) as f32;
+                Some((*day, minute / 1440.0))
+            }
             Spot::Day(day) | Spot::Name(day) | Spot::Rest(day) => Some((*day, 0.0)),
             _ => None,
         };
@@ -255,7 +288,8 @@ impl Scene {
     /// Whether `x` lies right of all days (`true`) or left of them; `None` between.
     pub fn beyond(&self, x: f32) -> Option<bool> {
         let days = self.spots.iter();
-        let days = days.filter(|(_, spot)| matches!(spot, Spot::Hours(_) | Spot::Day(_)));
+        let days = days
+            .filter(|(_, spot)| matches!(spot, Spot::Hours(_) | Spot::Along { .. } | Spot::Day(_)));
         let ends = days.fold(None, |ends: Option<(f32, f32)>, (at, _)| {
             let (from, to) = ends.unwrap_or((at.x, at.x + at.width));
             Some((from.min(at.x), to.max(at.x + at.width)))

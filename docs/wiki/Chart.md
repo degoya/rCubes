@@ -15,7 +15,7 @@ Numbers as lines, areas or bars.
 It keeps what it has painted, and only the canvas of iced can do that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.14", features = ["chart"] }
+rcubes = { version = "0.15", features = ["chart"] }
 ```
 
 ```rust

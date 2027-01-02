@@ -156,6 +156,8 @@ pub struct View {
     goal: Option<f32>,
     /// The caret at a wrapped line's end stands there, not at the next line's start.
     upstream: bool,
+    /// How many times it was laid out anew.
+    pub wrapped: u64,
 }
 
 pub(crate) use text_version::Version;
@@ -349,6 +351,7 @@ impl View {
             }
         }
         self.arrange(blocks);
+        self.wrapped += 1;
         self.scroll_to(self.scroll);
     }
 

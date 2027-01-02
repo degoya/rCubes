@@ -12,6 +12,8 @@ pub(super) struct Above<'a, Message, Renderer> {
     pub above: overlay::Element<'a, Message, Theme, Renderer>,
     pub id: Option<&'a Id>,
     pub held: &'a mut Held,
+    /// The window leads the focus, and not the program.
+    pub leads: bool,
 }
 
 impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer> for Above<'_, Message, Renderer>
@@ -42,6 +44,10 @@ where
         shell: &mut Shell<'_, Message>,
     ) {
         let above = self.above.as_overlay_mut();
+        if !self.leads {
+            above.update(event, layout, cursor, renderer, clipboard, shell);
+            return;
+        }
         let mut run = |operation: &mut dyn Operation| above.operate(layout, renderer, operation);
         if self.held.is_late(event, &mut run) {
             shell.capture_event();

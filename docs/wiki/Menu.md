@@ -301,7 +301,7 @@ An `Item` is an `Item::Entry`, an `Item::Heading` with words above the entries t
 | `Entry::submenu(words, items)` | Opens more entries beside it. Without anything to choose in it, it is disabled. |
 | `.expanded(open, message)` | For a submenu that your program keeps open or closed: `open` says how it is, and `message` gets `true` or `false` when somebody opens or closes it. When the whole menu closes, only `on_close` comes. |
 | `.icon(Icon)` | An icon before the words, see [Icons](Icons.md) |
-| `.picture(number)` | A picture of your own there, such as the icon of another program. The menu needs `.pictures(…)`, else the icon shows. |
+| `.picture(number)` | A picture of your own there, such as the icon of another program. The menu needs `.pictures(…)`, else the icon shows. It is as large as an icon, or as `look::Menu::pictures` says. |
 | `.shortcut(keys)` | Shows the keys that do the same. The program itself has to listen for them. |
 | `.checked(bool)` | A tick before the words when it is on, and room for one when it is off |
 | `.chosen(bool)` | For the one of several that holds, such as an order: a dot where the tick would be. Your program turns the others off. |

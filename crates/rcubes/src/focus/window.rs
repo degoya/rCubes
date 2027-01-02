@@ -20,9 +20,10 @@ use super::one::{Ask, One};
 use super::walk::{self, Holds, Run, Seen, Survey, Who, Zone};
 use crate::Element;
 use crate::access::{self, Info, Role};
-use crate::carry::{Effect, Sign, Top, Watch, Words};
+use crate::carry::{Effect, Sign, There, Top, Watch, Words};
 use crate::input::EditMenu;
 use crate::input::edit_menu::{Tell, Told};
+use crate::list::Hand;
 
 /// Goes round everything in a window: Tab and Shift+Tab walk its stops and fields in the order of
 /// the view, letters with Alt reach them, and what gets the focus scrolls into sight.
@@ -31,7 +32,9 @@ use crate::input::edit_menu::{Tell, Told};
 pub struct Window<'a, Message, Renderer = iced_widget::Renderer> {
     content: Element<'a, Message, Renderer>,
     id: Option<Id>,
+    leads: bool,
     fields: Told,
+    own: Option<(Hand, Option<There>)>,
     sign: bool,
     words: Option<Words>,
     on_effect: Option<Box<dyn Fn(Option<Effect>) -> Message + 'a>>,
@@ -43,7 +46,9 @@ impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
         Self {
             content: content.into(),
             id: None,
+            leads: true,
             fields: Told::default(),
+            own: None,
             sign: true,
             words: None,
             on_effect: None,
@@ -54,6 +59,16 @@ impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
     #[must_use]
     pub fn id(mut self, id: window::Id) -> Self {
         self.id = Some(name(id));
+        self
+    }
+
+    /// Whether the window leads the focus. It does without a call. With `false` the program has the keyboard for
+    /// itself: the window uses no Tab, no Escape and no letter with Alt, moves no focus after a click and scrolls
+    /// nothing into sight. The sign of what is dragged, [`on_effect`](Self::on_effect) and the menu of the fields go
+    /// on. Keep to one of both, because a change forgets where the focus was.
+    #[must_use]
+    pub fn leads(mut self, leads: bool) -> Self {
+        self.leads = leads;
         self
     }
 
@@ -81,9 +96,20 @@ impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
         self
     }
 
+    /// What the program drags itself, without a block of the library, and what letting go does where the pointer
+    /// is. Give both anew with each view, and `None` when nothing is dragged. Without a [`There`] the blocks under the
+    /// pointer say what they do with it, such as a [`goal`](crate::list::goal), and with one they are not asked.
+    /// The sign shows while the button or the finger is down that began it.
+    #[must_use]
+    pub fn drags(mut self, hand: Option<&Hand>, there: Option<&There>) -> Self {
+        self.own = hand.map(|hand| (hand.clone(), there.cloned()));
+        self
+    }
+
     /// Says what letting go does now, each time that it is something else, and `None` where nothing can go. It
     /// comes before the message of the block that takes it, so the program does what the sign says. Only needed
-    /// when a [`Hand`](crate::list::Hand::effects) has several effects.
+    /// when a [`Hand`](crate::list::Hand::effects) has several effects. It is `None`, too, where the program
+    /// has said what happens with [`There::says`] or [`There::rests`]: only the program knows that.
     #[must_use]
     pub fn on_effect(mut self, message: impl Fn(Option<Effect>) -> Message + 'a) -> Self {
         self.on_effect = Some(Box::new(message));
@@ -181,6 +207,22 @@ fn settle<Message, Renderer: iced_core::text::Renderer>(
         caret::set::<Renderer::Paragraph>(tree, caret);
     }
     moved
+}
+
+/// Tells a screen reader what the sign shows.
+fn tell(watch: &Watch, words: Option<&Words>, operation: &mut dyn Operation) {
+    let Some(shown) = &watch.shown else {
+        return;
+    };
+    let sign = Sign {
+        shown,
+        words,
+        look: None,
+        looks: mouse::Interaction::None,
+    };
+    let info = Info::new(Role::Status, sign.told());
+    let at = Rectangle::new(shown.at, Size::ZERO);
+    access::report(operation, None, at, &info, false);
 }
 
 /// Something that had the focus.
@@ -693,6 +735,17 @@ where
     ) {
         let state = tree.state.downcast_mut::<State>();
         let (child, content) = (&mut tree.children[0], &mut self.content);
+        if !self.leads {
+            operation.container(self.id.as_ref(), layout.bounds());
+            operation.traverse(&mut |operation| {
+                let content = content.as_widget_mut();
+                content.operate(child, layout, renderer, operation);
+            });
+            if self.sign {
+                tell(&state.watch, self.words.as_ref(), operation);
+            }
+            return;
+        }
         if state.stale {
             // A program may give the focus to something in an area that is just opening. What had
             // it before has to be known by then.
@@ -717,22 +770,8 @@ where
         if after.focused().is_none() {
             state.work = work;
         }
-        if let Some(shown) = &state.watch.shown
-            && self.sign
-        {
-            let words = self.words.as_ref();
-            let info = Info::new(
-                Role::Status,
-                Sign {
-                    shown,
-                    words,
-                    look: None,
-                    looks: mouse::Interaction::None,
-                }
-                .told(),
-            );
-            let at = Rectangle::new(shown.at, Size::ZERO);
-            access::report(operation, None, at, &info, false);
+        if self.sign {
+            tell(&state.watch, self.words.as_ref(), operation);
         }
     }
 
@@ -753,13 +792,13 @@ where
         let content = &mut self.content;
         let now = crate::clock::now();
         let place = (layout, state.size);
-        if state.stale && settle(state, content, child, layout, renderer) {
+        if self.leads && state.stale && settle(state, content, child, layout, renderer) {
             shell.request_redraw();
         }
         let mut run = |operation: &mut dyn Operation| {
             everywhere(content, child, place, renderer, operation);
         };
-        if state.led == Led::Anew {
+        if self.leads && state.led == Led::Anew {
             state.led = Led::No;
             walk::follow(&mut run);
         }
@@ -773,20 +812,21 @@ where
             state.told = says;
             Tell::all(&self.fields, &mut run);
         }
-        if shows_letters(event) {
+        if self.leads && shows_letters(event) {
             walk::Cover::tell(&mut run);
         }
-        if !shell.is_event_captured() && state.before(event, now, &mut run) {
+        if self.leads && !shell.is_event_captured() && state.before(event, now, &mut run) {
             shell.capture_event();
             shell.request_redraw();
             return;
         }
         let clicked = match event {
+            _ if !self.leads => None,
             Event::Mouse(mouse::Event::ButtonPressed(_)) => Some(cursor.position()),
             Event::Touch(touch::Event::FingerPressed { position, .. }) => Some(Some(*position)),
             _ => None,
         };
-        let one = One::before(event, &mut run);
+        let one = self.leads.then(|| One::before(event, &mut run)).flatten();
         let mut before = None;
         if clicked.is_some() {
             let survey = Survey::of(&mut run);
@@ -825,7 +865,7 @@ where
                 state.follow(survey.focused());
             }
         }
-        if escape(event) {
+        if self.leads && escape(event) {
             let mut run = |operation: &mut dyn Operation| {
                 everywhere(content, child, place, renderer, operation);
             };
@@ -841,18 +881,20 @@ where
             // Somebody looks elsewhere.
             state.led = Led::No;
         }
-        if walk::goes(event) && shell.is_event_captured() {
+        if self.leads && walk::goes(event) && shell.is_event_captured() {
             state.led = Led::Key;
             walk::follow(&mut |operation| everywhere(content, child, place, renderer, operation));
         }
         // A field of several lines that somebody writes in may be higher than the page around it shows.
         // Only one whose caret has just moved tells its place.
-        if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
+        if self.leads
+            && matches!(event, Event::Window(window::Event::RedrawRequested(_)))
             && shell.input_method().is_enabled()
         {
             walk::follow(&mut |operation| everywhere(content, child, place, renderer, operation));
         }
         if let Some(back) = tab(event)
+            && self.leads
             && !shell.is_event_captured()
         {
             let mut run = |operation: &mut dyn Operation| {
@@ -868,6 +910,7 @@ where
             beside.left = look(content, child, place, renderer).focused().is_none();
         }
         state.watch.hidden = !self.sign;
+        state.watch.own.clone_from(&self.own);
         if (self.sign || self.on_effect.is_some())
             && state.watch.after(event, &mut |operation| {
                 everywhere(content, child, place, renderer, operation);
@@ -909,7 +952,16 @@ where
         let above = content.overlay(&mut tree.children[0], layout, renderer, viewport, moved);
         let id = self.id.as_ref();
         let State { held, watch, .. } = tree.state.downcast_mut::<State>();
-        let above = above.map(|above| overlay::Element::new(Box::new(Above { above, id, held })));
+        let leads = self.leads;
+        let above = above.map(|above| {
+            let above = Above {
+                above,
+                id,
+                held,
+                leads,
+            };
+            overlay::Element::new(Box::new(above))
+        });
         watch.hidden = !self.sign;
         if self.sign || self.on_effect.is_some() {
             Top::over(above, watch, self.words.as_ref())

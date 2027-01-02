@@ -4,7 +4,9 @@ use std::fmt;
 
 use iced::widget::{column, container, row};
 use iced::{Center, Element, Fill};
-use rcubes::calendar::{self, Chosen, Entry, Event, Group, Held, Moment, Slot, View, Words, Zone};
+use rcubes::calendar::{
+    self, Chosen, Entry, Event, Group, Held, Moment, Person, Slot, View, Words, Zone,
+};
 use rcubes::date::{Day, WeekRule, Weekday, Words as _};
 use rcubes::float::Select;
 use rcubes::icon::Icon;
@@ -19,7 +21,7 @@ use crate::app::{App, Texts};
 
 const EVENTS: Texts = ["Events", "Termine", "Événements", "Eventos"];
 const VIEW: Texts = ["View", "Ansicht", "Vue", "Vista"];
-const VIEWS: [(View, Texts); 6] = [
+const VIEWS: [(View, Texts); 7] = [
     (View::Days(1), ["Day", "Tag", "Jour", "Día"]),
     (
         View::Days(3),
@@ -37,6 +39,7 @@ const VIEWS: [(View, Texts); 6] = [
     (View::Week, ["Week", "Woche", "Semaine", "Semana"]),
     (View::Month, ["Month", "Monat", "Mois", "Mes"]),
     (View::List, ["List", "Liste", "Liste", "Lista"]),
+    (View::Plan, ["Plan", "Planung", "Planning", "Planificación"]),
 ];
 const EARLIER: Texts = ["Earlier", "Früher", "Plus tôt", "Antes"];
 const LATER: Texts = ["Later", "Später", "Plus tard", "Después"];
@@ -81,6 +84,7 @@ const NEW: Texts = [
 ];
 const HALL: Texts = ["Hall 3", "Halle 3", "Hall 3", "Pabellón 3"];
 
+const UNKNOWN: Texts = ["not known", "nicht bekannt", "inconnu", "sin datos"];
 const ALL_DAY: Texts = ["all day", "ganztägig", "journée", "todo el día"];
 const UNTITLED: Texts = ["(no title)", "(kein Titel)", "(sans titre)", "(sin título)"];
 const NOTHING: Texts = [
@@ -185,6 +189,8 @@ pub struct State {
     /// In each language, so that a title is there in all of them.
     entries: [Vec<Entry<usize>>; 4],
     groups: [[Group; 2]; 4],
+    /// Below the calendars of the plan.
+    people: [[Person; 2]; 4],
     last: usize,
 }
 
@@ -224,6 +230,15 @@ fn entries(language: usize) -> Vec<Entry<usize>> {
     ]
 }
 
+fn people(language: usize) -> [Person; 2] {
+    let mut away = Entry::new((), "", at(9, 13, 0), at(9, 15, 0));
+    away.held = Held::Away;
+    let call = Entry::new((), TITLES[3][language], at(9, 9, 30), at(9, 10, 30));
+    let mut unknown = Person::new("Ben", Vec::new());
+    unknown.note = Some(UNKNOWN[language].to_owned());
+    [Person::new("Ada", vec![call, away]), unknown]
+}
+
 impl Default for State {
     fn default() -> Self {
         let group = |language: usize| {
@@ -241,6 +256,7 @@ impl Default for State {
             chosen: Chosen::Nothing,
             entries: [0, 1, 2, 3].map(entries),
             groups: [0, 1, 2, 3].map(group),
+            people: [0, 1, 2, 3].map(people),
             last: TITLES.len(),
         }
     }
@@ -361,6 +377,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         Say(language),
     )
     .calendars(&state.groups[language])
+    .people(&state.people[language])
     .beside(state.beside)
     .first(first)
     .weeks(Some(rule))
