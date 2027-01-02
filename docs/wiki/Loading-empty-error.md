@@ -90,6 +90,7 @@ fn search<'a>(still: bool) -> Element<'a, Message> {
 | `.placeholder(element)` | What is seen while it is loading, in place of the grey rows |
 | `.after(time)` | How long the pane stays empty before it says that something is loading, 0.3 seconds without a call |
 | `.density(Density)` | The height of the button, see [Distances and density](Distances-and-density.md) |
+| `.look(look::Pane)` | Your own words, distances and button, see [Look of your program](Look-of-your-program.md) |
 | `blank(width, height)` | A grey place for something that will come |
 
 ## Keyboard

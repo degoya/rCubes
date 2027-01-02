@@ -3,7 +3,7 @@
 //! in the text - no move, no Enter, no other command - is one operation, as in Outlook; so are
 //! several Backspaces or Deletes in a row.
 
-use super::Selection;
+use super::{Selection, Way};
 use crate::rich::doc::Block;
 
 /// The most operations kept, and the most text they keep in bytes; the oldest go first.
@@ -54,6 +54,8 @@ pub struct Entry {
     pub now: usize,
     /// The selection to go back to.
     pub selection: Selection,
+    /// The way the text is written on its other side, where that is another one.
+    pub way: Option<Way>,
     group: Group,
     /// The state of the document on its other side.
     state: u64,
@@ -111,6 +113,7 @@ impl History {
             blocks,
             now,
             selection,
+            way: None,
             group,
             state: before,
         };
@@ -120,6 +123,21 @@ impl History {
             if let Some(oldest) = self.undo.pop_front() {
                 self.kept -= oldest.kept();
             }
+        }
+    }
+
+    /// Before the last operation the text was written like this.
+    pub fn note_way(&mut self, before: Way) {
+        if let Some(last) = self.undo.back_mut() {
+            last.way.get_or_insert(before);
+        }
+    }
+
+    /// No operation brings the name `name` back any more.
+    pub fn let_go(&mut self, name: &str) {
+        let ways = self.undo.iter_mut().chain(&mut self.redo);
+        for way in ways.filter_map(|entry| entry.way.as_mut()) {
+            way.carried.retain(|one| **one != *name);
         }
     }
 

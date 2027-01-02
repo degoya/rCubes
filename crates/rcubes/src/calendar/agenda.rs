@@ -17,6 +17,15 @@ pub(super) enum Row {
     Event(usize, Day),
 }
 
+impl Row {
+    /// The day that it stands under.
+    pub fn day(self) -> Day {
+        match self {
+            Self::Day(day) | Self::Event(_, day) => day,
+        }
+    }
+}
+
 /// Every day of `days` with events, and its events in their order; what lasts for days stands under
 /// each of them.
 pub(super) fn rows<Key>(entries: &[&Entry<Key>], days: &[Day]) -> Vec<Row> {

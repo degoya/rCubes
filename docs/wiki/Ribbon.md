@@ -9,7 +9,7 @@ Tabs with groups of large and small commands, for a program with more commands t
 A small program does without it, so it is a feature. It brings no other package along:
 
 ```toml
-rcubes = { version = "0.13", features = ["ribbon"] }
+rcubes = { version = "0.14", features = ["ribbon"] }
 ```
 
 ```rust
@@ -155,6 +155,7 @@ After Alt or F10 letters show: first those of the tabs, then those of the comman
 | `.one_row(bool)` | Shows the commands in one row of small ones, without the names of the groups |
 | `.panel(name, content)` | What stands in the panel of the command with this name, see below. It is asked only while the panel is open. |
 | `.led()` | Your program leads the keys and gives them to `Ribbon::press`, see below |
+| `.led_list()` | The list of the commands without room leaves the keyboard to your program, too. `Ribbon::press` closes it with Escape. |
 | `.still()` | Only a picture of it, for a page where somebody chooses its form |
 | `Words::new(tabs)` | What the tabs are for, such as "Commands". `.all_tabs()`, `.more()`, `.fold()` and `.unfold()` are the hints of the four buttons that the ribbon brings along: the list of all tabs, the list of commands without room, folding and unfolding. Give all of them. |
 | `Tab::new(key, title)` | A tab. `.letters("S")` is what chooses it after Alt, one letter only. `.shrinks()` is for one that somebody named: its title is cut when the tabs have too little room. No other one is. |
@@ -175,6 +176,7 @@ A command is made with `Command::new(name, label, icon, message)`. Its name tell
 | Call | What it does |
 | --- | --- |
 | `.menu(label, entries)` | Opens a [menu](Menu.md). With a message, too, the command has two parts: one sends it, the arrow opens the menu. |
+| `.menu_lit(way)`, `.menu_on_lit(message)` | Your program has the keyboard of the menu and says which entry it is on, as in a [menu](Menu.md) |
 | `.split()` | For one with a menu whose message comes and goes: it always has two parts, and the one that acts is disabled without a message. Else the band moves when it gets one. |
 | `.enabled(bool)` | Disables one that has only a menu |
 | `.on(bool)` | For a command that stays pressed |
@@ -261,7 +263,7 @@ A single command stands outside of a ribbon with `Loose::new(command, &state, me
 
 ## Keys in the hands of your program
 
-With `.led()` the ribbon hears neither Alt nor F10 nor a letter. Your program makes the same ribbon and asks `Ribbon::press(event)`. The answer is a `Pressed`: its `messages` go into your `update` in their order, and when it `takes` the key, nobody else should get it. This also works in a test without a window. What ends the letters without a key the ribbon still says itself, as an event for `State::update`: a click hides them, and a click, the wheel or another window forgets that Alt is down.
+With `.led()` the ribbon hears neither Alt nor F10 nor a letter. Your program makes the same ribbon and asks `Ribbon::press(event)`. The answer is a `Pressed`: its `messages` go into your `update` in their order, and when it `takes` the key, nobody else should get it. This also works in a test without a window. What ends the letters without a key the ribbon still says itself, as an event for `State::update`: a click hides them, and a click, the wheel or another window forgets that Alt is down. Ask it for Alt, F10 and Escape, and for all keys while `State::is_open` says yes: making the ribbon costs time. An event of the ribbon says with `Event::opens()` which command is to open, and in which part.
 
 `Ribbon::measured(width, size, font)` gives a `Measured`: how high the ribbon is in that width and which commands are in the list. A program that makes the state anew for each view keeps `State::is_alt_down` as well and sets it with `State::hold_alt`. `Event::tab` says which tab somebody clicked, also when it was chosen already.
 

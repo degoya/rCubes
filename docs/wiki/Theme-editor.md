@@ -12,7 +12,7 @@ It is an extra, because it brings a package to read the files, `serde_json`:
 
 ```toml
 [dependencies]
-rcubes = { version = "0.13", features = ["themes"] }
+rcubes = { version = "0.14", features = ["themes"] }
 ```
 
 Your program says in a `Kit` which colours it has, and what each is when a theme does not set it:

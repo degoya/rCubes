@@ -10,7 +10,7 @@ use super::{Row, View, flow::Stand, place::bytes};
 
 /// A line of the screen.
 #[derive(Debug, Clone)]
-pub struct Seen {
+pub struct Line {
     /// The byte of the block it starts with.
     pub from: usize,
     /// Its place in the text's own coordinates, not scrolled.
@@ -19,7 +19,7 @@ pub struct Seen {
     signs: Vec<Stand>,
 }
 
-impl Seen {
+impl Line {
     /// Where the letters and pictures `bytes` of the block stand in it. What is not drawn, such as the
     /// blank a line is broken at, has the place of the line.
     #[must_use]
@@ -42,9 +42,9 @@ impl Seen {
 impl View {
     /// The lines of block `at` while it is laid out as `id`.
     #[must_use]
-    pub fn lines(&self, at: usize, id: u64) -> Option<Vec<Seen>> {
+    pub fn lines(&self, at: usize, id: u64) -> Option<Vec<Line>> {
         let row = self.rows.get(at).filter(|row| row.id == id)?;
-        let line = |from, top, height, signs| Seen {
+        let line = |from, top, height, signs| Line {
             from,
             place: Rectangle {
                 x: row.left,

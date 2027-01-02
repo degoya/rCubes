@@ -3,7 +3,7 @@
 //! `style` attribute over them, `title`, `dir`, cell spans, a link's checked target, an image's
 //! source - `cid:` decoded, anything else blocked. Every other attribute is dropped.
 
-use crate::rich::doc::{Edges, mentions::key_of};
+use crate::rich::doc::{Edges, Mark, mentions::key_of};
 use crate::rich::html::{
     ImageSource, css,
     flow::{self, Cents, Layout, TextSize},
@@ -167,6 +167,7 @@ pub(crate) fn attrs(tag: Tag, start: &Start, sheet: &Sheet) -> Attrs {
     }
     attrs.title = get("title").map(label);
     attrs.named = get("class").and_then(Named::of);
+    attrs.mark = get("class").and_then(Mark::of);
     attrs.dir = match get("dir").map(str::to_ascii_lowercase).as_deref() {
         Some("rtl") => Some(Dir::Rtl),
         Some("ltr") => Some(Dir::Ltr),

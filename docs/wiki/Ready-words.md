@@ -3,7 +3,7 @@
 The blocks have no words of their own: a program says them in its language. With the feature `words` it can take them ready made, in English, German, French and Spanish, also as in the United States, Austria, Switzerland and Mexico.
 
 ```toml
-rcubes = { version = "0.13", features = ["words"] }
+rcubes = { version = "0.14", features = ["words"] }
 ```
 
 | Light | Dark |

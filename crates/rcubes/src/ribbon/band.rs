@@ -321,6 +321,7 @@ where
             look: &look,
             sizes,
             quiet,
+            led_list: self.ribbon.led_list,
             alt: (&alt, &letters),
         };
         let mut parts = Parts {
@@ -450,6 +451,7 @@ where
             look,
             sizes,
             quiet: true,
+            led_list: false,
             alt: ("", ""),
         };
         for (number, (letters, place, at)) in shown.into_iter().enumerate() {

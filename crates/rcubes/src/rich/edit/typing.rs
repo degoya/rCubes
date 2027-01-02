@@ -3,7 +3,11 @@
 
 use super::{
     super::{
-        doc::{MAX_BLOCKS, MAX_TEXT, Style, clean, mentions::is_mention, text::from_text},
+        doc::{
+            MAX_BLOCKS, MAX_TEXT, Style, clean, clean_plain,
+            mentions::is_mention,
+            text::{from_plain, from_text},
+        },
         graphemes,
     },
     Block, Document, Editor, Format, Kind, Pos, Selection, Shape,
@@ -24,6 +28,9 @@ impl Editor {
     }
 
     pub(super) fn format_here(&self) -> Format {
+        if self.is_plain() {
+            return Format::default();
+        }
         if let Some(pending) = &self.pending {
             return pending.clone();
         }
@@ -53,12 +60,28 @@ impl Editor {
     /// `text` typed at the caret, over the selection: one operation with what was typed before.
     /// Answers whether there was room.
     pub fn insert(&mut self, text: &str) -> bool {
-        let text = clean(text);
+        let text = if self.is_plain() {
+            clean_plain(text)
+        } else {
+            clean(text)
+        };
         if text.is_empty() {
             return true;
         }
+        self.note_own();
         let format = self.typing_format();
         let mut piece = Block::new(Shape::default());
+        // A line break alone says nothing yet.
+        if let Some(prefix) = self.own_prefix().filter(|_| text != "\n") {
+            let formatted = !self.is_plain();
+            let marked = Format {
+                bold: formatted,
+                italic: formatted,
+                link: None,
+                ..format.clone()
+            };
+            piece.push(prefix, &marked);
+        }
         piece.push(&text, &format);
         self.put(&[piece], Group::Typing)
     }
@@ -66,6 +89,10 @@ impl Editor {
     /// `text` from outside in the place of the selection: a block per line, shaped as the one
     /// the caret is in. Answers whether there was room.
     pub fn paste_text(&mut self, text: &str) -> bool {
+        // Its tabs stay what they are: nothing else says where a column begins.
+        if self.is_plain() {
+            return self.put(&from_plain(text), Group::Single);
+        }
         let text = clean(text);
         let format = self.typing_format();
         let at = self.block(self.selection.ends().0.block);
@@ -86,7 +113,10 @@ impl Editor {
         {
             return done;
         }
-        self.put(&piece.blocks, Group::Single)
+        let mut blocks = piece.blocks.clone();
+        // What the program knew it by stays where it was copied.
+        blocks.iter_mut().for_each(|block| block.shape.mark = None);
+        self.put(&blocks, Group::Single)
     }
 
     /// `pieces` in the place of the selection: the first joins the text before it, the last the
@@ -168,7 +198,14 @@ impl Editor {
             return done;
         }
         let format = self.typing_format();
+        self.note_own();
+        // A line of the writer's own, parted: both are.
+        let own = self.is_own(start.block);
         let done = self.put(&[Block::new(shape), Block::new(shape)], Group::Single);
+        if own && done {
+            self.is_own_now(start.block);
+            self.is_own_now(start.block + 1);
+        }
         // The next line goes on in the same format.
         if done && format != Format::default() {
             self.pending = Some(Format {

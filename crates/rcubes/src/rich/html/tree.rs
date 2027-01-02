@@ -4,6 +4,7 @@
 //! text stays: an unknown name, `body`, `o:p`) or dropped with everything in it
 //! (`script`, `style`, `iframe`, ...; `kind`).
 
+use crate::rich::doc::Mark;
 use crate::rich::html::{ImageSource, css::Style};
 
 /// A node of the tree.
@@ -153,6 +154,8 @@ pub struct Attrs {
     pub dir: Option<Dir>,
     /// The paragraph's style by its name (`class`).
     pub named: Option<Named>,
+    /// What the program knows the block by (`class`).
+    pub mark: Option<Mark>,
     pub style: Style,
 }
 

@@ -440,15 +440,17 @@ where
             };
             renderer.fill_quad(quad, color);
         };
+        let own = |color: Option<Rgb>| color.map_or(text, |own| self.seen(own, theme).into());
+        let (beats, cursor) = (own(self.wave.beats_color), own(self.wave.cursor_color));
         let at = plan.x(self.wave.at);
         if self.wave.form != Form::Whole {
             for (second, bar) in self.lines(plan) {
                 let x = plan.x(second) - 0.5;
                 if bar {
-                    fill(x, top, 1.0, height, text.scale_alpha(0.6));
+                    fill(x, top, 1.0, height, beats.scale_alpha(0.6));
                 } else {
-                    fill(x, top, 1.0, BEAT, text);
-                    fill(x, top + height - BEAT, 1.0, BEAT, text);
+                    fill(x, top, 1.0, BEAT, beats);
+                    fill(x, top + height - BEAT, 1.0, BEAT, beats);
                 }
             }
         }
@@ -502,7 +504,7 @@ where
         }
         // Its own ground on both sides, so it can be seen on every sound.
         fill(at - 2.0, top, 4.0, height, ground);
-        fill(at - 1.0, top, 2.0, height, text);
+        fill(at - 1.0, top, 2.0, height, cursor);
     }
 }
 

@@ -16,12 +16,14 @@ mod html_room;
 pub mod html_table;
 pub mod links;
 mod look;
+pub mod mark;
 pub mod markdown;
 pub mod mentions;
 pub mod para;
 #[cfg(feature = "html")]
 pub mod paste;
 pub mod picture;
+pub(crate) mod plain;
 pub mod rule;
 pub mod table;
 pub mod tabs;
@@ -32,6 +34,7 @@ use std::{ops::Range, sync::Arc};
 pub use face::Face;
 pub use links::links;
 pub use look::{Color, Edges, Script};
+pub use mark::Mark;
 pub use mentions::Mentioned;
 pub use para::{Para, Style};
 pub use picture::Picture;
@@ -152,6 +155,8 @@ pub struct Shape {
     pub align: Align,
     /// What it looks like as a whole.
     pub para: Para,
+    /// What the program knows it by, see [`mark::offer`].
+    pub mark: Option<Mark>,
 }
 
 /// A paragraph or list item. The runs cover the text exactly; none is empty and neighbours
@@ -339,11 +344,24 @@ impl Document {
     /// `text` as a document, and whether a limit left something out.
     #[must_use]
     pub fn from_text(text: &str) -> (Self, bool) {
+        let read = |text: &str| text::from_text(text, Shape::default(), &Format::default());
+        Self::within(text, &read)
+    }
+
+    /// `text` as a document of plain text, where a tab stays one, and whether a limit left something
+    /// out.
+    #[must_use]
+    pub fn from_plain(text: &str) -> (Self, bool) {
+        Self::within(text, &text::from_plain)
+    }
+
+    /// `text` as `read` reads it, within the limits.
+    fn within(text: &str, read: &dyn Fn(&str) -> Vec<Block>) -> (Self, bool) {
         let mut end = text.len().min(MAX_TEXT);
         while !text.is_char_boundary(end) {
             end -= 1;
         }
-        let mut blocks = text::from_text(&text[..end], Shape::default(), &Format::default());
+        let mut blocks = read(&text[..end]);
         let mut cut = end < text.len() || blocks.len() > MAX_BLOCKS;
         blocks.truncate(MAX_BLOCKS);
         // A tab is four blanks: the text may have grown.
@@ -400,6 +418,16 @@ impl Document {
 /// U+2066-U+2069), so a pasted address reads as it is.
 #[must_use]
 pub fn clean(text: &str) -> String {
+    cleaned(text, "    ")
+}
+
+/// The same for plain text: a tab stays one.
+#[must_use]
+pub fn clean_plain(text: &str) -> String {
+    cleaned(text, "\t")
+}
+
+fn cleaned(text: &str, tab: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -411,7 +439,7 @@ pub fn clean(text: &str) -> String {
             }
             '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => out.push('\n'),
             '\n' => out.push('\n'),
-            '\t' => out.push_str("    "),
+            '\t' => out.push_str(tab),
             '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}' | picture::MARK => {}
             c if c.is_control() => {}
             c => out.push(c),

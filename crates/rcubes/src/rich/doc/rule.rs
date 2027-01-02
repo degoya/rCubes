@@ -60,7 +60,9 @@ impl Reader<'_> {
         if self.whole {
             return;
         }
-        self.emit(Block::rule(around.quote));
+        let mut rule = Block::rule(around.quote);
+        rule.shape.mark = around.mark;
+        self.emit(rule);
     }
 }
 

@@ -80,6 +80,7 @@ where
             look: &self.look,
             sizes,
             quiet: true,
+            led_list: false,
             alt: ("", ""),
         };
         let mut row = 0.0;
@@ -218,6 +219,7 @@ where
                 look: &look,
                 sizes: maker.sizes,
                 quiet: maker.quiet,
+                led_list: maker.led_list,
                 alt: maker.alt,
             };
             let part = maker.first(first, self.panel_of(first), self.is_open(first));

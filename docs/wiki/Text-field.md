@@ -128,6 +128,7 @@ fn window(letter: &Letter) -> Element<'_, Message> {
 | `field(label, text)` | A `Field` under its label. The text is lent, or a `String` that your view makes just now. |
 | `.on_input(message)` | What is sent with the whole text after each change. Without it the field is disabled. |
 | `.on_submit(message)` | What Enter sends |
+| `.on_paste(message)` | What pasting sends, with the keys or from the menu, in place of `.on_input(message)`. It also gets the whole text. |
 | `.on_leave(message)` | What Enter, Tab, a click elsewhere and a letter with Alt that leads elsewhere send, for a field that is there only while somebody types. The two keys do nothing else then. |
 | `.on_cancel(message)` | What Escape sends, in place of `.on_leave(message)` |
 | `.placeholder(example)` | An example while the field is empty |

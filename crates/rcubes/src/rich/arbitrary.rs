@@ -6,9 +6,10 @@ use std::sync::Arc;
 use crate::rich::doc::Edges;
 
 use super::doc::{
-    Align, Block, Color, Document, Face, Format, Kind, List, MAX_LEVEL, MAX_QUOTE, Para, Picture,
-    Script, Shape, Style,
+    Align, Block, Color, Document, Face, Format, Kind, List, MAX_LEVEL, MAX_QUOTE, Mark, Para,
+    Picture, Script, Shape, Style,
     face::FACES,
+    mark,
     table::{Grid, empty},
     text::flat,
 };
@@ -152,7 +153,18 @@ fn plain_shape(rng: &mut Rng) -> Shape {
             Align::Justify,
         ]),
         para: Para::default(),
+        mark: if rng.one_in(6) {
+            marks()[rng.below(2)]
+        } else {
+            None
+        },
     }
+}
+
+/// The marks that the tests offer: all the same ones, since only the first offer counts.
+pub fn marks() -> [Option<Mark>; 2] {
+    mark::offer(["sign-off", "answered"]);
+    ["sign-off", "answered"].map(Mark::named)
 }
 
 /// What a paragraph of `kind` looks like as a whole.

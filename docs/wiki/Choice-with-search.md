@@ -88,6 +88,37 @@ fn pictures_of<'a>(chosen: &str) -> Element<'a, &'static str> {
 }
 ```
 
+It can also stand at an element that your program draws, such as a tile. The element opens the field with its list, which may be wider:
+
+| Light | Dark |
+| --- | --- |
+| ![A tile with a number, a picture and a name. Below it a field for the search is open, with the list of all pictures in their groups, in light colours](pictures/combo-tile-light.png) | ![The same in dark colours](pictures/combo-tile-dark.png) |
+
+```rust
+use iced::Alignment;
+use iced::widget::{container, row, text};
+use rcubes::icon::{Icon, icon};
+
+fn tile<'a>(chosen: &'static str) -> Element<'a, &'static str> {
+    let all = SCENES.map(Picture).to_vec();
+    let now = all.iter().find(|one| one.0.0 == chosen).cloned();
+    let sign = icon(Icon::Expand, 12);
+    let picture = container(small_picture(chosen)).width(48).height(27);
+    let face = row![text("1"), picture, text(chosen), sign];
+    let face = face.spacing(8).align_y(Alignment::Center);
+    Combo::new("Pad 1", all, now, |one| one.0.0)
+        .groups(|one| one.0.1.to_owned())
+        .pictures((48.0, 27.0), |one| Some(small_picture(one.0.0)))
+        .placeholder("Search")
+        .empty("Nothing found")
+        .width(240)
+        .at(container(face).padding(8).style(container::bordered_box))
+        .into()
+}
+```
+
+An option whose group has an empty name stands without a heading. As the first one it is the place for "Empty".
+
 ## Settings
 
 | Call | What it does |
@@ -98,8 +129,9 @@ fn pictures_of<'a>(chosen: &str) -> Element<'a, &'static str> {
 | `.groups(function)` | The name of the group of a value. It stands above the first one, and the typed words are looked for in it, too. Values of a group stand together in the options. |
 | `.details(function)` | A short word at the right edge, which is looked for, too. It takes at most half of the row. |
 | `.pictures(size, function)` | A picture before each value that has one. Keep the pictures in your program, here they are only handed over. |
+| `.at(element)` | Stands at this element and not in a field. The element says itself what is chosen, and sends nothing. Give a placeholder, because the field is empty when it opens. |
 | `.look(look::Combo)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
-| `.width(Length)` | All there is without a call |
+| `.width(Length)` | All there is without a call. At an element it is the width of the field, a number that counts where it is more than that of the element. |
 | `.density(Density)` | The height, also of the entries, see [Distances and density](Distances-and-density.md) |
 | `.enabled(bool)` | `false` disables it |
 | `.letter(Option<char>)` | The letter that reaches it, when the label is not a `Marked` one |
@@ -112,7 +144,9 @@ fn pictures_of<'a>(chosen: &str) -> Element<'a, &'static str> {
 | --- | --- |
 | Letters | open the list with what they find |
 | Down, Up, Enter, F4 | open the whole list, on the chosen value |
-| Alt and its letter, on a Mac Ctrl+Option | go to it |
+| Alt and its letter, on a Mac Ctrl+Option | go to it, and open it at an element |
+
+At an element Space opens it, too, and letters do not.
 
 In the open list:
 

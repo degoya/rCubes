@@ -10,6 +10,7 @@ pub(crate) mod graphemes;
 #[cfg(feature = "html")]
 mod html;
 mod keys;
+mod plain;
 mod tools;
 pub(crate) mod url;
 pub(crate) mod view;
@@ -20,7 +21,7 @@ pub(crate) use widget::Stand;
 pub use block::{Editor, Event, editor};
 pub use content::{Action, Image, Link, Rich};
 pub use tools::{TableWords, Words, select_column, table_tools, tools};
-pub use view::Vertical;
+pub use view::{Line, Vertical};
 
 #[cfg(all(test, feature = "html"))]
 mod arbitrary;

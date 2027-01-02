@@ -4,6 +4,7 @@ mod arrange;
 mod drags;
 mod geometry;
 mod keys;
+mod led;
 mod lines;
 
 use iced_core::keyboard::{Key, Modifiers, key::Named};

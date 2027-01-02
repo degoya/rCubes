@@ -15,6 +15,7 @@ use crate::access::{self, Node, Role};
 use crate::focus::{Stop, Window, within};
 use crate::text::shortened;
 
+mod ats;
 mod combos;
 mod entries;
 mod foots;

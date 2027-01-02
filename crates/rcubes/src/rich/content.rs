@@ -4,19 +4,19 @@
 //! one.
 
 use std::{
-    cell::{Ref, RefCell},
+    cell::{Cell, Ref, RefCell},
     collections::HashSet,
     rc::Rc,
     sync::Arc,
 };
 
-use iced_core::{Point, image::Handle};
+use iced_core::{Point, Rectangle, Vector, image::Handle};
 
 use super::{
     doc::{Block, Document, Format, Picture, picture::fitted},
     edit::{Case, Change, Editor, LinkSpan, Move, Pos, Selection, TableChange},
     graphemes,
-    view::{LinkAt, Look, Vertical, View},
+    view::{Line, LinkAt, Look, Vertical, View},
 };
 
 /// The widest a picture is when it is put in, in pixels.
@@ -200,9 +200,9 @@ pub enum Action {
 
 /// What was copied here last. A clipboard of iced carries text alone, so the formats stay in the
 /// program, and are pasted while the clipboard still holds that text.
-struct Copied {
+pub(super) struct Copied {
     text: String,
-    doc: Document,
+    pub doc: Document,
     images: Vec<Image>,
     columns: bool,
 }
@@ -213,7 +213,7 @@ thread_local! {
 }
 
 /// What was copied here last, when `text` is it.
-fn copied(text: &str) -> Option<Rc<Copied>> {
+pub(super) fn copied(text: &str) -> Option<Rc<Copied>> {
     let last = LAST.with_borrow(Clone::clone)?;
     // Windows ends its lines with two signs, and some programs add one at the end.
     let plain = |text: &str| text.replace("\r\n", "\n").trim_end_matches('\n').to_owned();
@@ -245,7 +245,7 @@ fn add(images: &mut Vec<Image>, image: Image) {
 /// A text with formats while somebody writes it.
 #[derive(Debug, Clone, Default)]
 pub struct Rich {
-    editor: Editor,
+    pub(super) editor: Editor,
     view: RefCell<View>,
     look: RefCell<Option<Look>>,
     /// Its pictures. One that was taken out stays: undo brings it back.
@@ -256,6 +256,10 @@ pub struct Rich {
     linkless: bool,
     /// The format painter is on: the format it took, and where.
     painter: Option<(Format, Selection)>,
+    /// Where the text begins in the window, as it was drawn last.
+    corner: Cell<Option<Point>>,
+    /// The blocks from this number on are not told as changed yet.
+    told: u64,
 }
 
 impl Rich {
@@ -278,6 +282,12 @@ impl Rich {
     /// Puts `doc` in the place of the text, for one that arrives bit by bit. What is chosen stays so, as far as
     /// the text before its end is still the same. There is nothing to undo after it.
     pub fn renew(&mut self, doc: Document) {
+        let doc = if self.is_plain() {
+            // It has no format, whatever arrives.
+            Document::new(super::doc::plain::plain(&doc).blocks)
+        } else {
+            doc
+        };
         self.editor.renew(doc);
     }
 
@@ -318,6 +328,70 @@ impl Rich {
     /// once that is undone.
     pub fn mark_kept(&mut self) {
         self.editor.mark_kept();
+    }
+
+    /// The blocks that are others since this was asked last, each by its place now and its
+    /// [number](Editor::ids): what is to be looked through again, such as for the spelling. The first time
+    /// that is all of them. An answer that comes later finds its block by the number.
+    pub fn changed(&mut self) -> Vec<(usize, u64)> {
+        let told = std::mem::replace(&mut self.told, self.editor.next_number());
+        let blocks = self.editor.ids().iter().copied().enumerate();
+        blocks.filter(|(_, number)| *number >= told).collect()
+    }
+
+    /// The lines of the block at this place as the screen wraps them, with the place of each letter, in
+    /// the text's own size and not scrolled. None before it was drawn, and for a line under a merged cell.
+    #[must_use]
+    pub fn lines(&self, block: usize) -> Vec<Line> {
+        let number = self.editor.ids().get(block);
+        let lines = number.and_then(|number| self.view.borrow().lines(block, *number));
+        lines.unwrap_or_default()
+    }
+
+    /// How far the text is scrolled down, in its own size.
+    #[must_use]
+    pub fn scrolled(&self) -> f32 {
+        self.view.borrow().scroll
+    }
+
+    /// How much larger than its own size the text was drawn last: 1 at 100 percent.
+    #[must_use]
+    pub fn zoomed(&self) -> f32 {
+        self.look.borrow().map_or(1.0, |look| look.zoom)
+    }
+
+    /// Where the caret would stand at `pos`, in the window, as the text was drawn last: for a card beside a
+    /// word. It may lie out of sight. `None` before the first picture. Where the editor stands in something
+    /// else that scrolls, that is not counted.
+    #[must_use]
+    pub fn place(&self, pos: Pos) -> Option<Rectangle> {
+        let caret = self.view.borrow().caret(self.editor.clamp(pos));
+        self.in_window(caret)
+    }
+
+    /// `place` of the text, in its own size and not scrolled, in the window, such as that of a word in one of
+    /// the [`lines`](Self::lines).
+    #[must_use]
+    pub fn in_window(&self, place: Rectangle) -> Option<Rectangle> {
+        let corner = self.corner.get()?;
+        let seen = place - Vector::new(0.0, self.scrolled());
+        Some(seen * self.zoomed() + Vector::new(corner.x, corner.y))
+    }
+
+    /// It was drawn with its text beginning at `corner`.
+    pub(crate) fn stands_at(&self, corner: Point) {
+        self.corner.set(Some(corner));
+    }
+
+    /// Takes `image` along, unless it is there.
+    pub(super) fn add_image(&mut self, image: Image) {
+        add(&mut self.images, image);
+    }
+
+    /// Takes the pictures along that what was copied shows.
+    pub(super) fn take_images(&mut self, copied: &Copied) {
+        let used = pictures(&copied.doc, &copied.images);
+        used.into_iter().for_each(|image| self.add_image(image));
     }
 
     /// The picture the text calls `id`.
@@ -362,7 +436,7 @@ impl Rich {
     pub fn copy(&self, plain: bool) -> Option<String> {
         let doc = self.editor.chosen()?;
         let text = doc.to_text();
-        remember((!plain).then(|| Copied {
+        remember((!plain && !self.is_plain()).then(|| Copied {
             text: text.clone(),
             images: pictures(&doc, &self.images),
             columns: self.editor.chosen_cells().is_some(),
@@ -396,6 +470,15 @@ impl Rich {
 
     /// Does `action`. `false`: the document has no room for it, or a link may not go there.
     pub fn act(&mut self, action: Action) -> bool {
+        let action = if self.is_plain() {
+            match self.in_plain(action) {
+                Ok(action) => action,
+                Err(done) => return done,
+            }
+        } else {
+            action
+        };
+        let linkless = self.linkless || self.is_plain();
         let view = self.view.get_mut();
         let look = *self.look.get_mut();
         if let Action::Scroll(by) = action {
@@ -539,7 +622,7 @@ impl Rich {
             self.declined.extend(editor.unlinked());
         }
         match links {
-            Some(span) if room && !self.linkless => {
+            Some(span) if room && !linkless => {
                 _ = editor.link_unless(span, |address| self.declined.contains(address));
             }
             _ => {}

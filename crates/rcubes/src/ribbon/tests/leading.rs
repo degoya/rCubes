@@ -3,9 +3,13 @@
 use iced_core::Event;
 use iced_core::keyboard::key::{Code, Named};
 use iced_core::keyboard::{self, Key, Modifiers};
+use iced_runtime::Task;
+use rcubes_test::{Element, Rig};
 
 use super::small::{Small, below, open};
 use super::{Message, Page, command, home, opens, words};
+use crate::access::{self, Node, Role};
+use crate::focus::Window;
 use crate::icon::Icon;
 use crate::ribbon::{Bar, Display, Letters, Quick, Ribbon, State, Tab};
 
@@ -228,4 +232,97 @@ fn a_key_does_the_same_in_the_view_and_in_the_hands_of_the_program() {
         }
         rig.frame();
     }
+}
+
+#[test]
+fn an_event_says_what_it_opens_and_where() {
+    let mut state = State::new(Page::Home);
+    state.show_letters(Letters::Tabs);
+    let pressed = ribbon(&state).press(&pressed(Key::Character("1".into()), Code::F10));
+    let mut events = pressed.messages.iter().filter_map(|message| match message {
+        Message::Ribbon(event) => event.opens(),
+        _ => None,
+    });
+    assert_eq!(events.next(), Some(("Sort", Bar::Quick)));
+}
+
+/// A narrow window with a ribbon whose keyboard is the program's. The number is the entry that it lights.
+fn shown(rig: fn(&State<Page>) -> Ribbon<'static, Page, Message>) -> Rig<Led, Message> {
+    rcubes_test::load_font(crate::icon::FONT);
+    let app = Led {
+        state: State::new(Page::Home),
+        make: rig,
+        heard: Vec::new(),
+    };
+    let view = |app: &Led| -> Element<'_, Message> { Window::new((app.make)(&app.state)).into() };
+    let update = |app: &mut Led, message| {
+        match message {
+            Message::Ribbon(event) => app.state.update(event),
+            Message::Do(what) => app.heard.push(what),
+            _ => {}
+        }
+        Task::none()
+    };
+    Rig::new(app, view, update, (360.0, 500.0))
+}
+
+struct Led {
+    state: State<Page>,
+    make: fn(&State<Page>) -> Ribbon<'static, Page, Message>,
+    heard: Vec<&'static str>,
+}
+
+fn nodes(rig: &mut Rig<Led, Message>) -> Vec<Node> {
+    rig.frame();
+    rig.result(access::tree()).unwrap_or_default()
+}
+
+#[test]
+fn a_led_list_takes_neither_the_focus_nor_a_key() {
+    let focus_in_list = |rig: &mut Rig<Led, Message>| {
+        rig.app.state.open_list(true);
+        rig.frame();
+        rig.named(Named::Tab);
+        rig.named(Named::Escape);
+        rig.app.state.is_list_open()
+    };
+    assert!(
+        !focus_in_list(&mut shown(ribbon)),
+        "as ever Escape closes it"
+    );
+    let mut led = shown(|state| ribbon(state).led_list());
+    assert!(focus_in_list(&mut led));
+    let mut state = led.app.state.clone();
+    assert!(press(&mut state, &named(Named::Escape)).1);
+    assert!(!state.is_list_open(), "the program closes it with the key");
+    led.click(iced_core::Point::new(350.0, 490.0));
+    assert!(!led.app.state.is_list_open(), "and a click beside it");
+}
+
+#[test]
+fn a_program_lights_the_entries_of_a_menu() {
+    let mut rig = shown(|state| {
+        let sort = opens("Order", Icon::Filter, ["A", "B"]);
+        let sort = sort.menu_lit([0]).menu_on_lit(|way| match way {
+            [1] => Message::Do("second"),
+            _ => Message::Do("other"),
+        });
+        let quick = Quick::above("Order bar", [sort]);
+        ribbon(state).quick(quick)
+    });
+    rig.app.state.open_in(Bar::Quick, "Order");
+    let lit = |rig: &mut Rig<Led, Message>| {
+        let all = nodes(rig).into_iter();
+        let mut lit = all.filter(|node| node.info.role == Role::MenuItem && node.focused);
+        lit.next().map(|node| node.info.label)
+    };
+    assert_eq!(lit(&mut rig).as_deref(), Some("A"));
+    rig.named(Named::ArrowDown);
+    rig.named(Named::Enter);
+    assert_eq!(rig.app.heard, [""; 0], "the keys are the program's");
+    assert_eq!(rig.app.state.opened(), Some("Order"));
+    let second = rig.find("B");
+    rig.point(second);
+    assert_eq!(rig.app.heard, ["second"]);
+    assert_eq!(rig.app.state.opened(), Some("Order"), "it stays open");
 }

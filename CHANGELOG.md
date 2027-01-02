@@ -4,6 +4,32 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.14.0] - 2027-01-02
+
+### Added
+
+- `float::Combo::at`: the choice with a search opens at an element that the program draws, such as a tile.
+- `input::Field::on_paste`: a message of its own for what is pasted, with the keys or from the menu.
+- `look::Pane` for `notice::Pane`, and `notice::Bar::at_action` for a list that opens at the button of a message.
+- `ribbon::Event::opens` says which command opens in which part. `Command::menu_lit`, `Command::menu_on_lit` and `Ribbon::led_list` leave the keyboard of the menus and of the list to the program.
+- `Calendar` for a program that has the keyboard itself: `writing` shows the title that the program writes, and `Event::Title`, `Event::Field` and `Event::Leave` say what a click means for it.
+- `Calendar::hang` opens a card or a menu of the program at an event, at hours or at a day, `calendar::reveal` scrolls to a day or an hour, and `on_scroll` and `scroll_id` tell and name the scrolling.
+- `Calendar::carried` with `Event::Over` and `Event::Away` for something that the program drags over the days, and `Calendar::listed` for a list over any days.
+- `wave::Wave::beats_color` and `cursor_color` for the lines of the beats and the line where it plays.
+- `rich`: plain text with `Rich::from_plain` and `Rich::set_plain`. No key and no tool makes a format then, a tab stays a tab, and the change is one step to undo, together with names that the program keeps with the text (`edit::Way`).
+- `rich::doc::mark`: marks of the program on blocks, such as on a signature. They stand in HTML as a class. `Editor::keep_marks` decides at each change which stay.
+- `rich::Editor::waves` draws a wavy line under words that the program names, and `Rich::changed` says which blocks to look through again.
+- `Rich::place`, `lines`, `in_window`, `scrolled` and `zoomed`: where the text stands in the window.
+- `rich::edit::Editor::hold` with `Rich::act_held`: something comes later to the place where it was asked for.
+- `rich::Event::Copied` with what was copied, `edit::Editor::rewrite` and `exchange`, and `set_prefix` for what somebody writes in a quote.
+
+### Changed
+
+- `rich::doc::Shape` has one more field, `mark`. Who builds one writes `..Shape::default()`.
+- With `look::Focus::Program` the first Escape in a text editor goes on to the program. Before, the editor kept it.
+- `calendar::calendar` has one more type, the renderer. Who writes its types out adds a `_`.
+- With `look::Focus::Program` a calendar scrolls to what the program chooses. Before, it stayed where it was.
+
 ## [0.13.0] - 2027-01-02
 
 ### Added

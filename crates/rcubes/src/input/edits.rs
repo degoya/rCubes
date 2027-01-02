@@ -66,6 +66,8 @@ pub(crate) struct Hands<'c, Message, R> {
     pub steps: bool,
     /// Another text stands there as soon as it has the keyboard, and all of it is marked then.
     pub whole: bool,
+    /// What the program wants to hear instead when something is pasted, with the whole text.
+    pub on_paste: Option<&'c dyn Fn(String) -> Message>,
 }
 
 impl<Message, R: Renderer> Hands<'_, Message, R> {
@@ -262,9 +264,21 @@ impl<Message, R: Renderer> Hands<'_, Message, R> {
                 let text = text.unwrap_or_default();
                 // As iced does it with the key.
                 let text: String = text.chars().filter(|one| !one.is_control()).collect();
-                if !text.is_empty() {
-                    self.put(text, around, clipboard, shell);
+                if text.is_empty() {
+                    return;
                 }
+                let Some(on_paste) = self.on_paste else {
+                    self.put(text, around, clipboard, shell);
+                    shell.request_redraw();
+                    return;
+                };
+                let (from, to, now) = (from.min(to), from.max(to), Value::new(self.text));
+                let (head, tail) = (now.until(from), now.select(to, now.len()));
+                let whole = format!("{head}{text}{tail}");
+                let mut said = Vec::new();
+                let mut inner = Shell::new(&mut said);
+                self.put(text, around, clipboard, &mut inner);
+                shell.merge(inner, |_| on_paste(whole.clone()));
             }
             (Deed::All, _) => self.state().select_all(),
             _ => {}
@@ -444,6 +458,7 @@ impl Served {
             secret: false,
             steps: line.enabled && self.told.undo != Some(false),
             whole: line.whole,
+            on_paste: None,
         };
         if let Some(deed) = self.deed.take().filter(|_| line.enabled) {
             hands.act(deed, around, clipboard, shell);
@@ -515,6 +530,8 @@ pub(crate) struct Edits<'a, Message, R> {
     pub frame: Option<(f32, f32)>,
     /// What the program says about this field. Else the window says it.
     pub own: Told,
+    /// What it sends when something is pasted, in place of what it sends else.
+    pub on_paste: Option<Rc<dyn Fn(String) -> Message + 'a>>,
 }
 
 #[derive(Default)]
@@ -666,6 +683,7 @@ where
             secret: is_hidden,
             steps,
             whole: false,
+            on_paste: self.on_paste.as_deref(),
         };
         let around = Around {
             layout,
@@ -732,6 +750,7 @@ where
             secret,
             shown,
             own,
+            on_paste,
             ..
         } = self;
         let (child, viewport) = (&mut tree.children[0], *viewport);
@@ -748,6 +767,7 @@ where
                 secret: *secret && !shown.get(),
                 steps,
                 whole: false,
+                on_paste: on_paste.as_deref(),
             };
             let around = Around {
                 layout,

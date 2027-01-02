@@ -64,6 +64,27 @@ fn pictures_of<'a>(chosen: &str) -> Element<'a, &'static str> {
         .into()
 }
 
+use iced::Alignment;
+use iced::widget::{container, row, text};
+use rcubes::icon::{Icon, icon};
+
+fn tile<'a>(chosen: &'static str) -> Element<'a, &'static str> {
+    let all = SCENES.map(Picture).to_vec();
+    let now = all.iter().find(|one| one.0.0 == chosen).cloned();
+    let sign = icon(Icon::Expand, 12);
+    let picture = container(small_picture(chosen)).width(48).height(27);
+    let face = row![text("1"), picture, text(chosen), sign];
+    let face = face.spacing(8).align_y(Alignment::Center);
+    Combo::new("Pad 1", all, now, |one| one.0.0)
+        .groups(|one| one.0.1.to_owned())
+        .pictures((48.0, 27.0), |one| Some(small_picture(one.0.0)))
+        .placeholder("Search")
+        .empty("Nothing found")
+        .width(240)
+        .at(container(face).padding(8).style(container::bordered_box))
+        .into()
+}
+
 // Below: only for the picture and the test.
 
 use iced::Task;
@@ -106,7 +127,32 @@ fn small_picture<'a>(name: &str) -> Element<'a, std::convert::Infallible> {
         .into()
 }
 
+fn open_tile() -> Rig<&'static str, &'static str> {
+    let mut rig = Rig::new(
+        "Lake",
+        |chosen: &&'static str| framed(tile(chosen)),
+        |chosen: &mut &'static str, name| {
+            *chosen = name;
+            Task::none()
+        },
+        (270.0, 380.0),
+    );
+    rig.named(Named::Tab);
+    rig.named(Named::Enter);
+    rig.frame();
+    rig
+}
+
+#[test]
+fn a_tile_opens_it_and_shows_what_was_taken() {
+    let mut rig = open_tile();
+    rig.write("sur");
+    rig.named(Named::Enter);
+    assert_eq!(rig.app, "Surf");
+}
+
 pub fn pictures(shoot: &mut Shoot) {
+    shoot.take("combo-tile", open_tile);
     shoot.take("combo-groups", || {
         let mut rig = Rig::new(
             "Evening",

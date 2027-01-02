@@ -72,6 +72,13 @@ fn inside_the_subset(html: &str) {
             .contains(&name),
             "{tag}"
         );
+        // The mark of a program stands before all else.
+        let own = ["sign-off", "answered"];
+        let attribute = own.iter().fold(attribute.to_owned(), |rest, mark| {
+            let rest = rest.replace(&format!("class=\"{mark}\""), "");
+            rest.replace(&format!("class=\"{mark} "), "class=\"")
+        });
+        let attribute = attribute.trim_start();
         let good = match name {
             "a" if !attribute.is_empty() => {
                 ["http://", "https://", "mailto:"].iter().any(|scheme| {

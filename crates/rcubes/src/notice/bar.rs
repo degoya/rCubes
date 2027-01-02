@@ -8,7 +8,7 @@ use super::Kind;
 use super::said::said;
 use crate::Element;
 use crate::float::Tooltip;
-use crate::focus::Marked;
+use crate::focus::{Marked, Stop};
 use crate::icon::{Glyph, icon};
 use crate::input;
 use crate::theme::Density;
@@ -56,16 +56,21 @@ type Words<'a> = Box<dyn Fn(usize) -> String + 'a>;
 
 /// One line that says the most important thing and how much more there is. Without a notice it has
 /// no height, so it can always stand in the view and what is below keeps its state.
-pub struct Bar<'a, Message> {
+pub struct Bar<'a, Message, Renderer = iced_widget::Renderer> {
     /// The most important first.
     notices: Vec<Notice<Message>>,
     more: Option<(Words<'a>, bool, Message)>,
     close: Option<(String, Message)>,
     density: Density,
     look: look::MessageBar,
+    hangs: Option<Hangs<'a, Message, Renderer>>,
 }
 
-impl<'a, Message> Bar<'a, Message> {
+/// Hangs something at the button of a message.
+type Hangs<'a, Message, Renderer> =
+    Box<dyn Fn(&Message, Stop<'a, Message, Renderer>) -> Element<'a, Message, Renderer> + 'a>;
+
+impl<'a, Message, Renderer> Bar<'a, Message, Renderer> {
     /// The notices in any order. Of one kind the first one counts more.
     pub fn new(notices: impl IntoIterator<Item = Notice<Message>>) -> Self {
         let mut notices: Vec<_> = notices.into_iter().collect();
@@ -76,6 +81,7 @@ impl<'a, Message> Bar<'a, Message> {
             close: None,
             density: Density::default(),
             look: look::MessageBar::default(),
+            hangs: None,
         }
     }
 
@@ -89,6 +95,19 @@ impl<'a, Message> Bar<'a, Message> {
         on_toggle: Message,
     ) -> Self {
         self.more = Some((Box::new(words), open, on_toggle));
+        self
+    }
+
+    /// What opens at the button of a message, such as a [`Popover`](crate::float::Popover) with a list. The
+    /// function gets the message of the button, which tells it from others, and the finished button, and gives
+    /// back what stands in its place. It gives the same button back where nothing opens. It is asked often,
+    /// so it makes the content only while that is open.
+    #[must_use]
+    pub fn at_action(
+        mut self,
+        hangs: impl Fn(&Message, Stop<'a, Message, Renderer>) -> Element<'a, Message, Renderer> + 'a,
+    ) -> Self {
+        self.hangs = Some(Box::new(hangs));
         self
     }
 
@@ -115,9 +134,13 @@ impl<'a, Message> Bar<'a, Message> {
     }
 }
 
-impl<'a, Message: Clone + 'a> Bar<'a, Message> {
+impl<'a, Message, R> Bar<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: text::Renderer<Font = Font> + 'a,
+{
     /// All of it. Called whenever the width changes, so it gives nothing away.
-    fn lines<R: text::Renderer<Font = Font> + 'a>(&self, narrow: bool) -> Element<'a, Message, R> {
+    fn lines(&self, narrow: bool) -> Element<'a, Message, R> {
         let others = self.notices.len().saturating_sub(1);
         let mut lines = Column::new().spacing(self.look.lines);
         for (at, notice) in self.notices.iter().enumerate() {
@@ -156,7 +179,7 @@ impl<'a, Message: Clone + 'a> Bar<'a, Message> {
         lines.into()
     }
 
-    fn line<R: text::Renderer<Font = Font> + 'a>(
+    fn line(
         &self,
         notice: &Notice<Message>,
         more: Option<Element<'a, Message, R>>,
@@ -171,8 +194,11 @@ impl<'a, Message: Clone + 'a> Bar<'a, Message> {
             });
         let words = look.says.words(notice.words.clone());
         let action = notice.action.as_ref().map(|(words, message)| {
-            let says = &look.says;
-            says.action(words.clone(), message.clone(), self.density)
+            let button = (look.says).action(words.clone(), message.clone(), self.density);
+            match &self.hangs {
+                Some(hangs) => hangs(message, button),
+                None => button.into(),
+            }
         });
         let under = narrow && (more.is_some() || action.is_some());
         let buttons = Row::new().push(more).push(action).spacing(look.between);
@@ -204,12 +230,12 @@ impl<'a, Message: Clone + 'a> Bar<'a, Message> {
     }
 }
 
-impl<'a, Message, R> From<Bar<'a, Message>> for Element<'a, Message, R>
+impl<'a, Message, R> From<Bar<'a, Message, R>> for Element<'a, Message, R>
 where
     Message: Clone + 'a,
     R: text::Renderer<Font = Font> + 'a,
 {
-    fn from(bar: Bar<'a, Message>) -> Self {
+    fn from(bar: Bar<'a, Message, R>) -> Self {
         let kind = bar.notices.first().map(|notice| notice.kind);
         let (ground, padding) = (bar.look.ground.clone(), bar.look.padding);
         let narrow = bar.look.narrow;

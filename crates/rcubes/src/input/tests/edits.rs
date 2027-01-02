@@ -1041,3 +1041,44 @@ fn a_right_click_beside_a_field_is_not_for_it() {
     let messages = rig.ask(Event::Mouse(mouse::Event::ButtonPressed(Button::Left)));
     assert!(messages.is_empty());
 }
+
+#[test]
+fn what_is_pasted_can_have_a_message_of_its_own() {
+    #[derive(Clone)]
+    enum Says {
+        Typed(String),
+        Pasted(String),
+    }
+    type Names = (String, usize);
+    let view = |app: &Names| -> Element<'_, Says> {
+        let name = field("To", app.0.clone());
+        let name = name.on_input(Says::Typed).on_paste(Says::Pasted);
+        Window::new(name).field_menu(&english()).into()
+    };
+    let update = |app: &mut Names, says| {
+        match says {
+            Says::Typed(text) => app.0 = text,
+            Says::Pasted(text) => (app.0, app.1) = (text, app.1 + 1),
+        }
+        Task::none()
+    };
+    rcubes_test::load_font(crate::icon::FONT);
+    let mut rig = Rig::new((String::new(), 0), view, update, (300.0, 300.0));
+    rig.named(Named::Tab);
+    rig.write("ab");
+    assert_eq!(rig.app, ("ab".into(), 0));
+    rig.press(Key::Character("a".into()), Modifiers::COMMAND);
+    rig.press(Key::Character("c".into()), Modifiers::COMMAND);
+    rig.named(Named::End);
+    rig.press(Key::Character("v".into()), Modifiers::COMMAND);
+    assert_eq!(rig.app, ("abab".into(), 1), "with the keys");
+    rig.named(Named::ArrowLeft);
+    rig.named(Named::ContextMenu);
+    let paste = rig.find("Paste");
+    rig.click(paste);
+    rig.frame();
+    assert_eq!(rig.app, ("abaabb".into(), 2), "from the menu, at the caret");
+    rig.press(Key::Character("z".into()), Modifiers::COMMAND);
+    rig.frame();
+    assert_eq!(rig.app, ("abab".into(), 2), "and it can be taken back");
+}

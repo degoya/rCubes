@@ -154,7 +154,7 @@ pub fn share_box(above: &Shape, below: &Shape) -> bool {
     above.para.is_boxed()
         && above.kind == Kind::Paragraph
         && below.kind == Kind::Paragraph
-        && above.quote == below.quote
+        && (above.quote, above.mark) == (below.quote, below.mark)
         && (above.para.fill, above.para.edges) == (below.para.fill, below.para.edges)
 }
 

@@ -67,6 +67,7 @@ Open, the others stand below, the most important first:
 | `.look(look::MessageBar)` | Draws it as your program does, see below |
 | `Notice::new(kind, kind_words, words)` | One message. `kind_words` say what its icon shows, such as "Warning". Nobody sees them. |
 | `.action(words, message)` | The one button of a `Notice`: what can be done about it |
+| `Bar::at_action(function)` | What opens at the button of a message, such as a [popover](Popover.md). The function gets the message and the finished button, and gives back what stands in its place. |
 | `note(kind, kind_words, words)` | No part of the bar: a hint that stays at its place in the page, with an edge in the colour of its kind. `.plain()` leaves its icon away. |
 | `.icon(icon)` | Another icon for a `Notice` than that of its kind. Then `kind_words` say what this one shows. |
 

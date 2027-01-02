@@ -97,6 +97,8 @@ impl<Message> Opens<'_, Message> {
     }
 }
 
+type OnLit<'a, Message> = Rc<dyn Fn(&[usize]) -> Message + 'a>;
+
 /// A command of a ribbon. How large it is says the place that a [`Group`](super::Group) gives it.
 #[derive(Clone)]
 pub struct Command<'a, Message> {
@@ -107,6 +109,9 @@ pub struct Command<'a, Message> {
     pub(super) opens: Option<Opens<'a, Message>>,
     /// With another number its menu begins anew.
     pub(super) page: usize,
+    /// The program has the keyboard of its menu, on this entry.
+    pub(super) lit: Option<Vec<usize>>,
+    pub(super) on_lit: Option<OnLit<'a, Message>>,
     /// A row of a [`Group::gallery`](super::Group::gallery).
     pub(super) in_list: bool,
     /// Its words in the list of what has no room.
@@ -153,6 +158,8 @@ impl<'a, Message> Command<'a, Message> {
             on_press,
             opens: None,
             page: 0,
+            lit: None,
+            on_lit: None,
             in_list: false,
             listed: None,
             bare: false,
@@ -197,6 +204,22 @@ impl<'a, Message> Command<'a, Message> {
     #[must_use]
     pub fn page(mut self, number: usize) -> Self {
         self.page = number;
+        self
+    }
+
+    /// The program has the keyboard of the [menu](Self::menu), too, and says which entry that is on, see
+    /// [`float::Menu::lit`]. The menu uses no key then.
+    #[must_use]
+    pub fn menu_lit(mut self, way: impl IntoIterator<Item = usize>) -> Self {
+        self.lit = Some(way.into_iter().collect());
+        self
+    }
+
+    /// Says when the pointer goes to another entry than the one that is [lit](Self::menu_lit), see
+    /// [`float::Menu::on_lit`].
+    #[must_use]
+    pub fn menu_on_lit(mut self, message: impl Fn(&[usize]) -> Message + 'a) -> Self {
+        self.on_lit = Some(Rc::new(message));
         self
     }
 

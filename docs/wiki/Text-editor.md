@@ -9,7 +9,7 @@ Text with formats to write, such as a letter or a note: fonts, colours, lists, q
 It needs the feature `rich`, and `html` to read and to write HTML:
 
 ```toml
-rcubes = { version = "0.13", features = ["rich", "html"] }
+rcubes = { version = "0.14", features = ["rich", "html"] }
 ```
 
 ```rust
@@ -115,6 +115,10 @@ fn words() -> Words {
 | `.copy(plain)` | What is selected, for the clipboard |
 | `.renew(document)` | Another version of the text, for one that arrives bit by bit. What is selected stays so, and nothing can be undone. |
 | `.without_links()` | An address stays text. Else it becomes a link behind the next space. |
+| `Rich::from_plain(text)`, `.set_plain(on)` | Plain text, see [below](#plain-text) |
+| `.changed()` | The blocks that changed since you asked last, see [Words with a wavy line](#words-with-a-wavy-line) |
+| `.place(pos)`, `.lines(block)`, `.in_window(place)` | Where the text stands, see [Places in the window](#places-in-the-window) |
+| `.act_held(key, action)` | Does something at a place that was noted before, see [What comes later](#what-comes-later) |
 
 ## Settings
 
@@ -127,6 +131,7 @@ fn words() -> Words {
 | `.zoom(percent)` | How large it is shown. The text itself stays the same. |
 | `.pictures()` | Draws the pictures. This needs the feature `image` of iced; without it, a frame shows their words. |
 | `.hint(lines)` | What stands beside a link, such as where it goes. A line can be a warning. It shows under the pointer, and at the caret while the editor has the keyboard. There it goes with the next letter and with Escape, so that it covers nothing that somebody writes. |
+| `.waves(ranges)` | A wavy line under the words that you name, see [Words with a wavy line](#words-with-a-wavy-line) |
 | `.width(Length)`, `.height(Length)` | All the room without a call |
 | `.whole()` | As high as its text. It does not scroll then; what is around it does. |
 | `.id(id)` | The name for `focus` |
@@ -150,7 +155,42 @@ fn words() -> Words {
 | `Event::Find` | Show a [find bar](Find-bar.md) |
 | `Event::Menu(point)` | Open a [menu](Menu.md) there |
 | `Event::Follow(link)` | Somebody wants to open a `Link` with a `text` and a `target`. The words may name another address, so show the target before you open it. A `mailto:` may ask for files to be attached: hand on only what you know. |
+| `Event::Copied { document, text, plain }` | Somebody copied or cut something, and the text is on the clipboard already. Put more there if you can, such as `document.to_html()`, unless `plain`. |
 | `Event::Zoom { larger }` | Change what you give to `.zoom(…)` |
+
+What is pasted is an `Event::Act` with `Action::Paste` or `Action::PasteText`. When your program can read more from the clipboard, such as HTML or a picture, give the text `Action::Put` or `Action::Picture` instead.
+
+## Plain text
+
+`Rich::from_plain(text)` is a text without formats, and `.set_plain(true)` makes one of any text. Lists and quotes become their signs, the cells of a table stand between tabs, and the address of a link stands behind its words. No key, no tool and no `Action` makes a format then, and a tab stays a tab.
+
+The change is one step. Undo brings back the formats, the tables and the pictures. What belongs to the text beside its words goes along: `.editor().way()` is a `Way` with `plain` and `carried`, a list of names. The pictures that the text showed are in it, so that a program can send them as files. `Editor::carry` adds a name and `Editor::let_go` takes one out.
+
+`.edit(|editor| editor.rewrite(document, way, caret))` replaces the whole text in one step. What is the same before and after keeps its place.
+
+## Marks
+
+A program can know a block again, such as the lines of a signature. Say once which marks there are, with `doc::mark::offer(["acme-signature"])`, before you read the first text. Each `Block` has its `doc::Mark` in `shape.mark`. In HTML it is the `class` of the paragraph, the item, the table or the line. It shows nowhere, only a frame ends where the mark changes. What is copied or pasted has none.
+
+Without more, a block keeps its mark when somebody writes in it, and so does the next one after Enter. `Editor::keep_marks` takes a function of the type `edit::KeepsMarks`. It gets the blocks before and after each change and decides which of the new ones keep theirs. Undo brings a mark back with its block.
+
+## Words with a wavy line
+
+`.waves(|block| ranges)` draws a wavy line under words, such as those that a spell check does not know. The library has no spell check. It asks for the ranges of bytes of each block in sight whenever it draws, so give it what you know already.
+
+`.changed()` says what to check: each changed block with its place and its number. Check in the background and keep the answer with the number, since the place may be another one by then. `.editor().ids()` has the numbers in the order of the blocks.
+
+To put a word right, give `Editor::correct` the `edit::Spot` with the word and the new one. `Editor::exchange` also takes a `Format`, such as for a name with a link.
+
+## Places in the window
+
+`.place(pos)` is the place of the caret at a `Pos` in the window, for a card of your own beside a word. `.lines(block)` gives each `Line` of a block as the window breaks it, and `line.place_of(&bytes)` where letters stand in it. These places are those of the text itself, `.in_window(place)` turns one into a place in the window. `.scrolled()` and `.zoomed()` say how far it is scrolled and how large it is shown. All of it is as the text was drawn last.
+
+## What comes later
+
+Something takes time, such as a picture that is made smaller first, and somebody goes on writing. `.edit(|editor| editor.hold())` notes the place and gives a key. `.act_held(key, action)` puts something there later. The place moves with the text, and the caret stays with the writer. `Editor::let_place_go` forgets it. It is found again by the words around it. Where one step changes several places of its paragraph, or where the same letter stands several times side by side, it can be off within the paragraph.
+
+`Editor::set_prefix(Some("[Ada] ".into()))` puts a name before what somebody writes in a quote, once in each block.
 
 ## Keyboard
 
@@ -158,7 +198,7 @@ fn words() -> Words {
 | --- | --- |
 | Arrows, Home, End, Page Up, Page Down | As everywhere, with Ctrl by words and to the ends of the text, with Shift they select |
 | Tab, Shift+Tab | In a list one level deeper or less deep, in a table the next cell or the one before |
-| Escape, then Tab | Leads out of the editor. In one to read only, Tab does so at once. |
+| Escape, then Tab | Leads out of the editor. In one to read only, Tab does so at once. With `look::Focus::Program` your program hears this Escape as well, as it hears every key that no element uses. |
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underlined |
 | Ctrl+L, Ctrl+E, Ctrl+R, Ctrl+J | Left, centre, right, justified |
 | Ctrl+Shift+L | A list with bullets |

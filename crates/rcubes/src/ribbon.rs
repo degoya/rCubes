@@ -87,6 +87,7 @@ pub struct Ribbon<'a, T, Message, R = iced_widget::Renderer> {
     covered: bool,
     /// It may show hints.
     hints: bool,
+    led_list: bool,
     /// What has no room opens in the list, not at its button.
     menus_in_list: bool,
     /// The program leads the keys of the letters.
@@ -127,6 +128,7 @@ impl<'a, T: Clone, Message, R> Ribbon<'a, T, Message, R> {
             one_row: false,
             covered: false,
             hints: true,
+            led_list: false,
             menus_in_list: false,
             led: false,
             still: false,
@@ -230,6 +232,15 @@ impl<'a, T: Clone, Message, R> Ribbon<'a, T, Message, R> {
     #[must_use]
     pub fn led(mut self) -> Self {
         self.led = true;
+        self
+    }
+
+    /// The program leads the keyboard also while the list of the commands without room is open: the focus stays
+    /// where it is, and the list uses no key, not even Escape, which [`press`](Self::press) hears. Pointer and
+    /// finger work as ever, and a click beside the list closes it.
+    #[must_use]
+    pub fn led_list(mut self) -> Self {
+        self.led_list = true;
         self
     }
 

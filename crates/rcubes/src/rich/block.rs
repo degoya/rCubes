@@ -1,5 +1,6 @@
 //! The editor as a program asks for it.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use iced_core::image::{self, Handle};
@@ -8,7 +9,7 @@ use iced_core::{Font, Length, Point, Rectangle, text};
 use iced_widget::graphics::text::Paragraph;
 
 use super::widget::Pane;
-use super::{Action, Link, Rich};
+use super::{Action, Link, Rich, doc::Document};
 use crate::Element;
 use crate::focus::{Live, Stop};
 use crate::input::dotted_if;
@@ -37,6 +38,17 @@ pub enum Event {
     /// `mailto:` may ask for files to be attached: hand on only what you know. The target of a mention is
     /// for [`key_of`](super::doc::mentions::key_of), which says who is meant.
     Follow(Link),
+    /// What is chosen was copied or cut: it is on the clipboard as text. A program can put more there, such
+    /// as HTML, or keep it. What is pasted comes as [`Act`](Self::Act) with [`Action::Paste`] or
+    /// [`Action::PasteText`], and a program does something else with it when it can.
+    Copied {
+        /// With its formats.
+        document: Box<Document>,
+        /// As the clipboard has it.
+        text: String,
+        /// Only the text was asked for.
+        plain: bool,
+    },
     /// Ctrl with the wheel.
     Zoom {
         /// Larger, else smaller.
@@ -46,6 +58,9 @@ pub enum Event {
 
 /// Draws a picture at a place, and nothing beyond another one.
 pub(super) type Painter<R> = fn(&mut R, Handle, Rectangle, Rectangle);
+
+/// The bytes of a block that a wavy line stands under.
+pub(super) type Waves<'a> = Box<dyn Fn(usize) -> Vec<Range<usize>> + 'a>;
 
 /// The lines beside a link, each with whether it is a warning.
 pub(super) type Hint<'a> = Box<dyn Fn(&Link) -> Vec<(String, bool)> + 'a>;
@@ -63,6 +78,7 @@ pub struct Editor<'a, Message, R = iced_widget::Renderer> {
     pub(super) look: look::Rich,
     pub(super) painter: Option<Painter<R>>,
     pub(super) hint: Option<Hint<'a>>,
+    pub(super) waves: Option<Waves<'a>>,
     own_look: bool,
     /// It is as high as its text and never scrolls.
     pub(super) whole: bool,
@@ -89,6 +105,7 @@ pub fn editor<'a, Message, R>(label: impl Into<String>, rich: &'a Rich) -> Edito
         look: look::Rich::usual(),
         painter: None,
         hint: None,
+        waves: None,
         own_look: false,
         whole: false,
         live: None,
@@ -148,6 +165,16 @@ impl<'a, Message, R> Editor<'a, Message, R> {
     #[must_use]
     pub fn hint(mut self, hint: impl Fn(&Link) -> Vec<(String, bool)> + 'a) -> Self {
         self.hint = Some(Box::new(hint));
+        self
+    }
+
+    /// Draws a wavy line under words, such as misspelled ones: for the block at this place the bytes of its
+    /// text. It is asked for the blocks in sight whenever the text is drawn, so look them up in what is
+    /// known already; [`Rich::changed`] says what to look through again. The line is only a picture: say
+    /// what is wrong in a menu or a card as well.
+    #[must_use]
+    pub fn waves(mut self, waves: impl Fn(usize) -> Vec<Range<usize>> + 'a) -> Self {
+        self.waves = Some(Box::new(waves));
         self
     }
 

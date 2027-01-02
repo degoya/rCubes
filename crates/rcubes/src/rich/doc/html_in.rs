@@ -18,7 +18,7 @@ use crate::rich::html::{
 
 use super::{
     Align, Block, Document, Face, Format, Kind, List, MAX_BLOCKS, MAX_LEVEL, MAX_QUOTE, MAX_RUNS,
-    MAX_TEXT, Para, Picture, SIZES, Script, Shape, Style, clean,
+    MAX_TEXT, Mark, Para, Picture, SIZES, Script, Shape, Style, clean,
     html_out::is_lost,
     html_room::{holds_list, office_list},
     picture::{MARK, fitted},
@@ -96,6 +96,10 @@ pub(super) struct Around {
     pub(super) align: Align,
     pub(super) para: Para,
     pre: bool,
+    /// The mark of the block, and that of an item in here: a marked item says nothing about the list
+    /// inside it.
+    pub(super) mark: Option<Mark>,
+    marks: Option<Mark>,
 }
 
 impl Around {
@@ -202,6 +206,12 @@ impl<'a> Reader<'a> {
         let style = &element.attrs.style;
         let mut format = format.clone();
         self.style(tag, style, &mut format);
+        let mark = element.attrs.mark;
+        if tag == Tag::Li {
+            around.mark = mark.or(around.marks);
+        } else if mark.is_some() {
+            (around.mark, around.marks) = (mark, mark);
+        }
         around.pre |= style.pre || tag == Tag::Pre;
         if tag == Tag::Center {
             around.align = Align::Center;
@@ -507,6 +517,7 @@ fn shape(around: Around) -> Shape {
             },
             ..around.para
         },
+        mark: around.mark,
     }
 }
 

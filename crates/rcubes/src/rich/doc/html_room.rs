@@ -34,6 +34,7 @@ impl Reader<'_> {
         let before = last.shape;
         self.blocks.push(Block::new(Shape {
             quote: before.quote.min(shape.quote),
+            mark: before.mark.filter(|_| before.mark == shape.mark),
             ..Shape::default()
         }));
     }

@@ -334,7 +334,7 @@ impl<Message: Clone, Renderer: iced_core::Renderer> Close<'_, '_, Message, Rende
 }
 
 /// Gives the focus to a control.
-struct Focuses;
+pub(super) struct Focuses;
 
 /// Marks the whole text of a control.
 struct Marks;
@@ -468,12 +468,22 @@ where
         let inside = self.inside.get_mut();
         if let (Some(mut opened), Some(above)) = (inside.above(panel, renderer), above) {
             opened.update(event, above, cursor, renderer, clipboard, shell);
-            if shell.is_event_captured() {
-                return;
-            }
-            if opened.mouse_interaction(above, cursor, renderer) != mouse::Interaction::None {
+            if !shell.is_event_captured()
+                && opened.mouse_interaction(above, cursor, renderer) != mouse::Interaction::None
+            {
                 cursor = mouse::Cursor::Unavailable;
             }
+        }
+        if shell.is_event_captured() {
+            if let Close::Here { done, .. } = &self.close {
+                // Maybe the panel was there only for what has closed.
+                done.set(false);
+                Wants::of(inside.panel, inside.tree, panel, renderer);
+                if done.take() {
+                    self.close.close(event, renderer, shell);
+                }
+            }
+            return;
         }
         let escape = match event {
             Event::Keyboard(keyboard::Event::KeyPressed {

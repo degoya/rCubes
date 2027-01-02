@@ -629,3 +629,49 @@ fn a_note_has_all_its_words_and_says_its_kind() {
         assert_eq!(rig.misfits(&colors.theme("test")), Vec::<String>::new());
     }
 }
+
+#[test]
+fn a_list_opens_at_the_button_of_a_message() {
+    use crate::float::Popover;
+    use iced_runtime::Task;
+    use iced_widget::text;
+
+    let view = |open: &bool| -> rcubes_test::Element<'_, &'static str> {
+        let open = *open;
+        let choose = Notice::new(Kind::Info, "Information", "Two places fit");
+        let other = Notice::new(Kind::Danger, "Error", "No network");
+        let notices = [
+            choose.action(Marked::parse("Choose"), "choose"),
+            other.action(Marked::parse("Again"), "again"),
+        ];
+        let bar = Bar::new(notices).more(|_| "more".into(), true, "more");
+        let bar = bar.at_action(move |message, button| match *message {
+            "choose" => {
+                let list = open.then(|| text("Berlin").into());
+                Popover::new(button.expanded(open), "Places", list, "close").into()
+            }
+            _ => button.into(),
+        });
+        crate::focus::Window::new(bar).into()
+    };
+    let update = |open: &mut bool, message| {
+        match message {
+            "choose" => *open = true,
+            "close" => *open = false,
+            _ => {}
+        }
+        Task::none()
+    };
+    rcubes_test::load_font(crate::icon::FONT);
+    let mut rig = rcubes_test::Rig::new(false, view, update, (700.0, 300.0));
+    let again = rig.find("Again");
+    rig.click(again);
+    assert!(!rig.app);
+    let choose = rig.find("Choose");
+    rig.click(choose);
+    rig.frame();
+    let place = rig.find("Berlin");
+    assert!(place.y > choose.y, "below the button");
+    rig.named(iced_core::keyboard::key::Named::Escape);
+    assert!(!rig.app);
+}

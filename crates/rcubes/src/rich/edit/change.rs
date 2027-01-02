@@ -10,6 +10,20 @@ impl Editor {
     pub(super) fn replace(
         &mut self,
         range: Range<usize>,
+        mut new: Vec<Block>,
+        group: Group,
+        after: Selection,
+    ) {
+        if let Some(keeps) = self.keeps {
+            keeps(&self.doc.blocks[range.clone()], &mut new);
+        }
+        self.replace_as_is(range, new, group, after);
+    }
+
+    /// [`Self::replace`] with the marks of `new` as they are.
+    pub(super) fn replace_as_is(
+        &mut self,
+        range: Range<usize>,
         new: Vec<Block>,
         group: Group,
         after: Selection,
@@ -23,12 +37,14 @@ impl Editor {
 
     /// Puts `new` in the place of the blocks in `range` and answers those.
     fn splice(&mut self, range: Range<usize>, new: Vec<Block>) -> Vec<Block> {
+        let (at, now) = (range.start, new.len());
         let first = self.next_id;
         self.next_id += new.len() as u64;
         self.ids.splice(range.clone(), first..self.next_id);
         self.size += new.iter().map(Block::len).sum::<usize>();
         let removed: Vec<Block> = self.doc.blocks.splice(range, new).collect();
         self.size -= removed.iter().map(Block::len).sum::<usize>();
+        self.move_held(at, &removed, now);
         removed
     }
 
@@ -51,6 +67,9 @@ impl Editor {
         let blocks = std::mem::take(&mut entry.blocks);
         entry.blocks = self.splice(range, blocks);
         std::mem::swap(&mut entry.selection, &mut self.selection);
+        if let Some(way) = &mut entry.way {
+            std::mem::swap(way, &mut self.way);
+        }
         self.pending = None;
         self.history.put(entry, back);
         true

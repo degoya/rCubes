@@ -235,6 +235,7 @@ impl Reader<'_> {
         self.finish();
         let shape = Shape {
             quote: around.quote,
+            mark: around.mark,
             ..Shape::default()
         };
         self.part(shape, false);
@@ -284,6 +285,9 @@ impl Reader<'_> {
         // Cells nobody wrote; the numbers of the rows left out are not asked for.
         let nobody = grid.places.iter().max().map_or(0, |last| last + 1);
         cells.resize(nobody.max(cells.len()), empty(1, 0, all, around.quote));
+        for cell in &mut cells {
+            cell.shape.mark = around.mark;
+        }
         let grid = Grid {
             columns,
             widths: widths(table, &grid, &cells),

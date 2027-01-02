@@ -9,7 +9,7 @@ A sound as a picture. A running one shows some seconds round the moment that pla
 It is drawn with the canvas of iced. A program that has no waveform need not build that, so it is a feature:
 
 ```toml
-rcubes = { version = "0.13", features = ["wave"] }
+rcubes = { version = "0.14", features = ["wave"] }
 ```
 
 ```rust
@@ -118,6 +118,7 @@ Both make a `Wave`.
 | `.marks(marks)` | Each `Mark` has a second, a colour and one to eight letters. A whole one shows no letters. |
 | `.span(Some(Span))` | A part that repeats. One that is off shows only its two ends. |
 | `.span_color(Rgb)` | Another colour for that part than the one of a warning |
+| `.beats_color(Rgb)`, `.cursor_color(Rgb)` | Other colours than that of the text for the lines of the beats and for the line where it plays |
 | `.parts(parts)` | Any number of `Part`s, each a thin bar with its own colour at the upper edge, such as loops that are stored. One that is `held` is twice as high. |
 | `.plain()` | One colour, not three |
 | `.mixed()` | One colour for each place, mixed from the three by how loud each is there |

@@ -478,13 +478,25 @@ impl<Message, R> Pane<'_, Message, R> {
     }
 
     /// Copies what is selected; whether there was something.
-    fn copy(&self, clipboard: &mut dyn Clipboard, plain: bool) -> bool {
-        let text = self.editor.rich.copy(plain);
-        let any = text.is_some();
-        if let Some(text) = text {
-            clipboard.write(clipboard::Kind::Standard, text);
-        }
-        any
+    fn copy(
+        &self,
+        clipboard: &mut dyn Clipboard,
+        plain: bool,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let rich = self.editor.rich;
+        let Some((text, document)) = rich.copy(plain).zip(rich.editor().chosen()) else {
+            return false;
+        };
+        clipboard.write(clipboard::Kind::Standard, text.clone());
+        let document = Box::new(document);
+        let event = Event::Copied {
+            document,
+            text,
+            plain,
+        };
+        self.send(event, shell);
+        true
     }
 
     /// What a key does here. Whether it was for the editor.
@@ -516,6 +528,8 @@ impl<Message, R> Pane<'_, Message, R> {
                     self.act(Action::Painter, shell);
                 } else {
                     state.leaves = true;
+                    // A program that leads the keyboard has its own use for it.
+                    return !matches!(self.editor.look.focus, crate::look::Focus::Program);
                 }
                 return true;
             }
@@ -556,10 +570,10 @@ impl<Message, R> Pane<'_, Message, R> {
         match input {
             Input::Act(action) => self.act(action, shell),
             Input::Copy | Input::CopyText => {
-                self.copy(clipboard, input == Input::CopyText);
+                self.copy(clipboard, input == Input::CopyText, shell);
             }
             Input::Cut => {
-                if self.copy(clipboard, false) {
+                if self.copy(clipboard, false, shell) {
                     self.act(Action::Delete(Move::Right), shell);
                 }
             }
@@ -574,6 +588,8 @@ impl<Message, R> Pane<'_, Message, R> {
                 };
                 self.act(action, shell);
             }
+            // Plain text has neither.
+            Input::Link | Input::Font if self.editor.rich.is_plain() => {}
             Input::Link => self.send(Event::Link, shell),
             Input::Font => self.send(Event::Font, shell),
             Input::Find => self.send(Event::Find, shell),
@@ -1068,7 +1084,12 @@ where
         let style = look.paint.style(theme, self.status(state, bounds, cursor));
         let laid = self.laid(bounds.size(), (style.link, style.ground));
         self.editor.rich.lay_out(laid);
-        self.paint(state, renderer, &style, bounds, viewport);
+        self.editor.rich.stands_at(self.page(bounds).position());
+        let [red, green, blue, _] = style.ground.into_rgba8();
+        let danger = Colors::of(theme).get(Role::Danger);
+        // fixed-colour: the ground of the look, as a colour of the theme
+        let danger = danger.readable(&[Rgb([red, green, blue])], TEXT).into();
+        self.paint(state, renderer, (&style, danger), bounds, viewport);
         match state.held {
             Some(Held::Size { grab, from, to }) => match grab {
                 Grab::Line(grip) => self.paint_line(renderer, &style, bounds, grip, to.x),
@@ -1090,10 +1111,6 @@ where
             .or_else(|| at_caret.then(|| self.link_of_caret(bounds)).flatten())
             .filter(|link| key_of(&link.target).is_none());
         if let Some(link) = link {
-            let [red, green, blue, _] = style.ground.into_rgba8();
-            let danger = Colors::of(theme).get(Role::Danger);
-            // fixed-colour: the ground of the look, as a colour of the theme
-            let danger = danger.readable(&[Rgb([red, green, blue])], TEXT).into();
             self.paint_hint(renderer, &style, danger, bounds, link);
         }
         let room = self.room(bounds);

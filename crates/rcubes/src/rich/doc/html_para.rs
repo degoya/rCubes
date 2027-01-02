@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use crate::rich::html::{Element, Named, Node, Tag, css, flow::LineHeight};
 
 use super::{
-    Color, Edges, Shape,
+    Color, Edges, Mark, Shape,
     html_in::Around,
     html_out::{LINE, align_of, classes},
     para::{LINES, Para, ROOM, Style, is_paper},
@@ -52,8 +52,8 @@ fn fill(out: &mut String, fill: Option<Color>) {
 }
 
 /// The start of the frame around the paragraphs of `para`.
-pub(super) fn open_box(out: &mut String, para: &Para) {
-    let _ = write!(out, "<div{} style=\"", classes(None));
+pub(super) fn open_box(out: &mut String, para: &Para, mark: Option<Mark>) {
+    let _ = write!(out, "<div{} style=\"", classes(mark, None));
     edges(out, para.edges);
     fill(out, para.fill);
     let side = if para.has_sides() { 6 } else { 0 };
@@ -62,7 +62,7 @@ pub(super) fn open_box(out: &mut String, para: &Para) {
 
 /// The start of a paragraph of `shape`; answers its end. An ordinary one is a `div`: it has no
 /// margins anywhere.
-pub(super) fn open(out: &mut String, shape: &Shape) -> &'static str {
+pub(super) fn open(out: &mut String, shape: &Shape, mark: Option<Mark>) -> &'static str {
     let para = &shape.para;
     let named = match para.style {
         Style::Title => Some(Named::Title),
@@ -94,7 +94,7 @@ pub(super) fn open(out: &mut String, shape: &Shape) -> &'static str {
     fill(&mut style, para.fill);
     style.push_str(align_of(shape.align));
     out.push_str(start);
-    out.push_str(&classes(named));
+    out.push_str(&classes(mark, named));
     if !style.is_empty() {
         let _ = write!(out, " style=\"{}\"", style.trim_end_matches(';'));
     }

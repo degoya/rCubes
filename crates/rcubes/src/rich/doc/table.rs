@@ -339,6 +339,11 @@ impl Grid {
                         (new.across, new.down) = (0, 0);
                     }
                 }
+                cell.shape.mark = if place == at {
+                    old.shape.mark
+                } else {
+                    out[at].as_ref().and_then(|first| first.shape.mark)
+                };
                 if place == at {
                     cell.shape.align = old.shape.align;
                     cell.append(&old);
@@ -348,6 +353,14 @@ impl Grid {
         }
         out.into_iter().flatten().collect()
     }
+}
+
+/// The mark every cell of `cells` has.
+#[cfg(feature = "html")]
+pub(super) fn one_mark(cells: &[Block]) -> Option<super::Mark> {
+    let mark = cells.first()?.shape.mark;
+    let mut seen = cells.iter().filter(|cell| !cell.is_covered());
+    mark.filter(|_| seen.all(|cell| cell.shape.mark == mark))
 }
 
 /// `cell` with nothing in it, over no other one: what stands for a cell that was not chosen.

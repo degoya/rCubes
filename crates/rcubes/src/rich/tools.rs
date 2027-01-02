@@ -67,7 +67,13 @@ pub fn tools<Message>(
     on_event: impl Fn(Event) -> Message,
 ) -> Vec<Tool<Message>> {
     let editor = rich.editor();
+    // Plain text takes no formats.
+    let takes = |event: &Event| {
+        let turns = matches!(event, Event::Act(Action::Undo | Action::Redo));
+        turns || !rich.is_plain()
+    };
     let tool = |icon, name: String, keys: &str, event: Option<Event>, on: Option<bool>| {
+        let event = event.filter(takes);
         let mut button = icon_button(icon, name, event.map(&on_event));
         if let Some(on) = on {
             button = button.on(on);
@@ -201,7 +207,8 @@ pub fn table_tools<Message>(
         columns: 3,
     };
     // A table in a cell there is not.
-    let insert = (!rich.editor().in_cell()).then(|| on_event(Event::Act(insert)));
+    let insert =
+        (!rich.editor().in_cell() && !rich.is_plain()).then(|| on_event(Event::Act(insert)));
     let change = |icon, name, what| {
         let event = table.map(|_| on_event(Event::Act(Action::Table(what))));
         icon_button(icon, name, event)

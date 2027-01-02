@@ -13,10 +13,10 @@ use std::fmt::Write as _;
 use crate::rich::{doc::Edges, html::Named};
 
 use super::{
-    Align, Block, Color, Document, Format, Kind, List, Para, Script, Shape, Style, html_para,
+    Align, Block, Color, Document, Format, Kind, List, Mark, Para, Script, Shape, Style, html_para,
     para::share_box,
     picture::{MARK, Picture},
-    table::Cell,
+    table::{Cell, one_mark},
 };
 
 /// The document's HTML, without a head.
@@ -61,17 +61,17 @@ pub fn to_html(doc: &Document) -> String {
                 close(&mut out, &mut lists, 0);
                 if shape.para.is_boxed() {
                     if framed.is_none() {
-                        html_para::open_box(&mut out, &shape.para);
+                        html_para::open_box(&mut out, &shape.para, shape.mark);
                     }
                     framed = Some(shape);
                 }
-                let end = html_para::open(&mut out, &shape);
+                let end = html_para::open(&mut out, &shape, shape.mark);
                 text(&mut out, block);
                 out.push_str(end);
             }
             Kind::Rule => {
                 close(&mut out, &mut lists, 0);
-                out.push_str("<hr>");
+                let _ = write!(out, "<hr{}>", classes(shape.mark, None));
             }
             Kind::Item { list, level } => {
                 let depth = usize::from(level) + 1;
@@ -103,6 +103,7 @@ pub fn to_html(doc: &Document) -> String {
                     last.align = shape.align;
                 }
                 out.push_str("<li");
+                out.push_str(&classes(shape.mark, None));
                 if shape.align == Align::Left && around != Align::Left {
                     out.push_str(" style=\"text-align:left\"");
                 }
@@ -113,12 +114,12 @@ pub fn to_html(doc: &Document) -> String {
                     ..shape.para
                 };
                 if para.is_boxed() {
-                    html_para::open_box(&mut out, &para);
+                    html_para::open_box(&mut out, &para, None);
                 }
                 let end = if para == Para::default() {
                     ""
                 } else {
-                    html_para::open(&mut out, &shape)
+                    html_para::open(&mut out, &shape, None)
                 };
                 text(&mut out, block);
                 out.push_str(end);
@@ -152,7 +153,8 @@ fn table_start(out: &mut String, cells: &[Block]) {
     let lined = seen().all(|cell| cell.edges == Edges::ALL);
     let _ = write!(
         out,
-        "<table border=\"{}\" cellspacing=\"0\" cellpadding=\"4\"",
+        "<table{} border=\"{}\" cellspacing=\"0\" cellpadding=\"4\"",
+        classes(one_mark(cells), None),
         u8::from(lined)
     );
     let columns = cells[0].cell().map_or(1, |cell| usize::from(cell.columns));
@@ -256,9 +258,13 @@ fn close(out: &mut String, lists: &mut Vec<Open>, depth: usize) {
     }
 }
 
-/// The class with the name of a paragraph's style.
-pub(super) fn classes(named: Option<Named>) -> String {
-    named.map_or_else(String::new, |named| format!(" class=\"{}\"", named.class()))
+/// The class with the mark of the program and the name of a paragraph's style.
+pub(super) fn classes(mark: Option<Mark>, named: Option<Named>) -> String {
+    match (mark.map(Mark::name), named.map(Named::class)) {
+        (None, None) => String::new(),
+        (Some(one), None) | (None, Some(one)) => format!(" class=\"{one}\""),
+        (Some(mark), Some(named)) => format!(" class=\"{mark} {named}\""),
+    }
 }
 
 /// The declaration of an alignment, none for the usual one.

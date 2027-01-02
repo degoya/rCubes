@@ -30,7 +30,7 @@ use iced_widget::graphics::text::Paragraph;
 use flow::{Flow, Sheet};
 use letters::ink;
 pub use letters::{colour, ink_on};
-pub use lines::Seen;
+pub use lines::Line;
 pub use link::LinkAt;
 use paragraph::{lay_out, set};
 pub use place::{Piece, Screen, Vertical};

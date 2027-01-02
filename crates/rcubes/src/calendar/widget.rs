@@ -9,6 +9,7 @@ use std::rc::Rc;
 use iced_core::keyboard::{self, Modifiers};
 use iced_core::layout::{self, Limits, Node};
 use iced_core::mouse;
+use iced_core::overlay;
 use iced_core::renderer::{self, Quad};
 use iced_core::text::Renderer;
 use iced_core::widget::operation::{Focusable, Scrollable, scrollable::AbsoluteOffset};
@@ -22,8 +23,9 @@ use iced_widget::scrollable;
 use super::agenda::{self, rows};
 use super::drag::Drag;
 use super::entry::{Entry, Slot};
+use super::led::Over;
 use super::page::{Page, Sizes};
-use super::picture::{Picture, Report, Told};
+use super::picture::{Picture, Pointer, Report, Told};
 use super::scene::{Scene, Spot, rect};
 use super::writing::Writing;
 use super::{Calendar, Chosen, Event, View, grid, month};
@@ -31,6 +33,7 @@ use crate::Element;
 use crate::access::{self, Info, Role};
 use crate::date::Day;
 use crate::focus::{Held as Holds, Spot as Seen, key};
+use crate::list::Scrolled;
 use crate::look::{self, Focus};
 use crate::text::Size as Step;
 use crate::theme::{Colors, Role as Paint};
@@ -58,6 +61,12 @@ pub(super) struct State<Key> {
     focused: bool,
     /// A click gave the focus, so it does not show.
     quiet: bool,
+    /// Where something is that is dragged from elsewhere.
+    pub over: Option<Over>,
+    /// How far the days were scrolled when what hangs there was laid out.
+    pub moved: Vector,
+    /// So many of the children are parts, and the others hang over them.
+    parts: usize,
 }
 
 impl<Key> Focusable for State<Key> {
@@ -75,22 +84,22 @@ impl<Key> Focusable for State<Key> {
 }
 
 /// One of the two parts, as it was laid out.
-struct Part<'a, R> {
-    scene: Rc<Scene>,
+pub(super) struct Part<'a, R> {
+    pub scene: Rc<Scene>,
     reports: Rc<RefCell<Vec<Report>>>,
     content: Element<'a, Told, R>,
 }
 
 pub(super) struct Frame<'a, Key, Message, R> {
-    calendar: Calendar<'a, Key, Message>,
-    look: look::Calendar,
+    pub(super) calendar: Calendar<'a, Key, Message, R>,
+    pub(super) look: look::Calendar,
     who: u64,
     /// The names with the strip, where there are hours, and what scrolls.
-    parts: Vec<Part<'a, R>>,
+    pub(super) parts: Vec<Part<'a, R>>,
 }
 
 impl<'a, Key, Message, R> Deref for Frame<'a, Key, Message, R> {
-    type Target = Calendar<'a, Key, Message>;
+    type Target = Calendar<'a, Key, Message, R>;
 
     fn deref(&self) -> &Self::Target {
         &self.calendar
@@ -98,7 +107,7 @@ impl<'a, Key, Message, R> Deref for Frame<'a, Key, Message, R> {
 }
 
 impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
-    fn new(calendar: Calendar<'a, Key, Message>) -> Self {
+    fn new(calendar: Calendar<'a, Key, Message, R>) -> Self {
         let look = calendar.look.clone();
         let who = calendar.id.as_ref();
         Self {
@@ -110,7 +119,7 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
     }
 
     fn takes_focus(&self) -> bool {
-        self.on_event.is_some() && !matches!(self.look.focus, Focus::Program)
+        self.on_event.is_some() && !self.is_led()
     }
 
     pub(super) fn say(&self, shell: &mut Shell<'_, Message>, event: Event<Key>) {
@@ -159,6 +168,10 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
     }
 
     pub(super) fn days(&self, state: &State<Key>) -> Vec<Day> {
+        if let (View::List, Some((first, last))) = (state.view, self.listed) {
+            let days = first.number()..=last.number();
+            return days.filter_map(Day::of_number).collect();
+        }
         let works = |day| (self.work)(day).hours.is_some();
         state.view.days(state.day, self.first, works)
     }
@@ -190,7 +203,8 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
     fn is_live(&self, state: &State<Key>) -> bool {
         match &state.writing {
             Some(Writing::New { slot, .. }) => {
-                state.view.has_hours() && state.chosen.slot() == Some(*slot)
+                let chosen = self.is_led() || state.chosen.slot() == Some(*slot);
+                state.view.has_hours() && chosen
             }
             Some(Writing::Name { key, .. }) => self.entry(key).is_some(),
             None => true,
@@ -230,6 +244,10 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
             }
             None => (None, None),
         };
+        let slot = match &state.writing {
+            Some(Writing::New { slot, .. }) => Some(*slot),
+            _ => state.chosen.slot(),
+        };
         with(&Page {
             sizes,
             texts: &*self.words,
@@ -245,7 +263,7 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
             entries: &shown,
             calendars: self.calendars,
             chosen: &chosen,
-            slot: state.chosen.slot(),
+            slot,
             typing,
             naming,
         })
@@ -272,12 +290,22 @@ impl<'a, Key: Clone + Eq + 'static, Message, R> Frame<'a, Key, Message, R> {
 
 /// Scrolls until a part is in sight, or to it, and hears how far it is scrolled.
 #[derive(Default)]
-struct Scroll {
+pub(super) struct Scroll {
     /// From where to where, and how much round it.
     to: Option<(f32, f32, f32)>,
     /// To there and nowhere else.
     jump: Option<f32>,
     moved: Vector,
+}
+
+impl Scroll {
+    /// To `at`, where there is such a place.
+    pub(super) fn to(at: Option<f32>) -> Self {
+        Self {
+            jump: at,
+            ..Self::default()
+        }
+    }
 }
 
 impl Operation for Scroll {
@@ -343,7 +371,14 @@ where
             reports: Rc::clone(&reports),
         });
         let content = if scrolls {
-            scrollable(picture).height(Length::Fill).into()
+            let mut scrolls = scrollable(picture).height(Length::Fill);
+            if let Some(id) = &self.scroll_id {
+                scrolls = scrolls.id(id.clone());
+            }
+            if self.on_scroll.is_some() {
+                scrolls = scrolls.on_scroll(told);
+            }
+            scrolls.into()
         } else {
             picture
         };
@@ -382,26 +417,15 @@ where
 
     /// Where what is chosen is in the part that scrolls.
     fn standing(&self, state: &State<Key>) -> Option<(usize, Rectangle)> {
-        let find = |scene: &Scene| match &state.chosen {
-            Chosen::Events(keys) => {
-                let lead = keys.first()?;
-                let at = self.shown(state).iter().position(|one| one.key == *lead)?;
-                scene.place(|spot| spot == Spot::Event(at))
-            }
-            _ => None,
-        };
-        let parts = self.parts.iter().enumerate();
-        let mut found = parts.filter_map(|(at, part)| Some((at, find(&part.scene)?)));
-        found.next().or_else(|| {
-            let slot = state.chosen.slot()?;
-            let last = self.parts.len().checked_sub(1)?;
-            let part = if slot.minutes.is_some() { last } else { 0 };
-            Some((part, self.slot_place(state, &slot)?))
-        })
+        let lead = state.chosen.events().first();
+        if let Some(found) = lead.and_then(|lead| self.event_place(state, lead)) {
+            return Some(found);
+        }
+        self.slot_part(state, &state.chosen.slot()?)
     }
 
     /// Scrolls what `scroll` says, and returns how far the part is scrolled then.
-    fn scroll(
+    pub(super) fn scroll(
         &mut self,
         trees: &mut [Tree],
         layout: Layout<'_>,
@@ -434,13 +458,16 @@ where
             chosen: self.chosen.clone(),
             keeps: false,
             drag: None,
-            writing: None,
+            writing: self.drafted(),
             reveals: false,
             fresh: true,
             modifiers: Modifiers::default(),
             stands: Point::ORIGIN,
             focused: false,
             quiet: false,
+            over: None,
+            moved: Vector::ZERO,
+            parts: 0,
         })
     }
 
@@ -460,6 +487,11 @@ where
         if state.chosen != self.chosen {
             state.chosen = self.chosen.clone();
             state.keeps = false;
+            // With the keys at the program the calendar goes where it leads.
+            state.reveals |= self.is_led() && state.drag.is_none();
+        }
+        if self.is_led() {
+            state.writing = self.drafted();
         }
         if !self.is_live(state) {
             state.writing = None;
@@ -477,8 +509,11 @@ where
         let state = tree.state.downcast_ref::<State<Key>>();
         let (parts, high) = self.parts(state, room, sizes);
         // Another kind of parts begins anew.
-        if tree.children.len() != parts.len() {
-            tree.children = parts.iter().map(|part| Tree::new(&part.content)).collect();
+        let state = tree.state.downcast_mut::<State<Key>>();
+        let old = std::mem::replace(&mut state.parts, parts.len());
+        if old != parts.len() {
+            let new = parts.iter().map(|part| Tree::new(&part.content));
+            tree.children.splice(..old, new);
         }
         for (tree, part) in tree.children.iter_mut().zip(&parts) {
             tree.diff(&part.content);
@@ -516,7 +551,7 @@ where
         if scroll.to.is_some() || scroll.jump.is_some() {
             self.scroll(&mut tree.children, Layout::new(&node), renderer, scroll);
         }
-        node
+        self.hang(tree, node, renderer)
     }
 
     fn operate(
@@ -526,6 +561,7 @@ where
         renderer: &R,
         operation: &mut dyn Operation,
     ) {
+        self.goes(tree, layout, renderer, operation);
         let bounds = layout.bounds();
         let state = tree.state.downcast_mut::<State<Key>>();
         if self.takes_focus() {
@@ -567,6 +603,12 @@ where
                 let content = part.content.as_widget_mut();
                 content.operate(tree, layout, renderer, operation);
             }
+            let parts = self.parts.len();
+            let children = tree.children.iter_mut().zip(layout.children()).skip(parts);
+            for ((_, element), (tree, layout)) in self.calendar.hung.iter_mut().zip(children) {
+                let element = element.as_widget_mut();
+                element.operate(tree, layout, renderer, operation);
+            }
         });
     }
 
@@ -581,6 +623,13 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        let parts = self.parts.len();
+        let children = tree.children.iter_mut().zip(layout.children()).skip(parts);
+        for ((_, element), (tree, layout)) in self.calendar.hung.iter_mut().zip(children) {
+            element.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
         let event = &*crate::focus::keypad::meant(event);
         let bounds = layout.bounds();
         let captured = shell.is_event_captured();
@@ -613,6 +662,10 @@ where
             shell.request_redraw_at(inside.redraw_request());
             said.push(told);
         }
+        self.watches(tree, event, layout, cursor, renderer, shell);
+        if self.slips(tree, layout, renderer) {
+            shell.invalidate_layout();
+        }
         let state = tree.state.downcast_mut::<State<Key>>();
         let mut changed = false;
         let is_press = matches!(
@@ -622,8 +675,10 @@ where
         );
         if is_press {
             let within = cursor.position_over(bounds);
-            let has = within.is_some_and(|at| viewport.contains(at)) && self.takes_focus();
-            if !has && state.writing.is_some() {
+            let within = within.is_some_and(|at| viewport.contains(at));
+            let has = within && self.takes_focus();
+            // With the keys at the program a press here says itself whether it is beside the title.
+            if !has && !(within && self.is_led()) && state.writing.is_some() {
                 self.finish(state, shell);
                 changed = true;
             }
@@ -643,7 +698,7 @@ where
                     Vector::ZERO
                 };
                 self.pointer(state, told, by, shell);
-                changed = true;
+                changed |= !matches!(told.what, Pointer::Scrolled(_));
             }
         }
         match event {
@@ -691,7 +746,7 @@ where
             _ => {}
         }
         let state = tree.state.downcast_mut::<State<Key>>();
-        if !state.focused && state.writing.is_some() {
+        if !state.focused && !self.is_led() && state.writing.is_some() {
             // The keys went elsewhere, as with Tab.
             self.finish(state, shell);
             changed = true;
@@ -715,7 +770,35 @@ where
             let content = part.content.as_widget();
             content.mouse_interaction(tree, layout, cursor, viewport, renderer)
         });
-        interactions.max().unwrap_or_default()
+        let hung = self
+            .hung
+            .iter()
+            .zip((tree.children.iter().zip(layout.children())).skip(self.parts.len()));
+        let hung = hung.map(|((_, element), (tree, layout))| {
+            let element = element.as_widget();
+            element.mouse_interaction(tree, layout, cursor, viewport, renderer)
+        });
+        interactions.chain(hung).max().unwrap_or_default()
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &R,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, R>> {
+        let parts = self.parts.len();
+        let children = tree.children.iter_mut().zip(layout.children()).skip(parts);
+        let hung = self.calendar.hung.iter_mut().zip(children);
+        let open: Vec<_> = hung
+            .filter_map(|((_, element), (tree, layout))| {
+                let element = element.as_widget_mut();
+                element.overlay(tree, layout, renderer, viewport, translation)
+            })
+            .collect();
+        (!open.is_empty()).then(|| overlay::Group::with_children(open).overlay())
     }
 
     fn draw(
@@ -732,6 +815,14 @@ where
         for ((part, tree), layout) in children {
             let content = part.content.as_widget();
             content.draw(tree, renderer, theme, style, layout, cursor, viewport);
+        }
+        let children = tree.children.iter().zip(layout.children());
+        let children = children.skip(self.parts.len());
+        for ((_, element), (tree, layout)) in self.hung.iter().zip(children) {
+            renderer.with_layer(*viewport, |renderer| {
+                let element = element.as_widget();
+                element.draw(tree, renderer, theme, style, layout, cursor, viewport);
+            });
         }
         let state = tree.state.downcast_ref::<State<Key>>();
         let Focus::Ring(ring) = self.look.focus else {
@@ -816,13 +907,13 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             for day in page.days {
                 let mut any = false;
                 let mut left = Vec::new();
-                for (at, row) in order.iter().enumerate() {
-                    let agenda::Row::Event(event, on) = *row else {
+                let begin = order.partition_point(|row| row.day() < *day);
+                let own = order[begin..].iter().take_while(|row| row.day() == *day);
+                for (at, row) in own.enumerate() {
+                    let at = begin + at;
+                    let agenda::Row::Event(event, _) = *row else {
                         continue;
                     };
-                    if on != *day {
-                        continue;
-                    }
                     any = true;
                     let entry = page.entries[event];
                     if hours && entry.is_bar() || strip && !entry.is_bar() {
@@ -896,13 +987,28 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
     }
 }
 
-impl<'a, Key, Message, R> From<Calendar<'a, Key, Message>> for Element<'a, Message, R>
+/// How far the part is scrolled, for the program.
+fn told(to: scrollable::Viewport) -> Told {
+    let what = Pointer::Scrolled(Scrolled {
+        offset: to.absolute_offset().y,
+        height: to.bounds().height,
+        total: to.content_bounds().height,
+    });
+    Told {
+        what,
+        at: Point::ORIGIN,
+        corner: Vector::ZERO,
+        sight: Rectangle::default(),
+    }
+}
+
+impl<'a, Key, Message, R> From<Calendar<'a, Key, Message, R>> for Element<'a, Message, R>
 where
     Key: Clone + Eq + 'static,
     Message: 'a,
     R: Renderer<Font = Font> + 'a,
 {
-    fn from(calendar: Calendar<'a, Key, Message>) -> Self {
+    fn from(calendar: Calendar<'a, Key, Message, R>) -> Self {
         Self::new(Frame::new(calendar))
     }
 }

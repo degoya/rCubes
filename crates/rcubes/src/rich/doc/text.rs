@@ -2,7 +2,10 @@
 
 use std::fmt::Write as _;
 
-use super::{Block, Document, Format, Kind, List, MAX_BLOCKS, Shape, clean, para::is_apart, split};
+use super::{
+    Block, Document, Format, Kind, List, MAX_BLOCKS, Picture, Shape, clean, clean_plain,
+    para::is_apart, split,
+};
 
 /// The text: `- ` and `1. ` before a list's items, two blanks per level, `> ` per quote.
 #[must_use]
@@ -15,6 +18,35 @@ pub fn to_text(doc: &Document) -> String {
 #[must_use]
 pub fn to_linked_text(doc: &Document) -> String {
     written(doc, &with_addresses)
+}
+
+/// The lines of `doc` as plain text to write on, each with the block it comes from: the cells of a row
+/// are parted by a tab, and a picture without words is not in them.
+#[must_use]
+pub fn to_plain_lines(doc: &Document) -> Vec<(usize, String)> {
+    let picture = |picture: &Picture| {
+        if picture.alt.is_empty() {
+            String::new()
+        } else {
+            picture.words()
+        }
+    };
+    let writing = Writing {
+        said: &with_addresses,
+        between: "\t",
+        picture: &picture,
+    };
+    lines(doc, &writing)
+}
+
+/// How the parts of a document are written.
+struct Writing<'a> {
+    /// The words of a block, its pictures in words already.
+    said: &'a dyn Fn(&Block) -> String,
+    /// What parts the cells of a row.
+    between: &'a str,
+    /// The words of a picture.
+    picture: &'a dyn Fn(&Picture) -> String,
 }
 
 /// The text of `block` with the address of each link behind its words, unless they are it.
@@ -40,8 +72,13 @@ fn with_addresses(block: &Block) -> String {
 }
 
 fn written(doc: &Document, said: &dyn Fn(&Block) -> String) -> String {
+    let writing = Writing {
+        said,
+        between: " | ",
+        picture: &Picture::words,
+    };
     let mut out = String::with_capacity(doc.size() + doc.blocks.len() * 4);
-    for (at, line) in lines(doc, said).into_iter().enumerate() {
+    for (at, (_, line)) in lines(doc, &writing).into_iter().enumerate() {
         if at > 0 {
             out.push('\n');
         }
@@ -50,25 +87,25 @@ fn written(doc: &Document, said: &dyn Fn(&Block) -> String) -> String {
     out
 }
 
-/// The lines of `doc`, its blocks' words as `said` says them.
-fn lines(doc: &Document, said: &dyn Fn(&Block) -> String) -> Vec<String> {
-    let mut out: Vec<String> = Vec::with_capacity(doc.blocks.len());
+/// The lines of `doc`, each with the block it comes from.
+fn lines(doc: &Document, writing: &Writing<'_>) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = Vec::with_capacity(doc.blocks.len());
     let mut counts: Vec<(List, u32)> = Vec::new();
     let mut quote = 0;
     let said = |block: &Block| {
         if block.has_picture() {
-            said(&block.in_words(&super::Picture::words))
+            (writing.said)(&block.in_words(writing.picture))
         } else {
-            said(block)
+            (writing.said)(block)
         }
     };
     let in_one = |block: &Block| said(block).replace('\n', " ");
     for (at, block) in doc.blocks.iter().enumerate() {
         // A row is a line, its cells parted.
         if block.cell().is_some_and(|cell| cell.column > 0)
-            && let Some(row) = out.last_mut()
+            && let Some((_, row)) = out.last_mut()
         {
-            row.push_str(" | ");
+            row.push_str(writing.between);
             row.push_str(&in_one(block));
             continue;
         }
@@ -83,7 +120,7 @@ fn lines(doc: &Document, said: &dyn Fn(&Block) -> String) -> Vec<String> {
             && !above.is_empty()
             && !block.is_empty()
         {
-            out.push(quoted.trim_end().to_owned());
+            out.push((at - 1, quoted.trim_end().to_owned()));
         }
         let mut first = quoted.clone();
         let mut next = quoted;
@@ -102,11 +139,11 @@ fn lines(doc: &Document, said: &dyn Fn(&Block) -> String) -> Vec<String> {
             counts.clear();
         }
         if block.is_rule() {
-            out.push(first + super::rule::DASHES);
+            out.push((at, first + super::rule::DASHES));
             continue;
         }
         if block.cell().is_some() {
-            out.push(first + &in_one(block));
+            out.push((at, first + &in_one(block)));
             continue;
         }
         let text = said(block);
@@ -118,7 +155,7 @@ fn lines(doc: &Document, said: &dyn Fn(&Block) -> String) -> Vec<String> {
             } else {
                 before
             };
-            out.push(format!("{before}{text}"));
+            out.push((at, format!("{before}{text}")));
         }
     }
     out
@@ -141,6 +178,12 @@ pub fn count(counts: &mut Vec<(List, u32)>, list: List, level: u8) -> u32 {
 #[must_use]
 pub fn from_text(text: &str, shape: Shape, format: &Format) -> Vec<Block> {
     blocks_of(&clean(text), shape, format)
+}
+
+/// `text` as the blocks of a plain text, one a line: a tab stays one.
+#[must_use]
+pub fn from_plain(text: &str) -> Vec<Block> {
+    blocks_of(&clean_plain(text), Shape::default(), &Format::default())
 }
 
 fn blocks_of(clean: &str, shape: Shape, format: &Format) -> Vec<Block> {

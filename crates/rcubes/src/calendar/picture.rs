@@ -23,6 +23,7 @@ use super::page::Sizes;
 use super::scene::{Face, Hit, Room, Scene, Shape, Spot, Step, Tint, Words, rect};
 use crate::access::{self, Info};
 use crate::clock::{self, Click};
+use crate::list::Scrolled;
 use crate::look;
 use crate::text::{Cut, shorten};
 
@@ -48,6 +49,8 @@ pub(super) enum Pointer {
     Edge(Option<bool>),
     Double(Hit),
     Menu(Hit),
+    /// What scrolls round the picture went to another place.
+    Scrolled(Scrolled),
 }
 
 /// The same, with where it was.

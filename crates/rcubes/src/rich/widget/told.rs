@@ -19,7 +19,7 @@ use crate::rich::doc::{
     table::Table,
 };
 use crate::rich::edit::{Pos, Selection};
-use crate::rich::view::{Look, Seen, Version};
+use crate::rich::view::{Line, Look, Version};
 
 /// What of a format is told.
 fn looks(format: &Format) -> Looks {
@@ -287,7 +287,7 @@ impl<Message, R> Pane<'_, Message, R> {
                     operation.custom(None, place, &mut letters);
                 };
             let besides = self.besides(block);
-            let mut tell = |line: Option<(usize, &Seen)>, from: usize, to: usize| {
+            let mut tell = |line: Option<(usize, &Line)>, from: usize, to: usize| {
                 for (bytes, format) in parts(&runs, from, to) {
                     let place = on_screen(line.map(|(_, line)| line.place_of(&bytes)));
                     let info = part(block, bytes.clone(), format);

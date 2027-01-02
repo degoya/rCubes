@@ -7,7 +7,7 @@ rCubes needs iced 0.14 and Rust 1.98 or later.
 ```toml
 [dependencies]
 iced = { version = "0.14", features = ["advanced"] }
-rcubes = "0.13"
+rcubes = "0.14"
 
 [dev-dependencies]
 rcubes-test = "0.12"

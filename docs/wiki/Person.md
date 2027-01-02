@@ -7,7 +7,7 @@ A round picture of a person. Without one, the first letters of the name stand on
 | ![Four names. Beside them two letters, a round sunset, two Cyrillic letters and the sign of a person](pictures/person-light.png) | ![The same in dark colours](pictures/person-dark.png) |
 
 ```toml
-rcubes = { version = "0.13", features = ["image"] }
+rcubes = { version = "0.14", features = ["image"] }
 ```
 
 ```rust

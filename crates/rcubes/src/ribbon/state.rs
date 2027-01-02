@@ -24,6 +24,15 @@ impl<T> Event<T> {
             _ => None,
         }
     }
+
+    /// The command whose menu or panel is to open, and the part of the ribbon that it stands in. Such an event
+    /// opens it once it is in [`State::update`].
+    pub fn opens(&self) -> Option<(&str, Bar)> {
+        match &self.0 {
+            Change::Menu(Some(at)) => Some((&at.name, at.bar.unwrap_or_default())),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -74,6 +74,10 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             return true;
         }
         self.choose(state, Chosen::Events(vec![key.clone()]), shell);
+        if self.is_led() {
+            self.say(shell, Event::Title(key));
+            return true;
+        }
         state.writing = Some(Writing::Name {
             key,
             text: entry.title.clone(),
@@ -84,6 +88,13 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
 
     /// Ends the writing and says what came of it, if anything did.
     pub(super) fn finish(&self, state: &mut State<Key>, shell: &mut Shell<'_, Message>) {
+        if self.is_led() {
+            // The program has the text, and ends it.
+            if state.writing.is_some() {
+                self.say(shell, Event::Leave);
+            }
+            return;
+        }
         match state.writing.take() {
             Some(Writing::New { slot, text }) => {
                 let title = text.trim().to_owned();
@@ -138,7 +149,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
     /// Whether a press belongs to the box that somebody writes in.
     pub(super) fn is_written_at(&self, state: &State<Key>, hit: &Hit) -> bool {
         match &state.writing {
-            Some(Writing::New { .. }) => super::drag::inside(state.chosen.slot(), hit),
+            Some(Writing::New { slot, .. }) => super::drag::inside(Some(*slot), hit),
             Some(Writing::Name { key, .. }) => {
                 let shown = self.shown(state);
                 let on = hit.spot.event().and_then(|at| shown.get(at));

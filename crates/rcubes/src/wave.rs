@@ -118,6 +118,8 @@ pub struct Wave<'a, Message> {
     marks: Vec<Mark>,
     span: Option<Span>,
     span_color: Option<Rgb>,
+    beats_color: Option<Rgb>,
+    cursor_color: Option<Rgb>,
     parts: Vec<Part>,
     plain: bool,
     mixed: bool,
@@ -160,6 +162,8 @@ fn wave<'a, Message>(
         marks: Vec::new(),
         span: None,
         span_color: None,
+        beats_color: None,
+        cursor_color: None,
         parts: Vec::new(),
         plain: false,
         mixed: false,
@@ -313,6 +317,22 @@ impl<'a, Message> Wave<'a, Message> {
     #[must_use]
     pub fn span_color(mut self, color: Rgb) -> Self {
         self.span_color = Some(color);
+        self
+    }
+
+    /// The colour of the lines of the beats instead of that of the text. It is moved towards black or white
+    /// until it can be seen.
+    #[must_use]
+    pub fn beats_color(mut self, color: Rgb) -> Self {
+        self.beats_color = Some(color);
+        self
+    }
+
+    /// The colour of the line where it plays instead of that of the text. It is moved towards black or white
+    /// until it can be seen.
+    #[must_use]
+    pub fn cursor_color(mut self, color: Rgb) -> Self {
+        self.cursor_color = Some(color);
         self
     }
 

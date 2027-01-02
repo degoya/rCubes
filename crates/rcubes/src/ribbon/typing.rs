@@ -136,6 +136,7 @@ impl Maker<'_> {
             shown: Default::default(),
             frame: Some(frame),
             own: Told::default(),
+            on_paste: None,
         };
         Element::new(Typed {
             content: input.into(),

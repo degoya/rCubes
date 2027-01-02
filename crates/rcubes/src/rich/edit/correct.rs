@@ -1,7 +1,11 @@
 //! One word put right: a suggestion taken, or what autocorrect does. Always an
 //! operation of its own, so one undo brings back what was typed.
 
-use super::{super::doc::MAX_TEXT, Block, Editor, Group, Pos, Selection, graphemes};
+use super::super::{
+    doc::{clean, clean_plain, mentions::key_of},
+    url,
+};
+use super::{super::doc::MAX_TEXT, Block, Editor, Format, Group, Pos, Selection, graphemes};
 
 /// A word of the document and where it stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +42,17 @@ impl Editor {
     /// `with` in the place of the word `spot`, in its format; the caret keeps its place in the
     /// text. `false`: the word is not there any more, it is that of a mention, or there is no room.
     pub fn correct(&mut self, spot: &Spot, with: &str) -> bool {
+        self.exchange(spot, with, None)
+    }
+
+    /// As [`correct`](Self::correct), with a format for what comes, such as a link, all in one operation.
+    /// `None` keeps that of the word. In plain text it has none.
+    pub fn exchange(&mut self, spot: &Spot, with: &str, format: Option<&Format>) -> bool {
+        let with = &*if self.is_plain() {
+            clean_plain(with)
+        } else {
+            clean(with)
+        };
         let gone = spot.word.len();
         if !self.has(spot) || self.size - gone + with.len() > MAX_TEXT {
             return false;
@@ -49,7 +64,19 @@ impl Editor {
         let block = self.block(from.block);
         let mut new = Block::new(block.shape);
         new.append(&block.slice(0..from.offset));
-        new.push(with, &block.format_at(from.offset + 1));
+        let own = || block.format_at(from.offset + 1);
+        let format = format
+            .filter(|_| !self.is_plain())
+            .cloned()
+            .map(|format| Format {
+                // No other link than one a person may set.
+                link: format.link.filter(|link| {
+                    key_of(link).is_some() || url::link(link).as_deref() == Some(&**link)
+                }),
+                picture: None,
+                ..format
+            });
+        new.push(with, &format.unwrap_or_else(own));
         new.append(&block.slice(to.offset..block.len()));
         let text = new.text().to_owned();
         let moved = |pos: Pos| {

@@ -40,6 +40,7 @@ pub struct Field<'a, Message> {
     pub(crate) value: Cow<'a, str>,
     pub(crate) placeholder: Cow<'a, str>,
     pub(crate) on_input: Option<Rc<dyn Fn(String) -> Message + 'a>>,
+    on_paste: Option<Rc<dyn Fn(String) -> Message + 'a>>,
     on_submit: Option<Message>,
     on_leave: Option<Message>,
     on_cancel: Option<Message>,
@@ -85,6 +86,7 @@ pub fn field<'a, Message>(
         value: value.into(),
         placeholder: Cow::Borrowed(""),
         on_input: None,
+        on_paste: None,
         on_submit: None,
         on_leave: None,
         on_cancel: None,
@@ -148,6 +150,14 @@ impl<'a, Message> Field<'a, Message> {
     #[must_use]
     pub fn on_input(mut self, on_input: impl Fn(String) -> Message + 'a) -> Self {
         self.on_input = Some(Rc::new(on_input));
+        self
+    }
+
+    /// What is sent with the whole text when something was pasted, with the keys or from the menu, in place of
+    /// [`on_input`](Self::on_input). So a program can take several addresses apart that came at once.
+    #[must_use]
+    pub fn on_paste(mut self, on_paste: impl Fn(String) -> Message + 'a) -> Self {
+        self.on_paste = Some(Rc::new(on_paste));
         self
     }
 
@@ -324,6 +334,7 @@ where
             value,
             placeholder,
             on_input,
+            on_paste,
             on_submit,
             on_leave,
             on_cancel,
@@ -399,12 +410,14 @@ where
             _ => status,
         };
         let typed = on_input.clone();
+        let pasted = on_paste.clone();
         let who = id.as_ref().map_or_else(|| key(&label.text), key);
         // The line takes the whole height, whatever size the program chose for its text.
         let line = LineHeight::Absolute((density.control() - 4.0).into());
         // no-label: the stop below has it
         let mut input = TextInput::new(&placeholder, &value)
             .on_input_maybe(typed.map(|on_input| move |text| on_input(text)))
+            .on_paste_maybe(pasted.map(|on_paste| move |text| on_paste(text)))
             // Never with on_leave, also when that is silent because the field is disabled.
             .on_submit_maybe(on_submit.filter(|_| on_leave.is_none()))
             .secure(secret)
@@ -465,6 +478,7 @@ where
             shown: Rc::clone(&shown),
             frame: None,
             own: edits,
+            on_paste,
         };
         // What the cross of a search sends, and Escape as long as there is something to empty.
         let emptied = on_input.as_ref().filter(|_| empties.is_some());

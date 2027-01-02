@@ -20,6 +20,9 @@ struct App {
     zoom: u16,
     asked: Vec<Event>,
     other: String,
+    /// The program leads the keyboard.
+    leads: bool,
+    waves: Vec<(usize, std::ops::Range<usize>)>,
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +41,16 @@ fn view(app: &App) -> Element<'_, Message> {
         .hint(|link| vec![(format!("Goes to {}", link.target), true)])
         .zoom(app.zoom)
         .height(200);
+    if app.leads {
+        let look = crate::look::Rich::new(crate::look::RichStyle::of);
+        all = all.look(look.focus(crate::look::Focus::Program));
+    }
+    if !app.waves.is_empty() {
+        all = all.waves(|at| {
+            let here = app.waves.iter().filter(|(block, _)| *block == at);
+            here.map(|(_, bytes)| bytes.clone()).collect()
+        });
+    }
     if !app.disabled {
         all = all.on_event(Message::Rich);
     }
@@ -1051,4 +1064,118 @@ fn measure() {
             times[50], times[95]
         );
     }
+}
+
+#[test]
+fn escape_goes_to_a_program_that_leads_the_keyboard() {
+    for leads in [false, true] {
+        let mut rig = rig("<div>a</div>").unused(|event| match event {
+            iced_core::Event::Keyboard(keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Escape),
+                ..
+            }) => Some(Message::Other("heard".into())),
+            _ => None,
+        });
+        rig.app.leads = leads;
+        rig.named(Named::Escape);
+        assert_eq!(rig.app.other, if leads { "heard" } else { "" });
+        // Another key is the editor's, and it still writes.
+        rig.write("b");
+        assert_eq!(text(&rig), "ba", "{leads}");
+    }
+}
+
+#[test]
+fn a_wavy_line_stands_under_the_words_the_program_names() {
+    let mut rig = rig("<div>one tw\u{f6} three</div><div>four</div>");
+    let (_, plain) = rig.picture(&Theme::Light, 1.0);
+    // The places of the dots that are others than without a line.
+    let mut drawn = |waves: &[(usize, std::ops::Range<usize>)]| -> Vec<Point> {
+        rig.app.waves = waves.to_vec();
+        let (size, now) = rig.picture(&Theme::Light, 1.0);
+        let pairs = plain.chunks(4).zip(now.chunks(4)).enumerate();
+        let others = pairs.filter(|(_, (before, now))| before != now);
+        let wide = size.width as usize;
+        let place = |at: usize| Point::new((at % wide) as f32, (at / wide) as f32);
+        others.map(|(at, _)| place(at)).collect()
+    };
+    let word = drawn(&[(0, 4..8)]);
+    assert!(word.len() > 10, "{}", word.len());
+    let both = drawn(&[(0, 4..8), (1, 0..4)]);
+    assert!(both.len() > word.len() + 10);
+    // What reaches out of the text or ends within a letter does no harm.
+    let torn = drawn(&[(0, 4..8), (1, 0..400), (0, 30..40), (7, 0..1)]);
+    assert_eq!(torn, both);
+    assert!(!drawn(&[(0, 4..7)]).is_empty());
+    // They stand below the word and nowhere else.
+    let (from, to) = (spot(&rig, 0, 4), spot(&rig, 0, 8));
+    for dot in word {
+        assert!(dot.x >= from.x - 2.0 && dot.x <= to.x + 1.0, "{dot:?}");
+        assert!(dot.y > from.y && dot.y < from.y + 15.0, "{dot:?}");
+    }
+    // It is no part of the text.
+    assert_eq!(text(&rig), "one tw\u{f6} three\nfour");
+    assert!(!rig.app.rich.editor().can_turn(true));
+}
+
+#[test]
+fn what_is_copied_is_told_with_the_document() {
+    let mut rig = rig("<div>a <b>b</b></div>");
+    command(&mut rig, "a");
+    command(&mut rig, "c");
+    let copied = |event: &Event| match event {
+        Event::Copied {
+            document,
+            text,
+            plain,
+        } => (document.to_html(), text.clone(), *plain),
+        other => panic!("{other:?}"),
+    };
+    let asked = std::mem::take(&mut rig.app.asked);
+    let all: Vec<_> = asked.iter().map(copied).collect();
+    assert_eq!(all, [("<div>a <b>b</b></div>".into(), "a b".into(), false)]);
+    command(&mut rig, "x");
+    assert_eq!(rig.app.asked.len(), 1);
+    assert_eq!(text(&rig), "");
+    // With nothing chosen nothing is told.
+    command(&mut rig, "c");
+    assert_eq!(rig.app.asked.len(), 1);
+}
+
+#[test]
+fn the_program_finds_a_place_of_the_text_in_the_window() {
+    for zoom in [100, 200] {
+        let lines = (0..40).map(|at| format!("<div>line {at}</div>"));
+        let mut rig = rig(&lines.collect::<String>());
+        rig.app.zoom = zoom;
+        rig.picture(&Theme::Light, 1.0);
+        let pos = Pos::new(1, 5);
+        let place = rig.app.rich.place(pos).expect("drawn");
+        // A click there hits it.
+        rig.click(Point::new(place.x + 1.0, place.center_y()));
+        assert_eq!(chosen(&rig).caret, pos, "{zoom}");
+        // The word of a line has its place, too.
+        let line = rig.app.rich.lines(1).swap_remove(0);
+        let word = rig.app.rich.in_window(line.place_of(&(5..6)));
+        let word = word.expect("drawn");
+        assert!((word.x - place.x).abs() < 1.5, "{word:?} {place:?}");
+        rig.app.rich.act(Action::Scroll(50.0));
+        rig.picture(&Theme::Light, 1.0);
+        assert!((rig.app.rich.scrolled() - 50.0).abs() < 0.1);
+        let now = rig.app.rich.place(pos).expect("drawn");
+        let moved = 50.0 * f32::from(zoom) / 100.0;
+        assert!((place.y - moved - now.y).abs() < 0.1, "{place:?} {now:?}");
+        assert!((rig.app.rich.zoomed() - f32::from(zoom) / 100.0).abs() < 0.01);
+    }
+}
+
+#[test]
+fn plain_text_asks_for_no_link_and_no_font() {
+    let mut rig = rig_of(Rich::from_plain("a").0);
+    command(&mut rig, "k");
+    command(&mut rig, "d");
+    command(&mut rig, "b");
+    rig.write("x");
+    assert!(rig.app.asked.is_empty());
+    assert_eq!(text(&rig), "xa");
 }

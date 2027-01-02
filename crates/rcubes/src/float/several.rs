@@ -183,6 +183,7 @@ where
         });
         let ticked = Rc::clone(&is_chosen);
         Self::new(Whole {
+            at_once: false,
             fonts: None,
             rows: Rows::default(),
             pictures: None,

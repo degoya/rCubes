@@ -101,6 +101,7 @@ impl Grid {
                 if let (Kind::Cell(look), Some(lines)) = (&mut shape.kind, lines) {
                     look.edges = lines;
                 }
+                shape.mark = None;
             }
             self.places[place] = new;
         }

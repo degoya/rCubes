@@ -15,14 +15,13 @@ use super::Kind;
 use super::said::said;
 use crate::Element;
 use crate::access::{self, Info};
-use crate::focus::Marked;
+use crate::focus::{Marked, Stop};
 use crate::icon::icon;
 use crate::input;
+use crate::look;
 use crate::text::muted;
 use crate::theme::{Colors, Density, RADIUS, Role, space};
 
-/// How wide the words get.
-const WIDEST: f32 = 360.0;
 /// The icon above an error.
 const SIGN: f32 = 32.0;
 /// Shorter than this nobody has to be told that something is loading.
@@ -45,6 +44,7 @@ pub struct Pane<'a, Message, Renderer = iced_widget::Renderer> {
     density: Density,
     placeholder: Option<Element<'a, Message, Renderer>>,
     after: Duration,
+    look: look::Pane,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -64,6 +64,7 @@ impl<'a, Message, R> Pane<'a, Message, R> {
             density: Density::default(),
             placeholder: None,
             after: AFTER,
+            look: look::Pane::default(),
         }
     }
 
@@ -108,6 +109,14 @@ impl<'a, Message, R> Pane<'a, Message, R> {
         self
     }
 
+    /// Draws the words and the button as the program does. The [`density`](Self::density) is then that of a
+    /// button without a look.
+    #[must_use]
+    pub fn look(mut self, look: look::Pane) -> Self {
+        self.look = look;
+        self
+    }
+
     /// What is seen while it is loading, in place of the grey rows: a [`spinner`](super::Ring), or
     /// some [`blank`]s that stand as the content will. It is only looked at: `access` and the
     /// keyboard do not go into it, the words of the pane are told.
@@ -134,12 +143,13 @@ where
     fn from(pane: Pane<'a, Message, R>) -> Self {
         if pane.stage != Stage::Loading {
             let kind = (pane.stage == Stage::Failed).then_some(Kind::Danger);
-            return middle(kind, pane.words, pane.reason, pane.button, pane.density);
+            let (words, reason, button) = (pane.words, pane.reason, pane.button);
+            return middle(kind, words, reason, button, pane.density, &pane.look);
         }
         let placeholder = pane.placeholder.unwrap_or_else(rows);
         let button = pane.button.map(|(words, message)| {
             let button = input::button(words, Some(message)).density(pane.density);
-            container(button)
+            container(pressed(button, &pane.look))
                 .padding(space::LARGE)
                 .center_x(Length::Fill)
         });
@@ -158,6 +168,25 @@ where
     }
 }
 
+/// The button of a pane in its look.
+fn pressed<'a, Message, R>(
+    button: input::Button<Message>,
+    look: &look::Pane,
+) -> Stop<'a, Message, R>
+where
+    Message: Clone + 'a,
+    R: text::Renderer<Font = Font> + 'a,
+{
+    let stop = match &look.button {
+        Some(own) => button.look((**own).clone()).stop(),
+        None => button.stop(),
+    };
+    match look.focus {
+        Some(focus) => stop.look(focus),
+        None => stop,
+    }
+}
+
 /// Words in the middle of a pane, with a sign, a reason and a button where there are some. In a pane
 /// that is too low all of it scrolls.
 pub(super) fn middle<'a, Message, R>(
@@ -166,19 +195,31 @@ pub(super) fn middle<'a, Message, R>(
     reason: Option<String>,
     button: Option<(Marked, Message)>,
     density: Density,
+    look: &look::Pane,
 ) -> Element<'a, Message, R>
 where
     Message: Clone + 'a,
     R: text::Renderer<Font = Font> + 'a,
 {
     let sentence = |words| {
-        iced_widget::text(words)
+        let words = iced_widget::text(words)
             .align_x(text::Alignment::Center)
-            .wrapping(Wrapping::WordOrGlyph)
+            .font_maybe(look.font)
+            .wrapping(Wrapping::WordOrGlyph);
+        match look.text {
+            Some(size) => words.size(size),
+            None => words,
+        }
+    };
+    let quiet = |words: iced_widget::Text<'a, Theme, R>| match look.color.clone() {
+        Some(color) => words.style(move |theme: &Theme| iced_widget::text::Style {
+            color: Some(color.style(theme, ())),
+        }),
+        None => words.style(muted),
     };
     let shown = sentence(words.clone());
     let shown: Element<'a, Message, R> = if kind.is_none() && reason.is_none() {
-        shown.style(muted).into()
+        quiet(shown).into()
     } else {
         let sign = kind.map(|kind| {
             icon(kind.icon(), SIGN).style(move |theme: &Theme| iced_widget::text::Style {
@@ -189,24 +230,23 @@ where
         Column::new()
             .push(sign)
             .push(shown)
-            .push(reason.map(|reason| sentence(reason).style(muted)))
+            .push(reason.map(|reason| quiet(sentence(reason))))
             .spacing(space::SMALL)
             .align_x(Alignment::Center)
             .into()
     };
     let button = button.map(|(words, message)| {
-        input::button(words, Some(message))
-            .kind(input::Kind::Main)
-            .density(density)
+        let button = input::button(words, Some(message));
+        pressed(button.kind(input::Kind::Main).density(density), look)
     });
     let inside = Column::new()
         .push(said(shown, access::Role::Status, words, reason, None))
         .push(button)
-        .spacing(space::MEDIUM)
+        .spacing(look.spacing)
         .align_x(Alignment::Center)
-        .max_width(WIDEST);
+        .max_width(look.widest);
     let inside = container(inside)
-        .padding(space::LARGE)
+        .padding(look.padding)
         .center_x(Length::Fill);
     container(scrollable(inside).width(Length::Fill))
         .center_y(Length::Fill)
@@ -572,6 +612,40 @@ mod tests {
             (rig.picture(&theme, 1.0), nodes(&mut rig))
         });
         assert!(own == bare);
+    }
+
+    #[test]
+    fn a_program_draws_it_its_own_way() {
+        let view = |keys: &Option<look::Focus>| -> rcubes_test::Element<'_, ()> {
+            let small = look::Button::new(iced_widget::button::text).text(11);
+            let mut own = look::Pane::default().text(30).words(600.0).button(small);
+            if let Some(keys) = keys {
+                own = own.focus(*keys);
+            }
+            let button = Marked::parse("&Write");
+            Window::new(Pane::empty("No mail").button(button, ()).look(own)).into()
+        };
+        let update = |_: &mut Option<look::Focus>, ()| Task::none();
+        let place = |rig: &mut Rig<_, ()>, words: &str| {
+            let all = rig.texts();
+            let found = all.into_iter().find(|(text, _)| text == words);
+            found.expect("the words").1
+        };
+        let mut rig = Rig::new(None, view, update, (400.0, 300.0));
+        let (words, button) = (place(&mut rig, "No mail"), place(&mut rig, "Write"));
+        assert!(
+            words.height > 30.0 && button.height < 20.0,
+            "{words:?} {button:?}"
+        );
+        let focused = |rig: &mut Rig<_, ()>| {
+            rig.named(Named::Tab);
+            let all: Vec<Node> = rig.result(access::tree()).unwrap_or_default();
+            all.iter().any(|node| node.focused)
+        };
+        assert!(focused(&mut rig));
+        let program = Some(look::Focus::Program);
+        let mut rig = Rig::new(program, view, update, (400.0, 300.0));
+        assert!(!focused(&mut rig), "the program has the keyboard");
     }
 
     #[test]

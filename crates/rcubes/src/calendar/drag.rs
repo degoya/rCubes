@@ -185,6 +185,9 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
         match told.what {
             Pointer::Press(hit) => {
                 if self.is_written_at(state, &hit) {
+                    if self.is_led() {
+                        self.say(shell, Event::Field { double: false });
+                    }
                     return;
                 }
                 self.finish(state, shell);
@@ -192,11 +195,17 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             }
             Pointer::Double(hit) => {
                 state.drag = None;
-                if self.is_written_at(state, &hit)
-                    && let Some(Writing::New { slot, text }) = state.writing.take()
-                {
-                    self.say(shell, Event::New { slot, title: text });
-                    return;
+                if self.is_written_at(state, &hit) {
+                    if let Some(Writing::New { slot, text }) = &state.writing {
+                        let (slot, title) = (*slot, text.clone());
+                        state.writing = None;
+                        self.say(shell, Event::New { slot, title });
+                        return;
+                    }
+                    if self.is_led() {
+                        self.say(shell, Event::Field { double: true });
+                        return;
+                    }
                 }
                 self.finish(state, shell);
                 if let Spot::Name(day) | Spot::Rest(day) = hit.spot {
@@ -228,6 +237,11 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             Pointer::Drag(hit) => self.drag(state, &hit, shell),
             Pointer::Release => self.release(state, window, shell),
             Pointer::Lost => state.drag = None,
+            Pointer::Scrolled(to) => {
+                if let Some(on_scroll) = &self.on_scroll {
+                    shell.publish(on_scroll(to));
+                }
+            }
             Pointer::Edge(side) => {
                 let moves = |drag: &&mut Drag<Key>| drag.kind == Kind::Move;
                 if let Some(drag) = state.drag.as_mut().filter(moves) {

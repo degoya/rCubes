@@ -16,7 +16,7 @@ use crate::rich::doc::{
 use crate::rich::edit::{Pos, Selection};
 use crate::rich::view::Grip;
 use crate::rich::view::{
-    MARK_GAP, QUOTE_INDENT, Row, SMALLER, View, colour, ink_on, is_raised, rise,
+    MARK_GAP, Piece, QUOTE_INDENT, Row, SMALLER, View, colour, ink_on, is_raised, rise,
 };
 
 /// Whether a line goes below it. A mention has the colour of a link and its sign.
@@ -65,7 +65,7 @@ where
         &self,
         state: &State,
         renderer: &mut R,
-        style: &RichStyle,
+        (style, danger): (&RichStyle, Color),
         bounds: Rectangle,
         viewport: &Rectangle,
     ) {
@@ -89,6 +89,35 @@ where
             let scale = 1.0 / zoom;
             let (page, clip) = (page * scale, clip * scale);
             self.paint_text(renderer, style, (page, clip), focus.is_some(), caret);
+            self.paint_waves(renderer, (page, clip), danger);
+        });
+    }
+
+    /// The wavy lines under words that the program says.
+    fn paint_waves(&self, renderer: &mut R, (page, clip): (Rectangle, Rectangle), color: Color) {
+        let Some(waves) = &self.editor.waves else {
+            return;
+        };
+        let view = self.editor.rich.view();
+        let blocks = self.editor.rich.document().blocks();
+        let shift = Vector::new(page.x, page.y - view.scroll);
+        renderer.with_layer(clip, |renderer| {
+            for at in view.seen() {
+                let (Some(row), Some(block)) = (view.rows().get(at), blocks.get(at)) else {
+                    continue;
+                };
+                for wave in waves(at) {
+                    // What was found in another text may reach too far.
+                    let to = wave.end.min(block.len());
+                    if block.is_covered() || wave.start >= to {
+                        continue;
+                    }
+                    let (first, last) = (view.scroll, view.scroll + page.height);
+                    for piece in row.pieces(wave.start, to, first, last) {
+                        wavy(renderer, piece, shift, clip, color);
+                    }
+                }
+            }
         });
     }
 
@@ -533,4 +562,29 @@ fn chosen(selection: &Selection, at: usize, block: &Block) -> Option<(usize, usi
         block.len()
     };
     Some((from, to))
+}
+
+/// A small wave under a word: two dots up, two dots down, as no line of the text itself looks.
+fn wavy<R: renderer::Renderer>(
+    renderer: &mut R,
+    piece: Piece,
+    shift: Vector,
+    clip: Rectangle,
+    color: Color,
+) {
+    let (left, right) = (piece.bounds.x, piece.bounds.x + piece.bounds.width);
+    let mut x = left;
+    let mut up = false;
+    while x < right {
+        let dash = Rectangle {
+            x,
+            // On a whole dot, however far the text is scrolled.
+            y: (piece.baseline + shift.y).round() - shift.y + if up { 2.0 } else { 3.0 },
+            width: 2.0_f32.min(right - x),
+            height: 1.0,
+        };
+        fill(renderer, dash + shift, clip, color);
+        x += 2.0;
+        up = !up;
+    }
 }

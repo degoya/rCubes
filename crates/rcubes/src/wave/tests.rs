@@ -5,7 +5,7 @@ use iced_runtime::Task;
 use iced_widget::{column, container};
 use rcubes_test::{Element, Rig};
 
-use super::{Beats, Hold, Mark, Part, Peaks, Pin, Span, running, whole};
+use super::{Beats, Hold, Mark, Part, Peaks, Pin, Span, Wave, running, whole};
 use crate::focus::Window;
 use crate::input::{Grip, Hand};
 use crate::theme::{Colors, Rgb, Role};
@@ -593,6 +593,38 @@ fn a_span_has_its_own_colour_and_beats_come_from_a_function() {
         })
     });
     assert_ne!(asked[2], ground(), "a line where nothing sounds");
+}
+
+#[test]
+fn the_beats_and_the_playing_line_have_their_own_colours() {
+    fn beats(wave: Wave<'static, ()>) -> Wave<'static, ()> {
+        wave.height(200.0).beats_from(|_| vec![(2.0, false)])
+    }
+    let red = RED.readable(&[ground()], 3.0);
+    let (usual, own) = (heights(beats), heights(|wave| beats(wave).beats_color(RED)));
+    // The line stands between two columns of dots, so half of it is the ground.
+    let is_red = |Rgb([red, green, _]): Rgb| red > green + 30;
+    assert!(is_red(own[2]) && !is_red(usual[2]));
+    assert_eq!(own[100], usual[100], "only the line");
+    // The line where it plays stands in the middle; the pin of nobody is in its way.
+    let middle = |own: bool| {
+        fn view((peaks, own): &(Peaks, bool)) -> Element<'_, ()> {
+            let wave = running("Near", peaks, 4.0).height(200.0);
+            let wave = if *own { wave.cursor_color(RED) } else { wave };
+            container(wave).into()
+        }
+        let app = (loud_once(), own);
+        let mut rig = Rig::new(app, view, |_, ()| Task::none(), (400.0, 200.0));
+        let (size, dots) = rig.picture(&Theme::Dark, 1.0);
+        let dots = dots.chunks(4).enumerate();
+        let reds = dots.filter(|(_, dot)| dot[..3] == red.0);
+        reds.map(|(at, _)| at % size.width as usize)
+            .collect::<Vec<_>>()
+    };
+    assert!(middle(false).is_empty());
+    let drawn = middle(true);
+    assert_eq!(drawn.len(), 400);
+    assert!(drawn.iter().all(|x| (199..=200).contains(x)));
 }
 
 #[derive(Default)]

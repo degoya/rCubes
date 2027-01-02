@@ -15,6 +15,7 @@ mod drag;
 mod entry;
 mod grid;
 mod keys;
+mod led;
 mod lines;
 mod month;
 mod page;
@@ -27,11 +28,14 @@ mod writing;
 
 pub use days::View;
 pub use entry::{Chosen, Entry, Held, Moment, Slot};
+pub use led::{Draft, reveal};
 
 use iced_core::widget::Id;
 use iced_core::{Point, Rectangle};
 
+use crate::Element;
 use crate::date::{Day, WeekRule, Weekday};
+use crate::list::Scrolled;
 use crate::look;
 use crate::theme::{Density, Rgb};
 use crate::time::Time;
@@ -229,10 +233,32 @@ pub enum Event<Key> {
         /// Where the menu belongs, in the window.
         at: Point,
     },
+    /// The title of this event is to be written: a second click on the event that is chosen. Only a program
+    /// that has the keys itself hears it, see [`Calendar::writing`].
+    Title(Key),
+    /// A click into the title that the program [writes](Calendar::writing). A double click into that of a new
+    /// event is [`New`](Self::New).
+    Field {
+        /// The second click of two.
+        double: bool,
+    },
+    /// A click beside the title that the program [writes](Calendar::writing), so the writing ends.
+    Leave,
+    /// What is dragged from elsewhere is here now, see [`Calendar::carried`].
+    Over {
+        /// The day.
+        day: Day,
+        /// The minute of the day, or none over whole days.
+        minute: Option<u32>,
+        /// The number of the calendar, where each has its own columns.
+        calendar: Option<usize>,
+    },
+    /// What is dragged from elsewhere is over no day any more.
+    Away,
 }
 
 /// Events over their days, made by [`calendar`].
-pub struct Calendar<'a, Key, Message> {
+pub struct Calendar<'a, Key, Message, Renderer = iced_widget::Renderer> {
     label: String,
     view: View,
     day: Day,
@@ -252,6 +278,12 @@ pub struct Calendar<'a, Key, Message> {
     id: Option<Id>,
     density: Density,
     look: Option<look::Calendar>,
+    draft: Option<Draft<Key>>,
+    listed: Option<(Day, Day)>,
+    carried: Option<u32>,
+    scroll_id: Option<Id>,
+    on_scroll: Option<Box<dyn Fn(Scrolled) -> Message + 'a>>,
+    hung: Vec<(Target<Key>, Element<'a, Message, Renderer>)>,
 }
 
 /// The events of the days that `view` shows with `day`. `now` marks today and has its line in the hours.
@@ -274,14 +306,14 @@ pub struct Calendar<'a, Key, Message> {
 ///
 /// Until something else is said, a week begins on Monday and is worked from Monday to Friday, 8:00 to
 /// 17:00.
-pub fn calendar<'a, Key, Message>(
+pub fn calendar<'a, Key, Message, Renderer>(
     label: impl Into<String>,
     view: View,
     day: Day,
     now: Moment,
     entries: &'a [Entry<Key>],
     words: impl Words + 'a,
-) -> Calendar<'a, Key, Message> {
+) -> Calendar<'a, Key, Message, Renderer> {
     Calendar {
         label: label.into(),
         view,
@@ -302,6 +334,12 @@ pub fn calendar<'a, Key, Message>(
         id: None,
         density: Density::default(),
         look: None,
+        draft: None,
+        listed: None,
+        carried: None,
+        scroll_id: None,
+        on_scroll: None,
+        hung: Vec::new(),
     }
 }
 
@@ -314,7 +352,7 @@ fn usual_work(day: Day) -> Work {
     }
 }
 
-impl<'a, Key, Message> Calendar<'a, Key, Message> {
+impl<'a, Key, Message, Renderer> Calendar<'a, Key, Message, Renderer> {
     /// What is sent when somebody does something.
     #[must_use]
     pub fn on_event(mut self, on_event: impl Fn(Event<Key>) -> Message + 'a) -> Self {
@@ -398,6 +436,64 @@ impl<'a, Key, Message> Calendar<'a, Key, Message> {
     #[must_use]
     pub fn look(mut self, look: look::Calendar) -> Self {
         self.look = Some(look);
+        self
+    }
+
+    /// The title that is written now, in chosen hours or in an event, with the caret behind it. That is for a
+    /// program that has the keys itself, [`look::Focus::Program`]: it keeps the text and adds each letter,
+    /// and [`Event::Title`], [`Event::Field`] and [`Event::Leave`] say what the pointer does with it. Else
+    /// the calendar writes by itself, and this does nothing.
+    #[must_use]
+    pub fn writing(mut self, draft: Option<Draft<Key>>) -> Self {
+        self.draft = draft;
+        self
+    }
+
+    /// The list shows these days, both included, instead of a month: such as what a search found over years.
+    /// Page Up and Page Down ask for the day a month on as ever.
+    #[must_use]
+    pub fn listed(mut self, first: Day, last: Day) -> Self {
+        self.listed = Some((first, last));
+        self
+    }
+
+    /// The program drags something from elsewhere, such as a task, and it may become an event here:
+    /// [`Event::Over`] and [`Event::Away`] say where it is, in steps of so many minutes. Show there what
+    /// letting go will do, such as with an event among the others. `None` when nothing is dragged.
+    #[must_use]
+    pub fn carried(mut self, step: Option<u32>) -> Self {
+        self.carried = step;
+        self
+    }
+
+    /// Lays an element of the program over a place, as large as that: an empty one with a
+    /// [`Popover`](crate::float::Popover) or a [menu](crate::float::Menu) that opens there, also when a
+    /// key or a command opens it. It goes along when the days scroll, and stays at the edge when its place
+    /// goes out of sight. An event that has no room has the place of "3 more". What the calendar does not
+    /// show at all has its upper left corner.
+    #[must_use]
+    pub fn hang(
+        mut self,
+        at: Target<Key>,
+        element: impl Into<Element<'a, Message, Renderer>>,
+    ) -> Self {
+        self.hung.push((at, element.into()));
+        self
+    }
+
+    /// Names what scrolls, for an operation of iced. [`reveal`] leads to a day or an hour and takes the
+    /// [`id`](Self::id) of the calendar.
+    #[must_use]
+    pub fn scroll_id(mut self, id: impl Into<Id>) -> Self {
+        self.scroll_id = Some(id.into());
+        self
+    }
+
+    /// Tells how far the hours or the list are scrolled, first when they are there and whenever that is another
+    /// place or height.
+    #[must_use]
+    pub fn on_scroll(mut self, on_scroll: impl Fn(Scrolled) -> Message + 'a) -> Self {
+        self.on_scroll = Some(Box::new(on_scroll));
         self
     }
 }

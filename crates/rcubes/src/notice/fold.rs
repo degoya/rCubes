@@ -10,6 +10,7 @@ use super::pane::middle;
 use super::said::said;
 use crate::focus::{Marked, Stop};
 use crate::icon::{Icon, labelled};
+use crate::look;
 use crate::text::{Size, shortened};
 use crate::theme::{Colors, Density, RADIUS, Role, space};
 use crate::{Element, access};
@@ -57,7 +58,14 @@ where
     Message: Clone + 'a,
     R: text::Renderer<Font = Font> + 'a,
 {
-    middle(None, words.into(), None, button, density)
+    middle(
+        None,
+        words.into(),
+        None,
+        button,
+        density,
+        &look::Pane::default(),
+    )
 }
 
 /// A header that opens and closes what belongs to it. The program keeps whether it is open and

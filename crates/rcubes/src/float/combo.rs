@@ -15,6 +15,7 @@ use iced_core::{
 };
 use iced_widget::{Space, text::Style};
 
+use super::at::At;
 use super::keys::next;
 use super::open::{Open, Pictured, Shape, Typed};
 use super::over::over;
@@ -50,6 +51,7 @@ pub struct Combo<'a, T: Clone, Message, Renderer = iced_widget::Renderer> {
     fonts: Option<Fonts<'a, T>>,
     rows: Rows<'a, T>,
     pictures: Option<(Size, Make<'a, T, Renderer>)>,
+    at: Option<Element<'a, Infallible, Renderer>>,
 }
 
 /// The picture of a value, if it has one.
@@ -99,6 +101,7 @@ impl<'a, T: Clone, Message, Renderer> Combo<'a, T, Message, Renderer> {
             fonts: None,
             rows: Rows::default(),
             pictures: None,
+            at: None,
         }
     }
 
@@ -170,6 +173,21 @@ impl<'a, T: Clone, Message, Renderer> Combo<'a, T, Message, Renderer> {
         self
     }
 
+    /// Stands at this element of the program, such as a tile with a picture, and not in a field. A click, Enter,
+    /// Space, the arrows up and down or F4 open the field below the element, with the whole list and the keyboard
+    /// in it. When that closes, the keyboard is back at the element.
+    ///
+    /// The element shows what is chosen, and the field only what is typed. So give a
+    /// [`placeholder`](Self::placeholder) that says what to do there. The [`width`](Self::width) is that of the
+    /// field: a number, but at least that of the element, and without one just that.
+    ///
+    /// The element sends nothing itself.
+    #[must_use]
+    pub fn at(mut self, element: impl Into<Element<'a, Infallible, Renderer>>) -> Self {
+        self.at = Some(element.into());
+        self
+    }
+
     /// Writes each value in the list in a font of its own.
     pub(crate) fn fonts(mut self, fonts: impl Fn(&T) -> Option<Font> + 'a) -> Self {
         self.fonts = Some(Box::new(fonts));
@@ -211,70 +229,120 @@ where
     Message: Clone + 'a,
     R: Renderer<Font = Font> + 'a,
 {
-    fn from(combo: Combo<'a, T, Message, R>) -> Self {
-        let value = combo.chosen.as_ref().map(ToString::to_string);
-        let value = value.unwrap_or_default();
-        let shows = if value.is_empty() || combo.look.eager {
-            combo.placeholder
-        } else {
-            // Whoever is about to type still sees what is chosen.
-            value.clone()
-        };
-        let typing = Typing {
-            input: None,
-            value: value.clone(),
-            given: None,
-            placeholder: shows,
-            enabled: combo.enabled,
-            width: combo.width,
-            id: combo.id.clone(),
-            look: combo.look.field.clone(),
-            arrow: combo.look.room(),
-            short: false,
-            says: PhantomData,
-        };
-        let live = Rc::<Live>::default();
-        let mut content = Stop::field(typing, combo.label.text)
-            .role(Role::Select)
-            .value(value.clone())
-            .live(Some(Rc::clone(&live)))
-            .letter(combo.label.letter)
-            .enabled(combo.enabled)
-            .look(combo.look.field.focus);
-        if let Some(description) = combo.description {
-            content = content.description(description);
+    fn from(mut combo: Combo<'a, T, Message, R>) -> Self {
+        if let Some(element) = combo.at.take() {
+            return at_element(combo, element);
         }
-        if let Some(id) = combo.id {
-            content = content.id(id);
-        }
-        let (on_select, chosen) = (combo.on_select, combo.chosen);
-        let options = Rc::new(combo.options);
+        Self::new(whole(combo, false))
+    }
+}
+
+/// The element, with the field that opens there.
+fn at_element<'a, T, Message, R>(
+    mut combo: Combo<'a, T, Message, R>,
+    element: Element<'a, Infallible, R>,
+) -> Element<'a, Message, R>
+where
+    T: ToString + Clone + PartialEq + 'a,
+    Message: Clone + 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    let element = element.map(|never| match never {});
+    let value = combo.chosen.as_ref().map(ToString::to_string);
+    let mut face = Stop::button(
+        element,
+        combo.label.text.clone(),
+        combo.enabled.then_some(()),
+    )
+    .role(Role::Select)
+    .value(value.unwrap_or_default())
+    .letter(combo.label.letter.take())
+    .look(combo.look.field.focus);
+    if let Some(description) = combo.description.take() {
+        face = face.description(description);
+    }
+    if let Some(id) = combo.id.take() {
+        face = face.id(id);
+    }
+    let (width, gap) = (combo.width, combo.look.gap);
+    combo.width = Length::Fill;
+    Element::new(At::new(face, Element::new(whole(combo, true)), width, gap))
+}
+
+/// The field with its list. One that opens at an element has its list from the start, and shows nothing but what is
+/// typed.
+fn whole<'a, T, Message, R>(
+    combo: Combo<'a, T, Message, R>,
+    at_once: bool,
+) -> Whole<'a, T, Message, R>
+where
+    T: ToString + Clone + PartialEq + 'a,
+    Message: Clone + 'a,
+    R: Renderer<Font = Font> + 'a,
+{
+    let value = combo.chosen.as_ref().filter(|_| !at_once);
+    let value = value.map(ToString::to_string).unwrap_or_default();
+    let shows = if value.is_empty() || combo.look.eager {
+        combo.placeholder
+    } else {
+        // Whoever is about to type still sees what is chosen.
+        value.clone()
+    };
+    let typing = Typing {
+        input: None,
+        value: value.clone(),
+        given: None,
+        placeholder: shows,
+        enabled: combo.enabled,
+        width: combo.width,
+        id: combo.id.clone(),
+        look: combo.look.field.clone(),
+        arrow: if at_once { 0.0 } else { combo.look.room() },
+        short: false,
+        says: PhantomData,
+    };
+    let live = Rc::<Live>::default();
+    let mut content = Stop::field(typing, combo.label.text)
+        .role(Role::Select)
+        .value(value.clone())
+        .live(Some(Rc::clone(&live)))
+        .letter(combo.label.letter)
+        .enabled(combo.enabled)
+        .look(combo.look.field.focus);
+    if let Some(description) = combo.description {
+        content = content.description(description);
+    }
+    if let Some(id) = combo.id {
+        content = content.id(id);
+    }
+    let (on_select, chosen) = (combo.on_select, combo.chosen);
+    let options = Rc::new(combo.options);
+    let of = Rc::clone(&options);
+    let pictures = combo.pictures.map(|(size, make)| {
         let of = Rc::clone(&options);
-        let pictures = combo.pictures.map(|(size, make)| {
-            let of = Rc::clone(&options);
-            let pictures = Pictures::new(move |number, _| {
-                let option = usize::try_from(number).ok().and_then(|at| of.get(at));
-                option
-                    .and_then(&make)
-                    .unwrap_or_else(|| Space::new().into())
-            });
-            (size, pictures)
+        let pictures = Pictures::new(move |number, _| {
+            let option = usize::try_from(number).ok().and_then(|at| of.get(at));
+            option
+                .and_then(&make)
+                .unwrap_or_else(|| Space::new().into())
         });
-        Self::new(Whole {
-            content,
-            sign: combo.look.signs.then(|| arrow(&combo.look.arrow)),
-            options,
-            is_chosen: Box::new(move |option| chosen.as_ref() == Some(option)),
-            value,
-            live,
-            stays: false,
-            select: Box::new(move |at| on_select(of[at].clone())),
-            empty: combo.empty,
-            look: combo.look,
-            fonts: combo.fonts,
-            rows: combo.rows,
-            pictures,
-        })
+        (size, pictures)
+    });
+    Whole {
+        at_once,
+        content,
+        sign: (combo.look.signs && !at_once).then(|| arrow(&combo.look.arrow)),
+        options,
+        is_chosen: Box::new(move |option| chosen.as_ref() == Some(option)),
+        value,
+        live,
+        stays: false,
+        select: Box::new(move |at| on_select(of[at].clone())),
+        empty: combo.empty,
+        look: combo.look,
+        fonts: combo.fonts,
+        rows: combo.rows,
+        pictures,
     }
 }
 
@@ -300,6 +368,8 @@ pub(super) struct Whole<'a, T: Clone, Message, R> {
     /// What the closed field holds, in words.
     pub value: String,
     pub live: Rc<Live>,
+    /// The list opens as soon as the keyboard comes.
+    pub at_once: bool,
     /// The list stays open for the next one, and each has a tick.
     pub stays: bool,
     /// Sends an option, by its number.
@@ -443,6 +513,11 @@ where
         }
         text_of(tree).typed = typed;
     }
+}
+
+/// Whether the list of this field is open.
+pub(super) fn list_is_open(tree: &Tree) -> bool {
+    tree.state.downcast_ref::<Kept>().list.open
 }
 
 /// Whether the keyboard is on a row of the list, so that the field above has only the letters.
@@ -697,7 +772,7 @@ where
         } else if fresh
             || !was_open
                 && (press
-                    || self.look.eager && !before
+                    || (self.look.eager || self.at_once) && !before
                     || !shell.is_event_captured() && opens(event))
         {
             self.open(tree, press, fresh);

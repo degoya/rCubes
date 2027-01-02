@@ -132,6 +132,8 @@ pub(super) struct Maker<'l> {
     pub sizes: Sizes,
     /// No hint shows, because something is open.
     pub quiet: bool,
+    /// The program has the keyboard while the list is open.
+    pub led_list: bool,
     /// What the key is called that shows the letters, and the letters of the chosen tab. Only for whoever
     /// cannot see them.
     pub alt: (&'l str, &'l str),
@@ -291,6 +293,12 @@ impl Maker<'_> {
         let page =
             |command: &Command<'_, Message>| focus::key((command.key(), command.page)) as usize;
         menu = menu.page(command.map_or(0, page));
+        if let Some(way) = command.and_then(|command| command.lit.as_ref()) {
+            menu = menu.lit(way.iter().copied());
+        }
+        if let Some(says) = command.and_then(|command| command.on_lit.clone()) {
+            menu = menu.on_lit(move |way| Act::Keep(says(way)));
+        }
         let typed = command.filter(|_| is_own);
         if let Some(typing) = typed.and_then(|command| command.is_typed_in(open)) {
             let submit = typing.on_submit.as_ref();
@@ -955,9 +963,8 @@ impl Maker<'_> {
             scrollable(super::band::lead(column)).direction(bar).into()
         });
         let close = Act::Change(Change::More(false));
-        Popover::new(button, words, panel, close)
-            .look(self.look.list.clone())
-            .into()
+        let list = Popover::new(button, words, panel, close).look(self.look.list.clone());
+        if self.led_list { list.led() } else { list }.into()
     }
 
     /// Letters after Alt.

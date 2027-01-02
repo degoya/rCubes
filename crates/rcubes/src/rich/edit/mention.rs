@@ -26,7 +26,7 @@ impl Editor {
         let plain = self.typing_format();
         let mut piece = Block::new(Shape::default());
         let named = Format {
-            link: Some(mentions::target(key)),
+            link: (!self.is_plain()).then(|| mentions::target(key)),
             ..plain.clone()
         };
         piece.push(&words, &named);

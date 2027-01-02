@@ -12,6 +12,7 @@ mod correct;
 mod delete;
 mod find;
 mod font;
+mod held;
 mod history;
 mod mention;
 mod para;
@@ -23,6 +24,7 @@ mod similar;
 mod sort;
 mod table;
 mod typing;
+mod way;
 mod weblink;
 
 use super::{
@@ -39,6 +41,7 @@ pub use place::{Columns, Pos, Selection};
 pub use shape::{Change, POINTS, Switch};
 pub use sort::Sorted;
 pub use table::TableChange;
+pub use way::Way;
 pub use weblink::LinkSpan;
 
 /// A document with its caret, its selection and its history.
@@ -58,7 +61,18 @@ pub struct Editor {
     base: Format,
     /// What Shift+F3 goes round on.
     round: Option<case::Round>,
+    /// With formats or as plain text, and what the program keeps with it.
+    way: Way,
+    /// The places that something comes to later.
+    held: held::Held,
+    /// Which marks the blocks of a change keep.
+    keeps: Option<KeepsMarks>,
+    /// What stands before the own words in a quoted text.
+    prefix: Option<String>,
 }
+
+/// Says which marks the blocks of a change keep: those before, and those that take their place.
+pub type KeepsMarks = fn(&[Block], &mut [Block]);
 
 impl Default for Editor {
     fn default() -> Self {
@@ -81,12 +95,64 @@ impl Editor {
             history: History::default(),
             base: Format::default(),
             round: None,
+            way: Way::default(),
+            held: held::Held::default(),
+            keeps: None,
+            prefix: None,
         }
     }
 
     /// How text looks that somebody writes on an empty line.
     pub fn set_base(&mut self, base: Format) {
         self.base = base;
+    }
+
+    /// Asks `keeps` at every change which [marks](super::doc::Mark) stay: it gets the blocks that go and
+    /// those that come in their place, and sets `shape.mark` of these. Without it a block keeps its
+    /// mark, and a line that somebody writes behind it has the same. Undo brings each mark back as it
+    /// was, and what is pasted has none before this is asked.
+    pub fn keep_marks(&mut self, keeps: Option<KeepsMarks>) {
+        self.keeps = keeps;
+    }
+
+    /// Puts `prefix` before what somebody begins to write in a quoted text, in bold and slanted letters,
+    /// such as their name: once in a block, and not where the block above has it and this one is new.
+    pub fn set_prefix(&mut self, prefix: Option<String>) {
+        let prefix = prefix.map(|prefix| super::doc::clean(&prefix).replace('\n', " "));
+        self.prefix = prefix.filter(|prefix| !prefix.is_empty());
+    }
+
+    /// The prefix for what is written at the caret, where there is none yet.
+    fn own_prefix(&self) -> Option<&str> {
+        let prefix = self.prefix.as_deref()?;
+        let at = self.begin().block;
+        let block = self.block(at);
+        let quoted = block.shape.quote > 0 || self.is_plain() && block.text().starts_with('>');
+        let goes_on = self.is_own(at) || block.is_empty() && self.goes_on_below(at, prefix);
+        (quoted && !goes_on && !block.text().contains(prefix)).then_some(prefix)
+    }
+
+    /// Whether the line above `at` is the writer's own.
+    fn goes_on_below(&self, at: usize, prefix: &str) -> bool {
+        let above = at.checked_sub(1);
+        above.is_some_and(|above| self.is_own(above) || self.block(above).text().contains(prefix))
+    }
+
+    /// Before a line is written in: an empty one below the writer's own words is theirs, also with more
+    /// than one letter in it.
+    fn note_own(&mut self) {
+        let at = self.begin().block;
+        if let Some(prefix) = &self.prefix
+            && self.block(at).is_empty()
+            && self.goes_on_below(at, prefix)
+        {
+            self.is_own_now(at);
+        }
+    }
+
+    /// The number that the next changed block gets.
+    pub(crate) fn next_number(&self) -> u64 {
+        self.next_id
     }
 
     /// Puts another text in the place of this one. What is the same in both keeps its layout, and what is
@@ -113,6 +179,8 @@ impl Editor {
             };
         }
         new.base = self.base.clone();
+        new.way = self.way.clone();
+        (new.keeps, new.prefix) = (self.keeps, self.prefix.clone());
         *self = new;
         if same {
             self.select(anchor, caret);
@@ -195,6 +263,8 @@ impl Editor {
         let (start, end) = self.selection.ends();
         (start != end || self.on_rule()).then(|| {
             let mut blocks = self.between(start, end);
+            // What the program knows a block by stays with the block.
+            blocks.iter_mut().for_each(|block| block.shape.mark = None);
             // Words out of an item are words, not a list.
             if let [only] = &mut blocks[..]
                 && !only.is_rule()

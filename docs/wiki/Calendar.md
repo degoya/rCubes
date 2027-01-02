@@ -178,6 +178,8 @@ fn update(plans: &mut Plans, message: Message) {
 | `Again { slot, at }` | A click into what is chosen already, for a small form beside it |
 | `Menu { on, at }` | A right click, a finger that rests, or the menu key; `on` is a `Target`, the events or the `Slot` below. See [Menu](Menu.md). |
 
+Five more come only after a call of the program: `Title`, `Field` and `Leave` with its own [keyboard](#when-your-program-has-the-keyboard), `Over` and `Away` with `.carried(…)`.
+
 The calendar changes nothing by itself. An event that your program does not move is back at its place when the mouse is let go.
 
 ## Settings
@@ -193,7 +195,12 @@ The calendar changes nothing by itself. An event that your program does not move
 | `.grid(minutes)` | How many minutes lie between two lines, from 5 to 60, else 30 |
 | `.work(function)` | Gives for each `Day` a `Work`: its hours, or none for a free day, and the place of work. Else it is Monday to Friday, 8:00 to 17:00. |
 | `.zones(own, zones)` | The hours of further time zones at the left. A `Zone` has a name and a function that makes a `Moment` there of one here. |
-| `.id(Id)` | The name for `focus` of iced |
+| `.listed(first, last)` | The list shows these days instead of a month, such as what a search found over years |
+| `.hang(Target, element)` | Lays an element of your program over an event, hours or a day, see [below](#cards-and-menus-at-a-place) |
+| `.carried(Some(minutes))` | Your program drags something from elsewhere over the days, see [below](#something-dragged-from-elsewhere) |
+| `.on_scroll(message)` | Tells how far the hours or the list are scrolled, as a `Scrolled` like that of a [List](List.md) |
+| `.scroll_id(Id)` | The name of what scrolls, for an operation of iced |
+| `.id(Id)` | The name for `focus` of iced and for `reveal` |
 | `.density(Density)` | How high the hours and rows are |
 | `.look(look::Calendar)` | The colours and sizes of your program, see [Look of your program](Look-of-your-program.md) |
 
@@ -224,6 +231,28 @@ A finger scrolls. After half a second of rest it drags, and when it did not move
 | Escape | ends a drag or a title and leaves everything as it was |
 
 On a Mac it is Cmd instead of Ctrl, and Cmd+Shift+Space, because Cmd+Space belongs to the system.
+
+## Cards and menus at a place
+
+`.hang(target, element)` lays an element over a place, as large as that. The `target` is the one that `Menu` tells, or one that your program makes, so a key or a command can open something there, too. Give it an empty `Space` that fills its room, with a [Popover](Popover.md) or a [Menu](Menu.md) that is open. It goes along when the days scroll, and stays at the edge when its place goes out of sight. An event without room has the place of "3 more". What does not show at all has the upper left corner of the calendar.
+
+## Leading to a day
+
+`calendar::reveal(id, moment)` is a `Task`. It scrolls until the hour is at the upper edge, or in a list the day or the next one with events. A day that does not show leads nowhere, so show it first.
+
+## Something dragged from elsewhere
+
+With `.carried(Some(30))` the calendar sends `Over { day, minute, calendar }` while the pointer or a finger is over it, in steps of 30 minutes, and `Away` when it is over no day any more. `minute` is `None` over whole days and in a month. Your program knows what it drags and when it is let go. Show meanwhile what letting go will do, such as with an event among the others, and give the same a way with the keyboard, see [Dragging](Dragging.md).
+
+## When your program has the keyboard
+
+With `look::Focus::Program` in its look the calendar takes no key. Your program then moves the choice, and the calendar scrolls to what you choose. It also writes the titles: `.writing(Some(Draft))` shows a text with the caret behind it, `Draft::New` in chosen hours and `Draft::Name` in an event.
+
+| Event | When |
+| --- | --- |
+| `Title(key)` | A second click on the chosen event: begin to write its title |
+| `Field { double }` | A click or a double click into the title that is written. A double click into that of a new event is `New`. |
+| `Leave` | A click beside it: keep the title, or do not |
 
 ## Take care
 
