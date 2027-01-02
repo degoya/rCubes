@@ -589,6 +589,7 @@ where
         operation.custom(None, bounds, &mut Edge::Tools(true));
         operation.container(None, bounds);
         let kept = tree.state.downcast_ref::<Kept>();
+        self.tell_drag(kept, layout, operation);
         operation.traverse(&mut |operation| {
             for at in &kept.shown {
                 let part = self.parts[*at].as_widget_mut();

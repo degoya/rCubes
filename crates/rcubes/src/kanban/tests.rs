@@ -296,6 +296,9 @@ fn a_folded_column_shows_its_head_and_takes_cards_from_the_pointer() {
     let from = rig.find("Card 1");
     rig.hold(from, Button::Left);
     rig.point(head.bounds.center());
+    rig.frame();
+    let sign = crate::carry::told(&mut rig).expect("a sign");
+    assert!(sign.ends_with("Doing"), "{sign}");
     rig.let_go(Button::Left);
     assert_eq!(cards(&rig), [vec![2], vec![3, 1], vec![4]]);
 

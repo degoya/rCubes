@@ -876,3 +876,23 @@ fn what_is_on_no_track_is_nowhere() {
     assert_eq!(super::plan::grip(place, 1.0, false), Some((true, None)));
     let _: Theme = Colors::DARK.theme("Dark");
 }
+
+#[test]
+fn the_pointer_says_what_happens() {
+    for refuses in [false, true] {
+        let mut rig = rig(App { refuses, ..app() });
+        let (from, to) = (on(&rig, 0, 150.0), on(&rig, 2, 750.0));
+        drag(&mut rig, from, to);
+        let (moves, copies) = if refuses {
+            (
+                mouse::Interaction::NotAllowed,
+                mouse::Interaction::NotAllowed,
+            )
+        } else {
+            (mouse::Interaction::Grabbing, mouse::Interaction::Copy)
+        };
+        assert_eq!(rig.interaction(), moves);
+        held(&mut rig, Modifiers::COMMAND);
+        assert_eq!(rig.interaction(), copies, "without a move");
+    }
+}

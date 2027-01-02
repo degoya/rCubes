@@ -4,11 +4,12 @@ use iced_core::keyboard::{self, Key, key::Named};
 use iced_core::mouse::{self, Button};
 use iced_core::text::Renderer;
 use iced_core::touch::{self, Finger};
-use iced_core::widget::Tree;
-use iced_core::{Event as Input, Font, Layout, Shell, window};
+use iced_core::widget::{Operation, Tree};
+use iced_core::{Event as Input, Font, Layout, Rectangle, Shell, window};
 
 use super::Event;
 use super::flow::{Flow, State};
+use crate::carry::{Effect, Here, Report};
 use crate::list::{Hand, REST, SLIP};
 
 /// What a field keeps while something is on its way.
@@ -18,6 +19,8 @@ pub(super) struct Way {
     from: Option<usize>,
     /// Something is over the field that it takes.
     pub aimed: bool,
+    /// Something of the field itself is over it.
+    at_home: bool,
     /// The hand is empty. If the program does not know that by the next picture, it is told.
     ends: bool,
     /// Where the finger is that holds it.
@@ -110,6 +113,34 @@ where
         }
     }
 
+    /// Says what is in the hand, and whether it can go here.
+    pub(super) fn tell_drag(
+        &self,
+        state: &State,
+        bounds: Rectangle,
+        operation: &mut dyn Operation,
+    ) {
+        let Some(hand) = self.hand().filter(|hand| !hand.is_cut()) else {
+            return;
+        };
+        Report::holds(hand, operation, bounds);
+        if state.way.aimed {
+            let here = Here {
+                // From field to field it moves, if the program says nothing else.
+                does: hand.may().is_empty().then_some(Effect::Move),
+                ..Here::to(&self.label)
+            };
+            Report::Over(here).tell(operation, bounds);
+        } else if state.way.at_home {
+            // It is where it was.
+            let here = Here {
+                rests: true,
+                ..Here::default()
+            };
+            Report::Over(here).tell(operation, bounds);
+        }
+    }
+
     /// What the pointer shows while it holds something.
     pub(super) fn grabbing(
         &self,
@@ -194,6 +225,7 @@ where
             // The page does not scroll below it.
             shell.capture_event();
         }
+        way.at_home = is_ours && cursor.is_over(layout.bounds());
         let is_over = takes && cursor.is_over(layout.bounds());
         let lets_go = hand.is_let_go(event);
         let released = matches!(

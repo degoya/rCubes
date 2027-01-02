@@ -148,6 +148,12 @@ impl<T, B, R: geometry::Renderer> Hand<T, B, R> {
         self.drag.as_ref().is_some_and(|drag| drag.finger == finger)
     }
 
+    /// Whether copies of the blocks would go there.
+    pub fn copies(&self) -> bool {
+        let change = self.change();
+        change.is_some_and(|change| change.blocks.iter().any(|placed| placed.copy))
+    }
+
     /// The change that is seen.
     pub fn change(&self) -> Option<&Change<T, B>> {
         self.trial.as_ref().map(|trial| &trial.change)
@@ -924,13 +930,15 @@ where
         size: Size,
         at: Option<Point>,
     ) -> mouse::Interaction {
-        use mouse::Interaction::{Grab, Grabbing, Pointer, ResizingHorizontally};
+        use mouse::Interaction::{Copy, Grab, Grabbing, NotAllowed, Pointer, ResizingHorizontally};
         if self.own.on_event.is_none() {
             return mouse::Interaction::default();
         }
         if let Some(drag) = &hand.drag {
             return match &drag.hold {
                 Hold::End { .. } | Hold::Now(_) => ResizingHorizontally,
+                Hold::Blocks { .. } if drag.moved && hand.trial.is_none() => NotAllowed,
+                Hold::Blocks { .. } if hand.copies() => Copy,
                 Hold::Blocks { .. } | Hold::Bar(_) | Hold::View(_) => Grabbing,
                 Hold::Switch { .. } => Pointer,
                 Hold::Own(looks) => *looks,

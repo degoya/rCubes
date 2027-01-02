@@ -672,3 +672,19 @@ fn the_comma_of_the_keypad_leaves_a_column_as_wide_as_it_is() {
     }
     assert_eq!(place(&mut rig, "Kind").width, 88.0);
 }
+
+#[test]
+fn a_dragged_title_goes_along_with_the_pointer() {
+    let mut rig = rig(WIDE);
+    let date = place(&mut rig, "Date").center();
+    drag_only(&mut rig, date, Point::new(200.0, date.y));
+    assert_eq!(crate::carry::told(&mut rig).as_deref(), Some("Date"));
+    rig.named(Named::Escape);
+    rig.frame();
+    assert_eq!(crate::carry::told(&mut rig), None);
+}
+
+fn drag_only(rig: &mut Rig<App, Message>, from: Point, to: Point) {
+    rig.hold(from, Button::Left);
+    rig.point(to);
+}

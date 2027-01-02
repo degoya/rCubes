@@ -525,7 +525,6 @@ where
             state.told.ask();
             state.offset = to;
             state.top = None;
-            shell.invalidate_layout();
             shell.request_redraw();
         }
     }

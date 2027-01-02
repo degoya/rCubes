@@ -4,6 +4,24 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-01
+
+### Added
+
+- `carry`: whoever drags something sees what it is, what letting go does and where it goes. A sign at the pointer says so above everything in the window, also between two blocks, and the pointer changes with it. Shift moves, Ctrl copies, both make a link, and the sign changes at once. Lists, tables, trees, titles of a table, the task board, rules, tabs, the grid, chips, the navigation bar, the calendar and every `goal` take part. A screen reader gets the same words.
+- `Hand::icon`, `Hand::count` and `Hand::effects`: what is dragged and what may be done with it. `Goal::name`, `Goal::effects` and `Goal::refuses`: what takes it, or why not.
+- `focus::Window::drag_words`, `on_effect` and `drag_sign`: the words of the sign, what the program hears of it, and a window without it. `Language::drag_words` has the words ready.
+- `Calendar`: Alt with an arrow moves the chosen event, and with Shift it gets longer or shorter. Before, these keys went on to the program.
+- `Icon::Move` and `Icon::Forbidden`. A program that keeps a list of `icon::COUNT` icons has two more in it.
+
+### Changed
+
+- While something is dragged, the sign of the window stands at the pointer instead of the card of the list, also outside of the list. `look::Drag::no_words` still leaves it out.
+- `focus::Window` is an element only with a renderer whose font is `iced::Font`, as all of iced are.
+- The pointer says over a tab, in a grid, on a timeline and over a locked event of the calendar that nothing can go there.
+- A list whose program is told of scrolling lays its rows out once for each notch of the wheel, not twice.
+- A menu of a fixed width, `look::Menu::width` with the same number twice, measures only the rows in sight. A long list of fonts opens without loading every one of them.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added

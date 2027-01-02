@@ -8,6 +8,7 @@ use iced_core::alignment::Vertical;
 use iced_core::keyboard::{self, Key as Pressed, Modifiers, key::Named};
 use iced_core::mouse::{self, Button};
 use iced_core::text::{self, Paragraph};
+use iced_core::widget::Operation;
 use iced_core::{
     Border, Color, Event as Input, Font, Pixels, Point, Rectangle, Shell, Size, Theme, renderer,
     touch::{self, Finger},
@@ -17,6 +18,8 @@ use iced_core::{
 use super::hand::{Places, Slot, State};
 use super::place::{Gap, Place};
 use super::{Event, List};
+use crate::carry::{Effect, Here, Report};
+use crate::icon::Icon;
 use crate::text::{Cut, shorten};
 
 mod nest;
@@ -50,6 +53,12 @@ pub struct Hand {
     finger: Option<Finger>,
     /// It stays in the hand when the window is left, see `look::Drag::goes_on`.
     stays: bool,
+    icon: Option<Icon>,
+    count: usize,
+    /// What may be done with it, the usual first. Empty when nobody has said that.
+    effects: Vec<Effect>,
+    /// The program wants no words at the pointer, see `look::Drag::no_words`.
+    quiet: bool,
 }
 
 impl Hand {
@@ -61,7 +70,54 @@ impl Hand {
             by_keys: false,
             finger: None,
             stays: false,
+            icon: None,
+            count: 1,
+            effects: Vec::new(),
+            quiet: false,
         }
+    }
+
+    /// A picture of what it is, for the sign at the pointer. What letting go does has a picture of its own, and
+    /// that goes before this one.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// How many things it is. Out of a list it has the number of the rows already.
+    #[must_use]
+    pub fn count(mut self, count: usize) -> Self {
+        self.count = count;
+        self
+    }
+
+    /// What may be done with it, the usual first. With the keys of the system for the others somebody gets
+    /// those, see [`Effect::asked`]. A goal can do [less](super::Goal::effects).
+    #[must_use]
+    pub fn effects(mut self, effects: impl IntoIterator<Item = Effect>) -> Self {
+        self.effects = effects.into_iter().collect();
+        self
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn how_many(&self) -> usize {
+        self.count
+    }
+
+    pub(crate) fn picture(&self) -> Option<Icon> {
+        self.icon
+    }
+
+    pub(crate) fn is_quiet(&self) -> bool {
+        self.quiet
+    }
+
+    pub(crate) fn may(&self) -> &[Effect] {
+        &self.effects
     }
 
     /// Out of the control with this number, by the keyboard or by whatever holds it.
@@ -168,6 +224,10 @@ pub(super) struct Sort<Key> {
     opens: nest::Rest<Key>,
     /// Where the finger is that holds something, because the pointer may be at another one.
     at: Option<mouse::Cursor>,
+    /// Where the hand was with the last event.
+    hand_at: mouse::Cursor,
+    /// A sign at the pointer shows what is in the hand.
+    signed: bool,
 }
 
 impl<Key> Default for Sort<Key> {
@@ -181,6 +241,8 @@ impl<Key> Default for Sort<Key> {
             rests: None,
             opens: None,
             at: None,
+            hand_at: mouse::Cursor::Unavailable,
+            signed: false,
         }
     }
 }
@@ -503,11 +565,10 @@ where
             return;
         }
         let hand = Hand {
-            name: self.name_of(keys),
-            from: self.who,
-            by_keys,
-            finger,
             stays: self.look.drag.goes_on,
+            quiet: self.look.drag.wordless,
+            count: keys.len(),
+            ..Hand::out_of(self.who, self.name_of(keys), by_keys, finger)
         };
         let keys = keys.to_vec();
         self.tell(Event::Take { keys, hand }, shell);
@@ -563,6 +624,10 @@ where
             state.sort.carried = None;
         }
         self.refresh(state, shell);
+        state.sort.hand_at = cursor;
+        if state.sort.carried.is_none() && self.guest().is_none() {
+            state.sort.signed = false;
+        }
         // Whoever holds it lets go now, also when that is no list.
         let hand = self.moves.gives.flatten().or(self.moves.takes);
         let stays =
@@ -959,6 +1024,86 @@ where
         Some(format!("{number}   {name}"))
     }
 
+    /// Says what is in the hand, and what would become of it where the pointer is.
+    pub(super) fn tell_drag(
+        &self,
+        state: &mut State<Key>,
+        places: &Places,
+        bounds: Rectangle,
+        operation: &mut dyn Operation,
+    ) {
+        if self.pressed.is_some() {
+            // The handles show it themselves.
+            return;
+        }
+        let at = state.sort.hand_at;
+        let (own, guest) = (state.sort.carried.as_ref(), self.guest());
+        let here = if let Some(carried) = own {
+            let into = self.goes_into(carried, places, at);
+            let (takes, rests) = if self.moves.nested.is_some() {
+                let aim = self.aim(carried, places, at);
+                (
+                    aim.is_some(),
+                    aim.is_some_and(|aim| self.stays_at(carried, &aim)),
+                )
+            } else {
+                let gap = self.gap(places, at).filter(|_| self.moves.sorts);
+                (
+                    gap.is_some(),
+                    gap.is_some_and(|gap| self.rests(carried, gap)),
+                )
+            };
+            let effect = if into.is_some() {
+                Effect::Move
+            } else {
+                Effect::Order
+            };
+            at.is_over(self.field(places)).then(|| Here {
+                name: into.map(|row| (self.name)(row)),
+                words: self.words(state, places, at),
+                rests,
+                refused: (!takes).then_some(None),
+                ..Here::does(effect)
+            })
+        } else if guest.is_some() {
+            self.target(places, at).map(|_| Here {
+                words: self.words(state, places, at),
+                ..Here::to(&self.label)
+            })
+        } else {
+            return;
+        };
+        let given = self.moves.gives.flatten().filter(|hand| !hand.is_cut());
+        let hand = match (given.or(guest), own) {
+            (Some(hand), _) => hand.clone(),
+            (None, Some(carried)) => {
+                let finger = state.touch.as_ref().map(|touch| touch.finger);
+                // The name is looked for only when the row is no longer where it was.
+                let (own, first) = (carried.ends.0, carried.keys.first());
+                let name = if self.keys.get(own).as_ref() == first {
+                    (self.name)(own)
+                } else {
+                    self.name_of(&carried.keys[..carried.keys.len().min(1)])
+                };
+                let mut hand =
+                    Hand::out_of(self.who, name, false, finger).count(carried.keys.len());
+                hand.quiet = self.look.drag.wordless;
+                hand
+            }
+            (None, None) => return,
+        };
+        let signed = &mut state.sort.signed;
+        Report::Holds {
+            hand: &hand,
+            signed,
+            look: Some(&self.look.drag),
+        }
+        .tell(operation, bounds);
+        if let Some(here) = here {
+            Report::Over(here).tell(operation, bounds);
+        }
+    }
+
     /// The pale rows, the line and the words at the pointer.
     pub(super) fn draw_hand(
         &self,
@@ -1057,7 +1202,7 @@ where
                     Rectangle::new(Point::new(area.x, y - knob / 2.0), Size::new(knob, knob));
                 fill(renderer, knob, knob.width / 2.0, style.line);
             }
-            if look.wordless || carried.is_some() && !self.moves.sorts {
+            if state.sort.signed || look.wordless || carried.is_some() && !self.moves.sorts {
                 return;
             }
             let Some((words, at)) = self.words(state, places, cursor).zip(cursor.position()) else {

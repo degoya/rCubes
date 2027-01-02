@@ -1021,7 +1021,9 @@ fn between_dots<const WIDTH: u16, const TENTHS: u16>() -> Rig<App, Message> {
         .height(f32::from(TENTHS) / 10.0)
         .sortable();
         let above = iced_widget::space().height(0.4);
-        Window::new(column![above, list].width(f32::from(WIDTH))).into()
+        // The card of the list, which shows without the sign of the window.
+        let content = column![above, list].width(f32::from(WIDTH));
+        Window::new(content).drag_sign(false).into()
     }
     Rig::new(rig(20).app, view::<WIDTH, TENTHS>, update, SIZE)
 }

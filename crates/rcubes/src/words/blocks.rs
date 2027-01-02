@@ -4,7 +4,7 @@ use super::{Language, Texts};
 use crate::focus::Marked;
 use crate::input::{ColorWords, EditWords};
 use crate::table::ChooserWords;
-use crate::{data, pairs, panels, properties, title};
+use crate::{carry, data, pairs, panels, properties, title};
 
 const NAME: Texts = ["Name", "Name", "Nom", "Nombre"];
 const VALUE: Texts = ["Value", "Wert", "Valeur", "Valor"];
@@ -30,6 +30,23 @@ impl Language {
             paste: say(["&Paste", "&Einfügen", "Co&ller", "&Pegar"]),
             delete: say(["&Delete", "&Löschen", "&Supprimer", "&Eliminar"]),
             select_all: say(["Select &all", "Alles &markieren", "&Tout sélectionner", "&Seleccionar todo"]),
+        }
+    }
+
+    /// What the sign says that goes along with what somebody drags, for
+    /// [`Window::drag_words`](crate::focus::Window::drag_words).
+    pub fn drag_words(self) -> carry::Words {
+        let say = |texts| self.own(texts);
+        carry::Words {
+            several: say(["{count} items", "{count} Einträge", "{count} éléments", "{count} elementos"]),
+            moves: say(["Move here", "Hierher verschieben", "Déplacer ici", "Mover aquí"]),
+            moves_to: say(["Move to {goal}", "Verschieben nach {goal}", "Déplacer vers {goal}", "Mover a {goal}"]),
+            copies: say(["Copy here", "Hierher kopieren", "Copier ici", "Copiar aquí"]),
+            copies_to: say(["Copy to {goal}", "Kopieren nach {goal}", "Copier vers {goal}", "Copiar a {goal}"]),
+            links: say(["Link here", "Hier verknüpfen", "Lier ici", "Enlazar aquí"]),
+            links_to: say(["Link in {goal}", "Verknüpfen in {goal}", "Lier dans {goal}", "Enlazar en {goal}"]),
+            orders: say(["Put it here", "Hier einordnen", "Placer ici", "Colocar aquí"]),
+            nowhere: say(["Not possible here", "Hier nicht möglich", "Impossible ici", "No es posible aquí"]),
         }
     }
 

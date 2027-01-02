@@ -43,6 +43,8 @@ impl Queue {
 
 The list never changes your rows. It says which ones go where, and `Place::bring` does it. When a row is dropped where it was, nothing is sent, also when a filter hides the rows between.
 
+What a sign at the pointer says, such as "Copy to Pictures", and how Shift and Ctrl change it: [Dragging](Dragging.md).
+
 ## Between two lists
 
 | Light | Dark |
@@ -154,7 +156,7 @@ When a goal takes the rows, `Event::LetGo` does not come. So a `LetGo` always me
 | `.gives(hand)` | The rows can go into other lists |
 | `.takes(hand)` | What is in the hand can be put between the rows |
 | `goal(content, hand, message)` | A `Goal`: any other content takes what is in the hand. `.tint(Rgb)` and `.radius(points)` set the colour and the corners of its edge. |
-| `.drag_words(words)` | Your own words at the pointer, from the rows and the place. Without it they are the new number and the name, for several rows the first name and how many more. |
+| `.drag_words(words)` | Your own words at the pointer over the list, from the rows and the place. Without it they are the new number and the name, for several rows the first name and how many more. |
 | `.tells_let_go()` | A list that only sorts tells `Event::LetGo`, too, when a dragged row goes nowhere |
 | `look::List::around(above, below)` | Room above and below the rows that scrolls along. A drop below them goes to the last place, above them there is none. Less than nothing below takes away the gap after the last row. |
 | `look::List::drag(look::Drag)` | How the line, the pale rows and the words look, see [Look of your program](Look-of-your-program.md) |

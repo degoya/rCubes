@@ -60,6 +60,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Wide table](Wide-table.md)**<br>many columns that scroll while the first ones stay | [![Months beside the houses that stay](pictures/wide-table-moved-light.png)](Wide-table.md) |
 | **[Choosing columns](Choosing-columns.md)**<br>which columns a table shows, in a menu or a dialog | [![A dialog with the columns of a table](pictures/choosing-columns-light.png)](Choosing-columns.md) |
 | **[Moving rows](Moving-rows.md)**<br>with the mouse, a finger or the keyboard, also into another list | [![A song is dragged to another place](pictures/moving-light.png)](Moving-rows.md) |
+| **[Dragging](Dragging.md)**<br>what it is, what letting go does and where it goes | [![A file is dragged onto a folder, and a sign says that it is copied](pictures/dragging-light.png)](Dragging.md) |
 | **[Task board](Task-board.md)**<br>cards in columns, moved from one to the next | [![Three columns with cards, one on its way](pictures/kanban-light.png)](Task-board.md) |
 | **[Tree](Tree.md)**<br>folders to open and to close | [![Folders in a tree](pictures/tree-light.png)](Tree.md) |
 | **[Renaming](Renaming.md)**<br>another name, typed where the name stands | [![A field in the row of a file](pictures/renaming-light.png)](Renaming.md) |

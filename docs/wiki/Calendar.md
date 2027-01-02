@@ -212,6 +212,9 @@ A finger scrolls. After half a second of rest it drags, and when it did not move
 | Home, End | the begin and the end of the work; among whole days those of the week; in a list the first and the last event |
 | Page up, Page down, Ctrl+Left, Ctrl+Right | the days before and after |
 | Alt+Home | today |
+| Alt+Left, Alt+Right | move the chosen event by a day |
+| Alt+Up, Alt+Down | move it by a quarter of an hour, in a month by a week |
+| Alt+Shift with an arrow | makes it longer or shorter by as much |
 | Letters | write the title of a new event in the chosen place; Enter makes it, Escape does not |
 | Enter | opens what is chosen, or a new event |
 | F2 | writes another title |

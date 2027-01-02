@@ -5,7 +5,7 @@ use iced_core::Shell;
 use iced_core::keyboard::{Key as Pressed, Modifiers, key::Named};
 
 use super::agenda::{Row, rows};
-use super::drag::SLOT;
+use super::drag::{SLOT, STEP};
 use super::entry::{DAY, Slot};
 use super::widget::{Frame, State};
 use super::{Chosen, Event, View};
@@ -55,6 +55,12 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             (Named::ArrowRight, true, false, false) | (Named::PageDown, false, false, _) => {
                 self.turn_page(state, true, shell)
             }
+            (
+                Named::ArrowUp | Named::ArrowDown | Named::ArrowLeft | Named::ArrowRight,
+                false,
+                longer,
+                true,
+            ) => self.carry(state, *named, longer, shell),
             // What is chosen stays so while Tab goes on. Cmd+Space is macOS' own.
             (Named::Space, true, shift, false) if shift == crate::MAC => {
                 state.keeps = !state.keeps && !state.chosen.events().is_empty();
@@ -92,6 +98,60 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
             }
             _ => false,
         }
+    }
+
+    /// Does with the chosen event what the pointer does when it drags it, or its end.
+    fn carry(
+        &self,
+        state: &mut State<Key>,
+        named: Named,
+        longer: bool,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let [key] = state.chosen.events() else {
+            return false;
+        };
+        let Some(entry) = self.entry(key) else {
+            return false;
+        };
+        let back = matches!(named, Named::ArrowUp | Named::ArrowLeft);
+        let by = if back { -1 } else { 1 };
+        let across = matches!(named, Named::ArrowLeft | Named::ArrowRight);
+        let (days, minutes) = match state.view {
+            View::List => return false,
+            _ if across => (by, 0),
+            View::Month => (7 * by, 0),
+            _ if entry.is_bar() => return false,
+            _ => (0, STEP * by),
+        };
+        if entry.locked {
+            self.say(shell, Event::Locked(key.clone()));
+            return true;
+        }
+        let next = if longer {
+            let more = days * DAY + minutes;
+            let least = if entry.whole { DAY } else { STEP };
+            if entry.to.since(entry.from) + more < least {
+                return true;
+            }
+            entry.moved(0, 0, more)
+        } else {
+            entry.moved(days, minutes, 0)
+        };
+        let (from, to) = (next.from, next.to);
+        let event = Event::Move {
+            key: key.clone(),
+            from,
+            to,
+            calendar: None,
+            copy: false,
+        };
+        self.say(shell, event);
+        // It stays in sight.
+        if !self.days(state).contains(&from.day) {
+            self.show(state, state.view, from.day, shell);
+        }
+        true
     }
 
     fn turn_page(

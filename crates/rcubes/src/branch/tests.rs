@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::mouse;
 use iced_runtime::Task;
@@ -399,9 +397,7 @@ fn without_branches_or_disabled_it_does_nothing() {
 fn of_many_only_those_in_sight_are_built() {
     let all = (0..100_000).map(|at| Branch::new(at, format!("Folder {at}"), (at % 10) as usize));
     let mut all = Branches::new(all);
-    let start = Instant::now();
     all.update(Event::Typed("folder 9999".to_owned()));
-    eprintln!("a search in 100,000: {:?}", start.elapsed());
     all.update(Event::Typed(String::new()));
     all.update(Event::Open);
     let mut rig = rig(all, (300.0, 500.0));

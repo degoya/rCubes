@@ -18,6 +18,7 @@ use super::fit::{target, visible};
 use super::{Tab, Tabs};
 use crate::Element;
 use crate::access::{self, Info, Role};
+use crate::carry::{Effect, Here, Report};
 use crate::float::{Entry, Item, Listed, Open, Shape, Tooltip, paint};
 use crate::focus::Held;
 use crate::icon::{Icon, icon};
@@ -310,6 +311,31 @@ where
     fn dragged(&self) -> Option<&Hand> {
         let hand = self.tabs.goals.as_ref()?.hand;
         hand.filter(|hand| !hand.is_cut())
+    }
+
+    /// Says which tab is dragged and whether it can go there, or which tab would take what is dragged.
+    fn tell_drag(&self, state: &State<Key>, bounds: Rectangle, operation: &mut dyn Operation) {
+        let held = state.press.as_ref().filter(|press| press.moves);
+        let tab = held.and_then(|press| {
+            let key = press.key.as_ref()?;
+            let tab = self.tabs.tabs.iter().find(|tab| tab.key == *key)?;
+            Some((tab, press.finger))
+        });
+        let here = if let Some((tab, finger)) = tab {
+            let hand = Hand::out_of(0, tab.title.clone(), false, finger);
+            Report::holds(&hand, operation, bounds);
+            let gap = self.gap(state, bounds);
+            gap.map(|_| Here::does(Effect::Order))
+        } else if let Some(hand) = self.dragged() {
+            Report::holds(hand, operation, bounds);
+            let over = state.aim.over.and_then(|at| self.tabs.tabs.get(at));
+            over.map(|tab| Here::to(&tab.title))
+        } else {
+            return;
+        };
+        if let Some(here) = here {
+            Report::Over(here).tell(operation, bounds);
+        }
     }
 
     /// Whether this tab takes what is in the hand.
@@ -998,6 +1024,7 @@ where
         if state.press.is_some() {
             operation.custom(None, bounds, &mut Held);
         }
+        self.tell_drag(state, bounds, operation);
         let all = Info {
             role: Role::Tabs,
             label: self.tabs.label.clone(),
@@ -1222,7 +1249,11 @@ where
             return mouse::Interaction::Grabbing;
         }
         if self.dragged().is_some() && cursor.is_over(layout.bounds()) {
-            return mouse::Interaction::Grabbing;
+            return if state.aim.over.is_some() {
+                mouse::Interaction::Grabbing
+            } else {
+                mouse::Interaction::NotAllowed
+            };
         }
         let at = cursor.position().filter(|at| viewport.contains(*at));
         match at.and_then(|at| self.part_at(&state.laid, layout.bounds(), at)) {

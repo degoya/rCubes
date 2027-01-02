@@ -397,7 +397,8 @@ where
         info.state.value = Some(self.count(lane));
         info.state.expanded = lane.open;
         info.description = self.is_over(lane).then(|| self.words.over.clone());
-        told(goal(inside, hand, put).radius(RADIUS_LARGE), info)
+        let goal = goal(inside, hand, put).radius(RADIUS_LARGE);
+        told(goal.name(lane.title.clone()), info)
     }
 
     fn lanes(&self, room: f32) -> Element<'a, Message, R> {

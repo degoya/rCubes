@@ -21,6 +21,7 @@ pub mod board;
 pub mod branch;
 pub mod brief;
 pub mod calendar;
+pub mod carry;
 #[cfg(feature = "chart")]
 pub mod chart;
 pub mod chat;

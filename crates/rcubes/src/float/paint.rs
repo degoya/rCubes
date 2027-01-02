@@ -88,7 +88,16 @@ pub(crate) fn width<R: Renderer>(words: &str, set: Set<R::Font>) -> f32 {
     if words.is_empty() {
         return 0.0;
     }
+    #[cfg(test)]
+    MEASURED.with_borrow_mut(|all| all.insert(words.to_owned()));
     laid::<R>(words, set).min_width()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The words that were measured.
+    pub(crate) static MEASURED: std::cell::RefCell<std::collections::BTreeSet<String>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
 }
 
 /// One line with all the room it needs.

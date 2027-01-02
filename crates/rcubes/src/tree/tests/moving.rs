@@ -583,6 +583,19 @@ fn a_line_shows_the_level_and_an_edge_the_folder() {
 }
 
 #[test]
+fn the_sign_names_the_folder_it_goes_into() {
+    let mut rig = open(app());
+    let told = crate::carry::told::<App, Told>;
+    rig.hold(on(&rig, 104, 0.5, 200.0), Button::Left);
+    rig.point(on(&rig, 1, 0.5, 100.0));
+    let into = told(&mut rig).expect("a sign");
+    assert!(into.ends_with(", Row 1"), "{into}");
+    rig.point(on(&rig, 102, 0.9, 30.0));
+    let between = told(&mut rig).expect("a sign");
+    assert!(!between.contains(", "), "only its name: {between}");
+}
+
+#[test]
 fn the_program_says_the_words_at_the_pointer() {
     let mut rig = open(app());
     let usual = {

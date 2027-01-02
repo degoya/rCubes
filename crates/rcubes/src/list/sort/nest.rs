@@ -152,7 +152,7 @@ where
     }
 
     /// Whether the rows stand there already.
-    fn stays_at(&self, carried: &Carried<Key>, aim: &Aim) -> bool {
+    pub(super) fn stays_at(&self, carried: &Carried<Key>, aim: &Aim) -> bool {
         self.staying(carried).is_none_or(|stand| stand.rests(aim))
     }
 

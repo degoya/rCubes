@@ -16,6 +16,7 @@ use super::Grid;
 use super::plan::{Measures, Plan, neighbour, outer};
 use crate::Element;
 use crate::access::{self, Info, Role};
+use crate::carry::{Effect, Here, Report};
 use crate::dock::{Areas, Edge, GridEvent, To};
 use crate::focus::{Unfocus, has_focus};
 use crate::icon::Icon;
@@ -530,6 +531,19 @@ where
         operation: &mut dyn Operation,
     ) {
         let count = self.count();
+        let aim = tree.state.downcast_ref::<State<Key>>().aim.as_ref();
+        // The tabs say what is dragged, and also where it goes in their own row.
+        if let Some(aim) = aim {
+            let area = |page: &Key| self.known.iter().position(|area| area.pages.contains(page));
+            let here = match &aim.to {
+                To::Tab(page, _) => Here {
+                    name: area(page).and_then(|at| self.titles.get(at).cloned()),
+                    ..Here::does(Effect::Move)
+                },
+                _ => Here::does(Effect::Order),
+            };
+            Report::Over(here).tell(operation, layout.bounds());
+        }
         let plan = self.plan(layout.bounds());
         for at in 0..count {
             let stands = self.stands(at);

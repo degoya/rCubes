@@ -35,6 +35,7 @@ pub enum Icon {
     Fit,
     Folder,
     FolderAdd,
+    Forbidden,
     Forward,
     Help,
     Hide,
@@ -53,6 +54,7 @@ pub enum Icon {
     Maximize,
     Menu,
     More,
+    Move,
     MoveDown,
     MoveUp,
     Notification,
@@ -110,7 +112,7 @@ pub enum Icon {
 }
 
 /// How many there are.
-pub const COUNT: u32 = 103;
+pub const COUNT: u32 = 105;
 
 impl Icon {
     /// Its place in the font `icons.ttf`.

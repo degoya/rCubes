@@ -982,6 +982,7 @@ where
             self.operate_end(tree, layout, renderer, operation);
         }
         let state = tree.state.downcast_mut::<State>();
+        self.tell_drag(state, bounds, operation);
         let at = state.at;
         // Before a field the chips are a stop only while the keyboard is on them.
         let is_stop = at.is_some() || !is_field && !self.chips.is_empty() && !self.counts;

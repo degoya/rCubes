@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
+use iced_core::keyboard::Modifiers;
 use iced_core::time::Instant;
+use iced_core::widget::Operation;
 use iced_core::{Rectangle, Shell, window};
 
 use super::entry::{DAY, Entry, Slot, between};
@@ -14,10 +16,12 @@ use super::scene::{Hit, Spot};
 use super::widget::{Frame, State};
 use super::writing::Writing;
 use super::{Chosen, Event, Target, View};
+use crate::carry::{Effect, Here, Report};
 use crate::date::Day;
+use crate::list::Hand;
 
 /// The steps an event is moved in, and the least it lasts, in minutes.
-const STEP: i32 = 15;
+pub(super) const STEP: i32 = 15;
 /// The steps hours are chosen in.
 pub(super) const SLOT: i32 = 30;
 /// How long an event is held beyond the days before they turn, each time.
@@ -92,6 +96,34 @@ fn slot(from: &Hit, to: &Hit) -> Option<Slot> {
 }
 
 impl<Key: Clone> Drag<Key> {
+    /// Other keys are held: whether a copy of it goes along is another thing now.
+    pub(super) fn holds_keys(&mut self, modifiers: Modifiers) -> bool {
+        let copies = self.moving && self.kind == Kind::Move && copies(modifiers);
+        copies != std::mem::replace(&mut self.copies, copies)
+    }
+
+    /// Says which event is moved, whether a copy of it, and that one stays where it is.
+    pub(super) fn tell(&self, bounds: Rectangle, operation: &mut dyn Operation) {
+        let Some((entry, after)) = self.event.as_ref().filter(|_| self.moving) else {
+            return;
+        };
+        let stays = (after.from, after.to) == (entry.from, entry.to);
+        let elsewhere = self.copies && self.over.is_some_and(|over| over != entry.calendar);
+        let here = match self.kind {
+            // Letting go changes nothing.
+            Kind::Move if stays && !elsewhere => Here {
+                rests: true,
+                ..Here::default()
+            },
+            Kind::Move if self.copies => Here::does(Effect::Copy),
+            Kind::Move => Here::does(Effect::Move),
+            Kind::Locked => Here::refuses(),
+            Kind::Start | Kind::End | Kind::Slot => return,
+        };
+        Report::holds(&Hand::new(entry.title.clone()), operation, bounds);
+        Report::Over(here).tell(operation, bounds);
+    }
+
     /// The event as it is with the pointer at `to`.
     fn dragged(&self, entry: &Entry<Key>, to: &Hit) -> Entry<Key> {
         let days = self.from.day.zip(to.day);
@@ -425,7 +457,7 @@ impl<Key: Clone + Eq + 'static, Message, R> Frame<'_, Key, Message, R> {
 }
 
 /// Whether what is dragged is copied: with Ctrl, on a Mac with Option.
-fn copies(modifiers: iced_core::keyboard::Modifiers) -> bool {
+fn copies(modifiers: Modifiers) -> bool {
     if crate::MAC {
         modifiers.alt()
     } else {

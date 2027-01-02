@@ -346,7 +346,10 @@ impl Operation for Words<'_> {
     }
 
     fn custom(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Any) {
-        if state.is::<access::Node>() || state.is::<crate::focus::NoText>() {
+        if state.is::<access::Node>()
+            || state.is::<crate::focus::NoText>()
+            || crate::carry::is_report(state)
+        {
             self.0.custom(id, bounds, state);
         }
     }
@@ -577,6 +580,7 @@ where
             operation.custom(None, bounds, &mut Held);
         }
         let places = self.places(bounds, state.laid.0);
+        self.tell_drag(state, &places, bounds, operation);
         let content = if self.is_across() {
             Rectangle {
                 x: places.rows.x - places.extent.offset as f32,
@@ -717,10 +721,14 @@ where
         };
         self.handle(state, &mut tree.children, event, layout, cursor, &mut with);
         self.tell_scroll(state, layout.bounds(), shell);
-        self.tell_top(state, shell);
+        self.tell_top(state, layout.bounds(), shell);
         self.tell_room(state, layout.bounds(), shell);
         self.tell_gone(state, shell);
         self.tell_draft_gone(state, shell);
+        if state.offset != state.laid.0 && shell.is_empty() {
+            // With a message the view is built anew and laid out anyhow, and the rows would be laid out twice.
+            shell.invalidate_layout();
+        }
     }
 
     fn mouse_interaction(

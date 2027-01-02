@@ -21,11 +21,12 @@ use super::fit::Width;
 use super::{Column, Event};
 use crate::Element;
 use crate::access::{self, Info, Role};
+use crate::carry::{Effect, Here, Report};
 use crate::clock::Click;
 use crate::float::Tooltip;
 use crate::focus::Held;
 use crate::icon::{Icon, icon};
-use crate::list::Across;
+use crate::list::{Across, Hand};
 use crate::look;
 use crate::text::shortened;
 use crate::theme::{self, Colors};
@@ -655,6 +656,14 @@ where
         }
         if state.is_held() {
             operation.custom(None, bounds, &mut Held);
+        }
+        let held = state.press.as_ref().filter(|press| press.moves);
+        if let Some(at) = held.and_then(|press| self.find(&press.id)) {
+            let title = self.titles[at].column.title.clone();
+            let hand = Hand::out_of(0, title, false, state.finger);
+            Report::holds(&hand, operation, bounds);
+            // It goes to the nearest place, wherever the pointer is.
+            Report::Over(Here::does(Effect::Order)).tell(operation, bounds);
         }
         let at = self.at(state);
         let count = self.titles.len();

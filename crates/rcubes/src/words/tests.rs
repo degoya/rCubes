@@ -19,6 +19,7 @@ fn blocks(language: Language) -> Vec<(&'static str, String)> {
     vec![
         ("edit", format!("{:?}", language.edit_words())),
         ("color", format!("{:?}", language.color_words())),
+        ("drag", format!("{:?}", language.drag_words())),
         ("title", format!("{:?}", language.title_words())),
         ("panel", format!("{:?}", language.panel_words())),
         ("data", format!("{:?}", language.data_words())),

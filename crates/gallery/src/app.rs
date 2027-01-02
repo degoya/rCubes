@@ -8,6 +8,7 @@ use rcubes::input::{EditMenu, EditWords};
 use rcubes::layout::over;
 use rcubes::shortcut::Chord;
 use rcubes::theme::{Colors, Design, space};
+use rcubes::words;
 
 use crate::pages::{self, Page};
 
@@ -173,7 +174,15 @@ impl App {
         ];
         let open = self.page.over(self).map(|open| open.map(Message::In));
         let menu = self.edit_menu();
-        let window = Window::new(over(window, open)).field_menu(&menu);
+        let language = [
+            words::Language::English,
+            words::Language::German,
+            words::Language::French,
+            words::Language::Spanish,
+        ][self.language];
+        let window = Window::new(over(window, open))
+            .field_menu(&menu)
+            .drag_words(&language.drag_words());
         rcubes::reader::Window::new(window, "rCubes").into()
     }
 }

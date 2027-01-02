@@ -534,6 +534,9 @@ where
         if state.focused && (state.writing.is_some() || state.drag.is_some()) {
             operation.custom(None, bounds, &mut Holds);
         }
+        if let Some(drag) = &state.drag {
+            drag.tell(bounds, operation);
+        }
         let sizes = self.sizes(renderer);
         let shows = state.focused && !state.quiet;
         let stands = self.standing(state);
@@ -646,6 +649,8 @@ where
         match event {
             Input::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 state.modifiers = *modifiers;
+                let drag = state.drag.as_mut();
+                changed |= drag.is_some_and(|drag| drag.holds_keys(*modifiers));
             }
             Input::Keyboard(keyboard::Event::KeyPressed {
                 key,

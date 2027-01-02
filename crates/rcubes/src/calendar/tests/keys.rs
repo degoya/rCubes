@@ -277,3 +277,48 @@ fn the_comma_of_the_keypad_deletes_nothing() {
     rig.named(Named::Delete);
     assert!(matches!(said(&mut rig)[..], [Event::Delete(_)]));
 }
+
+#[test]
+fn alt_and_an_arrow_move_the_chosen_event() {
+    let moved = |from, to| Event::Move {
+        key: 1,
+        from,
+        to,
+        calendar: None,
+        copy: false,
+    };
+    let mut rig = rig(App::new(View::Week));
+    let plan = place(&mut rig, "Plan").center();
+    rig.click(plan);
+    said(&mut rig);
+    let longer = Modifiers::ALT | Modifiers::SHIFT;
+    for (key, held, from, to) in [
+        (
+            Named::ArrowRight,
+            Modifiers::ALT,
+            at(25, 10, 0),
+            at(25, 12, 0),
+        ),
+        (
+            Named::ArrowDown,
+            Modifiers::ALT,
+            at(25, 10, 15),
+            at(25, 12, 15),
+        ),
+        (Named::ArrowUp, longer, at(25, 10, 15), at(25, 12, 0)),
+        (
+            Named::ArrowLeft,
+            Modifiers::ALT,
+            at(24, 10, 15),
+            at(24, 12, 0),
+        ),
+    ] {
+        rig.press(Key::Named(key), held);
+        assert_eq!(said(&mut rig), [moved(from, to)], "{key:?}");
+    }
+    let fixed = place(&mut rig, "Fixed").center();
+    rig.click(fixed);
+    said(&mut rig);
+    rig.press(Key::Named(Named::ArrowRight), Modifiers::ALT);
+    assert_eq!(said(&mut rig), [Event::Locked(3)]);
+}

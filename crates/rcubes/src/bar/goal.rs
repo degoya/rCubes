@@ -5,16 +5,19 @@ use std::cell::Cell;
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::mouse::{self, Button};
 use iced_core::text::Renderer;
-use iced_core::widget::Tree;
+use iced_core::widget::{Operation, Tree};
 use iced_core::{Event, Font, Layout, Shell, touch, window};
 
 use super::{Kept, Line};
+use crate::carry::{Here, Report};
 use crate::focus::holds_focus;
 use crate::list::Hand;
 
 /// What a part says when something is put onto it.
 #[derive(Debug, Clone)]
 pub(crate) struct Goal<Message> {
+    /// What the part is called.
+    pub name: String,
     pub put: Message,
     /// When something comes over the part, and when that leaves it again.
     pub aim: Option<(Message, Message)>,
@@ -54,6 +57,18 @@ where
         let at = shown.find(|at| cursor.is_over(layout.child(**at).bounds()))?;
         let one = &self.ones[*at];
         one.goal.as_ref().map(|_| one.name)
+    }
+
+    /// Says what is in the hand, and which part would take it.
+    pub(super) fn tell_drag(&self, kept: &Kept, layout: Layout<'_>, operation: &mut dyn Operation) {
+        let Some(held) = self.held.as_ref().filter(|held| !held.hand.is_cut()) else {
+            return;
+        };
+        let bounds = layout.bounds();
+        Report::holds(&held.hand, operation, bounds);
+        if let Some(goal) = kept.way.aim.get().and_then(|name| self.goal(name)) {
+            Report::Over(Here::to(&goal.name)).tell(operation, bounds);
+        }
     }
 
     /// What the pointer shows while it holds something.

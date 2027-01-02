@@ -3,7 +3,7 @@
 The blocks have no words of their own: a program says them in its language. With the feature `words` it can take them ready made, in English, German, French and Spanish, also as in the United States, Austria, Switzerland and Mexico.
 
 ```toml
-rcubes = { version = "0.10", features = ["words"] }
+rcubes = { version = "0.11", features = ["words"] }
 ```
 
 | Light | Dark |
@@ -92,6 +92,7 @@ The list of the countries with a decimal point is that of CLDR 48, the data that
 | `language` itself | `date::month` and `calendar`, because it is their `Words` |
 | `.say(word)` | a usual `Word` of a button, a field or a message, such as `Word::Close` or `Word::NothingFound` |
 | `.edit_words()` | the menu of the text fields |
+| `.drag_words()` | the sign at what is [dragged](Dragging.md) |
 | `.key(name)` | the name of a key, such as Strg or Suppr: `chord.shown` with it |
 | `.dates()`, `.times()`, `.separators()` | how days, times and numbers are written |
 | `.first_weekday()` | the day that a week begins with: Monday as in Britain, Germany, France and Spain, or Sunday |

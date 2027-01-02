@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use iced_core::keyboard::Event as KeyEvent;
+use iced_core::mouse::Interaction;
 use iced_core::{Event as Input, Vector, touch, window};
 
 use super::*;
@@ -323,4 +325,37 @@ fn an_event_without_room_for_a_letter_has_none() {
         let faults = rig.misfits(&iced_core::Theme::Light);
         assert!(faults.is_empty(), "{width}: {faults:?}");
     }
+}
+
+#[test]
+fn what_is_dragged_says_what_happens() {
+    let mut rig = rig(App::new(View::Week));
+    let plan = place(&mut rig, "Plan").center();
+    rig.hold(plan, Button::Left);
+    rig.point(plan + Vector::new(98.0, 0.0));
+    assert_eq!(crate::carry::told(&mut rig).as_deref(), Some("Plan"));
+    assert_eq!(rig.interaction(), Interaction::Grabbing);
+    let copies = if crate::MAC {
+        Modifiers::ALT
+    } else {
+        Modifiers::CTRL
+    };
+    for (held, looks) in [
+        (copies, Interaction::Copy),
+        (Modifiers::empty(), Interaction::Grabbing),
+    ] {
+        // Without a move.
+        rig.send(Input::Keyboard(KeyEvent::ModifiersChanged(held)));
+        assert_eq!(rig.interaction(), looks);
+    }
+    // Back where it was nothing happens, and so no copy is promised.
+    rig.send(Input::Keyboard(KeyEvent::ModifiersChanged(copies)));
+    rig.point(plan);
+    assert_eq!(rig.interaction(), Interaction::Grabbing);
+    rig.named(Named::Escape);
+    rig.let_go(Button::Left);
+    let fixed = place(&mut rig, "Fixed").center();
+    rig.hold(fixed, Button::Left);
+    rig.point(fixed + Vector::new(0.0, 40.0));
+    assert_eq!(rig.interaction(), Interaction::NotAllowed, "it is locked");
 }

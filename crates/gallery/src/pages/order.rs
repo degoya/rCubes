@@ -2,6 +2,7 @@
 
 use iced::widget::{column, container, row, text};
 use iced::{Element, Fill};
+use rcubes::carry::Effect;
 use rcubes::list::{Arrows, Chosen, Event, Hand, Keys, List};
 use rcubes::text::{note, shortened};
 use rcubes::theme::space;
@@ -76,7 +77,10 @@ impl State {
                 place.bring(&mut list.songs, &keys, |song| *song);
                 self.hand = None;
             }
-            Event::Take { keys, hand } => (self.songs, self.hand) = (keys, Some(hand)),
+            Event::Take { keys, hand } => {
+                let hand = hand.effects([Effect::Move]);
+                (self.songs, self.hand) = (keys, Some(hand));
+            }
             Event::Put(place) => {
                 for list in &mut self.lists {
                     list.songs.retain(|song| !self.songs.contains(song));

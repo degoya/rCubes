@@ -25,6 +25,7 @@ mod data;
 mod date;
 mod dialog;
 mod dock;
+mod drag;
 mod find;
 mod float;
 mod focus;
@@ -91,6 +92,7 @@ pub enum Page {
     Values,
     List,
     Order,
+    Drag,
     Kanban,
     Rules,
     Tree,
@@ -155,6 +157,7 @@ pub struct State {
     values: values::State,
     list: list::State,
     order: order::State,
+    drag: drag::State,
     kanban: kanban::State,
     rules: rules::State,
     tree: tree::State,
@@ -218,6 +221,7 @@ pub enum Message {
     Values(values::Message),
     List(list::Message),
     Order(order::Message),
+    Drag(drag::Message),
     Kanban(kanban::Message),
     Rules(rules::Message),
     Tree(tree::Message),
@@ -282,6 +286,7 @@ impl State {
             Message::Values(message) => self.values.update(message),
             Message::List(message) => self.list.update(message),
             Message::Order(message) => self.order.update(message),
+            Message::Drag(message) => self.drag.update(message),
             Message::Kanban(message) => self.kanban.update(message),
             Message::Rules(message) => self.rules.update(message),
             Message::Tree(message) => self.tree.update(message),
@@ -331,7 +336,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 62] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -354,6 +359,7 @@ impl Page {
         Self::Values,
         Self::List,
         Self::Order,
+        Self::Drag,
         Self::Kanban,
         Self::Rules,
         Self::Tree,
@@ -591,6 +597,12 @@ impl Page {
                 "Déplacer des lignes",
                 "Mover filas",
             ],
+            Self::Drag => [
+                "Drag and drop",
+                "Ziehen und Ablegen",
+                "Glisser-déposer",
+                "Arrastrar y soltar",
+            ],
             Self::Dialog => ["Dialogs", "Dialoge", "Dialogues", "Diálogos"],
             Self::Kanban => [
                 "Task board",
@@ -666,6 +678,7 @@ impl Page {
             Self::Values => values::view(app).map(Message::Values),
             Self::List => list::view(app).map(Message::List),
             Self::Order => order::view(app).map(Message::Order),
+            Self::Drag => drag::view(app).map(Message::Drag),
             Self::Kanban => kanban::view(app).map(Message::Kanban),
             Self::Rules => rules::view(app).map(Message::Rules),
             Self::Tree => tree::view(app).map(Message::Tree),

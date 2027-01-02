@@ -691,3 +691,15 @@ fn bare_areas_have_only_borders() {
     assert_eq!(told(&mut rig, Role::Region).len(), 2);
     assert!(rig.find("In One").y < 40.0);
 }
+
+#[test]
+fn a_dragged_page_says_what_it_is_and_where_it_goes() {
+    let mut rig = rig(three(), true);
+    let (one, other) = (area(&mut rig, "Three"), area(&mut rig, "Two"));
+    drag(&mut rig, "Three", at(other, 0.5, 0.5));
+    assert_eq!(crate::carry::told(&mut rig).as_deref(), Some("Three, Two"));
+    assert_eq!(rig.interaction(), mouse::Interaction::Grabbing);
+    rig.point(at(one, 0.5, 0.5));
+    assert_eq!(crate::carry::told(&mut rig).as_deref(), Some("Three"));
+    assert_eq!(rig.interaction(), mouse::Interaction::NotAllowed);
+}

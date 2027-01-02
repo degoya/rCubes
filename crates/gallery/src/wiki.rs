@@ -71,6 +71,7 @@ pages! {
     wide_table "Wide-table",
     choosing_columns "Choosing-columns",
     moving "Moving-rows",
+    dragging "Dragging",
     kanban "Task-board",
     tree "Tree",
     renaming "Renaming",

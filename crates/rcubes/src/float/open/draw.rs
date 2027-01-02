@@ -56,7 +56,9 @@ impl<Message: Clone> Open<'_, Message> {
             } else {
                 0.0
             };
-            words = words.max(lead + label);
+            if label.is_finite() {
+                words = words.max(lead + label);
+            }
             keys = keys.max(*key);
         }
         // A whole dot more than needed, so that rounding shortens nothing.

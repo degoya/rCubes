@@ -70,7 +70,7 @@ use super::{Shoot, framed};
 const ALL: [Icon; COUNT as usize] = {
     use Icon::*;
     [
-Add, AlignCenter, AlignEnd, AlignStart, Assistant, Attach, Back, Bold, Borders, Bullets, Calendar, ClearFormat, Close, Collapse, ColumnAfter, ColumnBefore, ColumnDelete, Confirm, Copy, Cut, Delete, Download, Edit, Error, Expand, Export, File, Filter, Fit, Folder, FolderAdd, Forward, Help, Hide, History, Import, Indent, Info, Italic, Justify, Key, Keyboard, Language, Less, Link, Lock, Maximize, Menu, More, MoveDown, MoveUp, Notification, Numbers, Open, OpenExternal, Outdent, PaintFormat, Paste, Pause, Picture, Play, Plugin, Print, Quit, Quote, Redo, Refresh, Rename, Reset, Restore, RowAbove, RowBelow, RowDelete, Save, Search, Send, Settings, Share, Show, Sort, SortDown, SortUp, Star, StarFull, StarHalf, Stop, Strike, Subscript, Success, Superscript, Sync, Table, TableAdd, TableDelete, Theme, Turn, Underline, Undo, Unfold, Unlock, Upload, User, Warning,
+Add, AlignCenter, AlignEnd, AlignStart, Assistant, Attach, Back, Bold, Borders, Bullets, Calendar, ClearFormat, Close, Collapse, ColumnAfter, ColumnBefore, ColumnDelete, Confirm, Copy, Cut, Delete, Download, Edit, Error, Expand, Export, File, Filter, Fit, Folder, FolderAdd, Forbidden, Forward, Help, Hide, History, Import, Indent, Info, Italic, Justify, Key, Keyboard, Language, Less, Link, Lock, Maximize, Menu, More, Move, MoveDown, MoveUp, Notification, Numbers, Open, OpenExternal, Outdent, PaintFormat, Paste, Pause, Picture, Play, Plugin, Print, Quit, Quote, Redo, Refresh, Rename, Reset, Restore, RowAbove, RowBelow, RowDelete, Save, Search, Send, Settings, Share, Show, Sort, SortDown, SortUp, Star, StarFull, StarHalf, Stop, Strike, Subscript, Success, Superscript, Sync, Table, TableAdd, TableDelete, Theme, Turn, Underline, Undo, Unfold, Unlock, Upload, User, Warning,
     ]
 };
 const COLUMNS: usize = 4;
@@ -130,7 +130,7 @@ pub fn pictures(shoot: &mut Shoot) {
     shoot.take("icons-pictures", || {
         open(|_| framed(programs(invented())), (190.0, 80.0))
     });
-    shoot.take("icons-all", || open(|_| framed(every()), (480.0, 768.0)));
+    shoot.take("icons-all", || open(|_| framed(every()), (480.0, 800.0)));
 }
 
 #[test]

@@ -5,7 +5,7 @@ mod tests;
 
 use iced_core::keyboard::{self, Key, Modifiers, key::Named};
 use iced_core::mouse::{self, Button};
-use iced_core::widget::{Tree, tree};
+use iced_core::widget::{Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Event, Layout, Rectangle, Shell, Theme, Widget, border, renderer, touch,
     window,
@@ -13,6 +13,7 @@ use iced_core::{
 
 use super::Hand;
 use crate::Element;
+use crate::carry::{Effect, Here, Report};
 use crate::focus::holds_focus;
 use crate::theme::{Colors, EDGE, RADIUS, Rgb, Role};
 
@@ -24,6 +25,8 @@ pub struct Goal<'a, Message, Renderer = iced_widget::Renderer> {
     content: Element<'a, Message, Renderer>,
     hand: Option<&'a Hand>,
     put: Message,
+    does: Option<Box<dyn Fn(Effect) -> Message + 'a>>,
+    here: Here,
     radius: f32,
     tint: Option<Rgb>,
 }
@@ -46,6 +49,8 @@ pub fn goal<'a, Message, Renderer>(
         content: content.into(),
         hand,
         put,
+        does: None,
+        here: Here::default(),
         radius: RADIUS,
         tint: None,
     }
@@ -68,10 +73,58 @@ impl<Message, Renderer> Goal<'_, Message, Renderer> {
     }
 }
 
+impl<'a, Message, Renderer> Goal<'a, Message, Renderer> {
+    /// What it is called, for the sign at the pointer: "Copy to Pictures".
+    #[must_use]
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.here.name = Some(name.into());
+        self
+    }
+
+    /// What it can do with what is dragged, the usual first. Without it that is all that may be done with the
+    /// [`Hand`]. The message comes for the one that somebody asked for with the keys of the system.
+    #[must_use]
+    pub fn effects(
+        mut self,
+        effects: impl IntoIterator<Item = Effect>,
+        message: impl Fn(Effect) -> Message + 'a,
+    ) -> Self {
+        self.here.effects = effects.into_iter().collect();
+        self.does = Some(Box::new(message));
+        self
+    }
+
+    /// It does not take what is in the hand, and why, in the language of the program. The sign says so, and
+    /// nothing can be let go here.
+    #[must_use]
+    pub fn refuses(mut self, reason: Option<impl Into<String>>) -> Self {
+        self.here.refused = reason.map(|reason| Some(reason.into()));
+        self
+    }
+
+    /// Whether it takes this.
+    fn takes(&self, hand: &Hand) -> bool {
+        self.here.refused.is_none() && Effect::fits(hand.may(), &self.here.effects)
+    }
+
+    /// What comes when it is let go here, or put here with the keyboard.
+    fn message(&self, hand: &Hand, modifiers: Modifiers) -> Message
+    where
+        Message: Clone,
+    {
+        let does = self.does.as_ref();
+        let effect = Effect::chosen(hand.may(), &self.here.effects, modifiers);
+        let message = does.zip(effect).map(|(does, effect)| does(effect));
+        message.unwrap_or_else(|| self.put.clone())
+    }
+}
+
 /// Which place what is dragged is over, for whatever has one or more of them.
 #[derive(Default)]
 pub(crate) struct Aim {
     pub over: Option<usize>,
+    /// The keys that are held with it.
+    pub modifiers: Modifiers,
     /// Escape was pressed, and the program has not emptied the hand yet.
     given_up: bool,
 }
@@ -182,7 +235,29 @@ where
     Message: Clone,
     Renderer: iced_core::Renderer,
 {
-    pass_on!(children, size, layout, operate, overlay);
+    pass_on!(children, size, layout, overlay);
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let aim = tree.state.downcast_mut::<Aim>();
+        if let Some(hand) = self.dragged() {
+            let bounds = layout.bounds();
+            if let Some(held) = Report::holds(hand, operation, bounds) {
+                // It may have come only after the keys went down.
+                aim.modifiers = held;
+            }
+            if aim.over.is_some() {
+                Report::Over(self.here.clone()).tell(operation, bounds);
+            }
+        }
+        let content = self.content.as_widget_mut();
+        content.operate(&mut tree.children[0], layout, renderer, operation);
+    }
 
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<Aim>()
@@ -194,7 +269,12 @@ where
 
     fn diff(&self, tree: &mut Tree) {
         if self.dragged().is_none() {
-            *tree.state.downcast_mut::<Aim>() = Aim::default();
+            let aim = tree.state.downcast_mut::<Aim>();
+            // A key may be held before something is dragged.
+            *aim = Aim {
+                modifiers: aim.modifiers,
+                ..Aim::default()
+            };
         }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -215,12 +295,20 @@ where
         content.update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(held)) = event {
+            // Also before something is dragged.
+            tree.state.downcast_mut::<Aim>().modifiers = *held;
+        }
         let Some(hand) = self.hand else {
             return;
         };
         if hand.is_cut() {
-            if is_paste(event) && !shell.is_event_captured() && holds_focus(child) {
-                shell.publish(self.put.clone());
+            if self.takes(hand)
+                && is_paste(event)
+                && !shell.is_event_captured()
+                && holds_focus(child)
+            {
+                shell.publish(self.message(hand, Modifiers::empty()));
                 shell.capture_event();
             }
             return;
@@ -229,8 +317,8 @@ where
         let was = aim.over;
         let at = cursor.is_over(layout.bounds()).then_some(0);
         let used = shell.is_event_captured();
-        if aim.follow(event, hand, at, used).is_some() {
-            shell.publish(self.put.clone());
+        if aim.follow(event, hand, at, used).is_some() && self.takes(hand) {
+            shell.publish(self.message(hand, aim.modifiers));
             shell.capture_event();
         }
         if aim.over != was {
@@ -246,8 +334,14 @@ where
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        if self.dragged().is_some() && cursor.is_over(layout.bounds()) {
-            return mouse::Interaction::Grabbing;
+        if let Some(hand) = self.dragged()
+            && cursor.is_over(layout.bounds())
+        {
+            return if self.takes(hand) {
+                mouse::Interaction::Grabbing
+            } else {
+                mouse::Interaction::NotAllowed
+            };
         }
         let content = self.content.as_widget();
         content.mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
@@ -265,7 +359,8 @@ where
     ) {
         let (child, content) = (&tree.children[0], self.content.as_widget());
         content.draw(child, renderer, theme, style, layout, cursor, viewport);
-        if self.dragged().is_none() || tree.state.downcast_ref::<Aim>().over.is_none() {
+        let is_over = tree.state.downcast_ref::<Aim>().over.is_some();
+        if !is_over || !self.dragged().is_some_and(|hand| self.takes(hand)) {
             return;
         }
         edge(renderer, theme, layout.bounds(), self.radius, self.tint);

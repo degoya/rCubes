@@ -5,8 +5,8 @@ use iced_core::time::Instant;
 use iced_core::widget::operation::scope;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Event, Layout, Point, Rectangle, Shell, Size, Theme, Vector, Widget, layout, mouse,
-    overlay, touch, window,
+    Clipboard, Event, Font, Layout, Point, Rectangle, Shell, Size, Theme, Vector, Widget, layout,
+    mouse, overlay, touch, window,
 };
 use iced_runtime::Task;
 
@@ -19,6 +19,8 @@ use super::letters;
 use super::one::{Ask, One};
 use super::walk::{self, Holds, Run, Seen, Survey, Who, Zone};
 use crate::Element;
+use crate::access::{self, Info, Role};
+use crate::carry::{Effect, Sign, Top, Watch, Words};
 use crate::input::EditMenu;
 use crate::input::edit_menu::{Tell, Told};
 
@@ -30,6 +32,9 @@ pub struct Window<'a, Message, Renderer = iced_widget::Renderer> {
     content: Element<'a, Message, Renderer>,
     id: Option<Id>,
     fields: Told,
+    sign: bool,
+    words: Option<Words>,
+    on_effect: Option<Box<dyn Fn(Option<Effect>) -> Message + 'a>>,
 }
 
 impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
@@ -39,6 +44,9 @@ impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
             content: content.into(),
             id: None,
             fields: Told::default(),
+            sign: true,
+            words: None,
+            on_effect: None,
         }
     }
 
@@ -62,6 +70,31 @@ impl<'a, Message, Renderer> Window<'a, Message, Renderer> {
     #[must_use]
     pub fn field_undo(mut self, undo: bool) -> Self {
         self.fields.undo = Some(undo);
+        self
+    }
+
+    /// The words in the sign that goes along with what somebody drags, see [`carry`](crate::carry). Without them
+    /// it has pictures and names alone.
+    #[must_use]
+    pub fn drag_words(mut self, words: &Words) -> Self {
+        self.words = Some(words.clone());
+        self
+    }
+
+    /// Says what letting go does now, each time that it is something else, and `None` where nothing can go. It
+    /// comes before the message of the block that takes it, so the program does what the sign says. Only needed
+    /// when a [`Hand`](crate::list::Hand::effects) has several effects.
+    #[must_use]
+    pub fn on_effect(mut self, message: impl Fn(Option<Effect>) -> Message + 'a) -> Self {
+        self.on_effect = Some(Box::new(message));
+        self
+    }
+
+    /// Whether the window shows that sign, and what the pointer may do. It does without a call. With `false` the
+    /// blocks show what they can on their own, for a program that has a sign of its own, and [`on_effect`](Self::on_effect) goes on.
+    #[must_use]
+    pub fn drag_sign(mut self, sign: bool) -> Self {
+        self.sign = sign;
         self
     }
 }
@@ -226,6 +259,8 @@ struct State {
     /// The fields have to hear of undo and their menu, and whether they ever did.
     tells: bool,
     told: bool,
+    /// What is dragged.
+    watch: Watch,
 }
 
 impl State {
@@ -590,9 +625,9 @@ pub(crate) fn tab(event: &Event) -> Option<bool> {
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Window<'_, Message, Renderer>
 where
-    Renderer: iced_core::text::Renderer,
+    Renderer: iced_core::text::Renderer<Font = Font>,
 {
-    pass_on!(children, size, mouse_interaction, draw);
+    pass_on!(children, size, draw);
 
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -617,6 +652,7 @@ where
             size: Size::ZERO,
             tells: true,
             told: false,
+            watch: Watch::default(),
         })
     }
 
@@ -673,6 +709,23 @@ where
         state.follow(after.focused());
         if after.focused().is_none() {
             state.work = work;
+        }
+        if let Some(shown) = &state.watch.shown
+            && self.sign
+        {
+            let words = self.words.as_ref();
+            let info = Info::new(
+                Role::Status,
+                Sign {
+                    shown,
+                    words,
+                    look: None,
+                    looks: mouse::Interaction::None,
+                }
+                .told(),
+            );
+            let at = Rectangle::new(shown.at, Size::ZERO);
+            access::report(operation, None, at, &info, false);
         }
     }
 
@@ -807,6 +860,34 @@ where
         if let Some(beside) = &mut state.beside {
             beside.left = look(content, child, place, renderer).focused().is_none();
         }
+        state.watch.hidden = !self.sign;
+        if (self.sign || self.on_effect.is_some())
+            && state.watch.after(event, &mut |operation| {
+                everywhere(content, child, place, renderer, operation);
+            })
+        {
+            shell.request_redraw();
+            if let Some((tell, effect)) = self.on_effect.as_ref().zip(state.watch.news()) {
+                shell.publish(tell(effect));
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if let Some(shown) = &tree.state.downcast_ref::<State>().watch.shown
+            && self.sign
+        {
+            return shown.looks();
+        }
+        let content = self.content.as_widget();
+        content.mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
     }
 
     fn overlay<'b>(
@@ -818,17 +899,23 @@ where
         moved: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let content = self.content.as_widget_mut();
-        let above = content.overlay(&mut tree.children[0], layout, renderer, viewport, moved)?;
+        let above = content.overlay(&mut tree.children[0], layout, renderer, viewport, moved);
         let id = self.id.as_ref();
-        let held = &mut tree.state.downcast_mut::<State>().held;
-        Some(overlay::Element::new(Box::new(Above { above, id, held })))
+        let State { held, watch, .. } = tree.state.downcast_mut::<State>();
+        let above = above.map(|above| overlay::Element::new(Box::new(Above { above, id, held })));
+        watch.hidden = !self.sign;
+        if self.sign || self.on_effect.is_some() {
+            Top::over(above, watch, self.words.as_ref())
+        } else {
+            above
+        }
     }
 }
 
 impl<'a, Message, Renderer> From<Window<'a, Message, Renderer>> for Element<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: iced_core::text::Renderer + 'a,
+    Renderer: iced_core::text::Renderer<Font = Font> + 'a,
 {
     fn from(window: Window<'a, Message, Renderer>) -> Self {
         Self::new(window)

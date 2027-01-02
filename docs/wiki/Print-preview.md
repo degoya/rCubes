@@ -10,7 +10,7 @@ How a document looks on paper, before anybody prints it, with the settings besid
 It needs the canvas of iced, so it is a feature:
 
 ```toml
-rcubes = { version = "0.10", features = ["print"] }
+rcubes = { version = "0.11", features = ["print"] }
 ```
 
 ```rust

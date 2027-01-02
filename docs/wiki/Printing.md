@@ -10,7 +10,7 @@ A document as a PDF, opened in the viewer of the system. From there people print
 It needs two packages more, `krilla` that writes the PDF and `open` that opens it, and what they bring. So it is a feature that is off until you switch it on:
 
 ```toml
-rcubes = { version = "0.10", features = ["pdf"] }
+rcubes = { version = "0.11", features = ["pdf"] }
 ```
 
 ```rust

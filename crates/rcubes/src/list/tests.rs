@@ -1647,3 +1647,37 @@ fn an_event_may_give_no_message() {
     rig.named(Named::Enter);
     assert_eq!(rig.app.heard, [Event::Open(4)], "the list had the keyboard");
 }
+
+#[test]
+fn a_notch_of_the_wheel_lays_the_rows_out_once() {
+    use std::cell::Cell;
+    thread_local!(static MADE: Cell<usize> = const { Cell::new(0) });
+    fn view(top: &usize) -> Element<'_, usize> {
+        static NOBODY: std::sync::LazyLock<Chosen<usize>> =
+            std::sync::LazyLock::new(Chosen::default);
+        let row = |_| {
+            MADE.set(MADE.get() + 1);
+            iced_widget::space().into()
+        };
+        let keys = Keys::new(1_000, |at| at);
+        List::new("Rows", keys, &NOBODY, |_| String::new(), row)
+            .top(*top, |row| row)
+            .into()
+    }
+    let update = |top: &mut usize, row| {
+        *top = row;
+        iced_runtime::Task::none()
+    };
+    let mut rig = Rig::new(0, view, update, SIZE);
+    rig.point(Point::new(20.0, 20.0));
+    MADE.set(0);
+    // The program builds its view anew, and nothing else has to. Further down, where rows lie above, too.
+    rig.app = 100;
+    rig.frame();
+    let once = MADE.replace(0);
+    rig.wheel(Point::new(20.0, 20.0), -1.0);
+    assert!(rig.app > 100, "it was told");
+    let more = MADE.replace(0);
+    // Once for the event and once for the picture, as the rig builds the view for each.
+    assert_eq!(more, 2 * once);
+}

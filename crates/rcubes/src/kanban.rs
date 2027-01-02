@@ -53,6 +53,7 @@ pub use block::{Kanban, Lane, Words};
 
 use iced_core::Point;
 
+use crate::carry::Effect;
 use crate::guide;
 use crate::list::{self, Arrows, Chosen, Hand, Keys, Place};
 
@@ -222,7 +223,7 @@ impl<Column: Clone, Card: Ord + Clone> State<Column, Card> {
             list::Event::Take { keys, hand } => {
                 let card = keys.into_iter().next()?;
                 self.held = Some(Held {
-                    hand,
+                    hand: hand.effects([Effect::Move]),
                     from: lane,
                     card,
                 });

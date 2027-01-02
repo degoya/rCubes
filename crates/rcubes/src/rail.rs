@@ -622,6 +622,7 @@ where
                 hover: place.hover.clone(),
                 dot: place.dot.clone(),
                 goal: { place.put.clone().filter(|_| place.on_press.is_some()) }.map(|put| Goal {
+                    name: place.name.to_string(),
                     put,
                     aim: place.aim.clone(),
                 }),

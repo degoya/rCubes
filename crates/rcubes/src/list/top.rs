@@ -369,7 +369,12 @@ where
     }
 
     /// Tells the row that is to stand first, if that is another one than the program has.
-    pub(super) fn tell_top(&self, state: &mut State<Key>, shell: &mut Shell<'_, Message>) {
+    pub(super) fn tell_top(
+        &self,
+        state: &mut State<Key>,
+        bounds: Rectangle,
+        shell: &mut Shell<'_, Message>,
+    ) {
         let Some(top) = &self.ways.top else {
             return;
         };
@@ -380,6 +385,14 @@ where
         if state.told.top != now && (state.told.asks || is_other) {
             state.told.top = now;
             shell.publish((top.tell)(row));
+        }
+        if state.told.first.is_none() {
+            // The view that comes now may not know it from the row alone: folded groups share one.
+            let plan = self.plan();
+            let extent = self.places(bounds, state.offset).extent;
+            let (offset, at) = self.nearest(&plan, &extent, state.offset);
+            state.offset = offset;
+            (state.told.first, state.told.at) = (Some(self.first_row(&plan, offset)), at);
         }
     }
 

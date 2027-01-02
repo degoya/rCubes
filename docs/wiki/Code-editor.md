@@ -9,7 +9,7 @@ An editor for source code and other plain text: numbers beside the lines, colour
 It is much code for a program without one, so it is a feature:
 
 ```toml
-rcubes = { version = "0.10", features = ["code"] }
+rcubes = { version = "0.11", features = ["code"] }
 ```
 
 ```rust

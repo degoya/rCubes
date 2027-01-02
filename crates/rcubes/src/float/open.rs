@@ -1117,7 +1117,12 @@ where
                 // As wide as the field, and only what is in sight is ever measured.
                 self.state.levels[at].widths.clear();
             } else if self.state.levels[at].widths.len() != items.len() {
+                // Where the width is fixed, the words of a row count only when it is drawn.
+                let is_fixed = look.width.0 == look.width.1;
                 let widths = items.iter().map(|item| match item {
+                    Item::Entry(entry) if is_fixed => {
+                        (f32::INFINITY, self.behind::<Renderer>(entry, words))
+                    }
                     Item::Entry(entry) => {
                         let set = Self::own(entry, words);
                         let label = paint::width::<Renderer>(&entry.label.text, set);

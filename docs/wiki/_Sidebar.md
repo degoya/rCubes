@@ -59,6 +59,7 @@
 - [Wide table](Wide-table.md)
 - [Choosing columns](Choosing-columns.md)
 - [Moving rows](Moving-rows.md)
+- [Dragging](Dragging.md)
 - [Task board](Task-board.md)
 - [Tree](Tree.md)
 - [Renaming](Renaming.md)

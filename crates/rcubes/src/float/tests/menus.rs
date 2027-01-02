@@ -1,6 +1,7 @@
 use iced_widget::column;
 
 use super::*;
+use crate::look;
 
 #[derive(Default)]
 pub(super) struct App {
@@ -476,4 +477,39 @@ fn below_an_open_menu_the_pointer_reaches_nothing() {
     let edit = rig.find("Edit");
     rig.click(edit);
     assert!(!rig.app.open, "a click on its own button closes it");
+}
+
+#[test]
+fn a_long_menu_of_a_fixed_width_measures_only_what_is_seen() {
+    fn view<const TENTH: u8>(_: &()) -> Element<'_, ()> {
+        let entry = |at: usize| {
+            let long = if at == 3 {
+                " with a name that is far too long"
+            } else {
+                ""
+            };
+            let keys = if at == 1 { "Ctrl+B" } else { "" };
+            let entry = Entry::new(format!("Font {at}{long}"), Some(()));
+            entry.shortcut(keys).into()
+        };
+        let items = (0..300).map(entry).collect::<Vec<_>>();
+        let look = look::Menu::usual(crate::theme::Density::default())
+            .width(200.0, 200.0 + f32::from(TENTH) / 1000.0);
+        let menu = Menu::new(plain("Fonts", ()), "Fonts", Some(items), ());
+        Window::new(menu.look(look)).into()
+    }
+    load_icons();
+    let shown = |view| {
+        let mut rig = Rig::new((), view, |(), ()| Task::none(), (400.0, 300.0));
+        rig.frame();
+        let picture = rig.picture(&Theme::Light, 1.0).1;
+        let measured = crate::float::paint::MEASURED.take();
+        let fonts = measured.iter().filter(|words| words.starts_with("Font "));
+        (fonts.count(), picture)
+    };
+    let (some, fixed) = shown(view::<0>);
+    let (all, free) = shown(view::<1>);
+    assert!(all >= 300, "{all}");
+    assert!((1..60).contains(&some), "{some}");
+    assert!(fixed == free, "it looks as before");
 }
