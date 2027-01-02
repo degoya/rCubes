@@ -1,11 +1,12 @@
 //! The look of tabs.
 
+use iced_core::gradient::Linear;
 use iced_core::text::Shaping;
-use iced_core::{Background, Border, Color, Font, Padding, Pixels, Shadow, Theme};
+use iced_core::{Background, Border, Color, Font, Padding, Pixels, Radians, Shadow, Theme};
 
 use super::{Focus, Menu, Paint, Ring, Tooltip};
 use crate::text::Cut;
-use crate::theme::{Colors, Density, RADIUS, Role, space};
+use crate::theme::{Colors, Density, RADIUS, Role, TEXT, space};
 
 /// How a tab is now, or the button behind them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -127,6 +128,58 @@ impl Tabs {
                     place: color(Role::Accent),
                 }
             })
+        }
+    }
+
+    /// For the areas of a window in its header, such as "Look" and "Keys" of its settings: higher than tabs, and the
+    /// chosen one is in the accent colour, with a strong bar below it and a ground that gets stronger towards it.
+    /// Give the tabs [icons](crate::tabs::Tab::icon), and [`more`](crate::tabs::Tabs::more) for a narrow window.
+    pub fn areas() -> Self {
+        let tab = |theme: &Theme, status: TabStatus| {
+            let usual = usual_tab(theme, status);
+            if !status.chosen {
+                return usual;
+            }
+            let colors = Colors::of(theme);
+            let accent = colors.get(Role::Accent);
+            let ground = colors.get(Role::Background);
+            let strong = ground.mix(accent, 20);
+            let ink = accent.readable(&[ground, strong], TEXT);
+            let fade = Linear::new(Radians(std::f32::consts::PI))
+                .add_stop(0.0, ground.into())
+                .add_stop(1.0, strong.into());
+            TabStyle {
+                ground: Some(Background::Gradient(fade.into())),
+                border: Border::default(),
+                text: ink.into(),
+                ..usual
+            }
+        };
+        let row = |theme: &Theme| TabsStyle {
+            line: Color::TRANSPARENT,
+            place: Colors::of(theme).get(Role::Accent).into(),
+        };
+        Self {
+            padding: Padding::from([space::LARGE, space::LARGE]),
+            shaping: Shaping::Advanced,
+            line: 0.0,
+            ..Self::usual(Density::Comfortable)
+        }
+        .painted(tab, row)
+        .icon(20.0, space::SMALL)
+        .mark(3.0)
+    }
+
+    fn painted(
+        self,
+        tab: impl Fn(&Theme, TabStatus) -> TabStyle + 'static,
+        row: impl Fn(&Theme) -> TabsStyle + 'static,
+    ) -> Self {
+        Self {
+            tab: Paint::new(tab),
+            row: Paint::new(move |theme, ()| row(theme)),
+            height: None,
+            ..self
         }
     }
 

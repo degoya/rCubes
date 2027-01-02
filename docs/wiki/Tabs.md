@@ -93,7 +93,7 @@ A tab is dragged to its new place. A bar shows where it will go:
 | `.on_more(words, message)` | The same, but your program shows the list |
 | `.width(Length)` | All there is without a call |
 | `.density(Density)` | The height, see [Distances and density](Distances-and-density.md) |
-| `.look(look::Tabs)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+| `.look(look::Tabs)` | Your own style and distances, see [Look of your program](Look-of-your-program.md). `look::Tabs::areas()` is for the areas in the header of a window, see [Settings in cards](Settings-in-cards.md). |
 
 For one tab:
 

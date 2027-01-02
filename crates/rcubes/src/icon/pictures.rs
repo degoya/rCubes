@@ -54,12 +54,20 @@ impl<'a, Renderer: iced_core::Renderer + 'a> Pictures<'a, Renderer> {
         number: u64,
         size: f32,
     ) -> Element<'a, Message, Renderer> {
-        let picture = Container::new((self.0)(number, size));
-        let picture = picture.center_x(size).center_y(size).clip(true);
+        self.sized(number, Size::new(size, size))
+    }
+
+    /// In a room of this size. The function hears of its width.
+    fn sized<Message: 'a>(&self, number: u64, size: Size) -> Element<'a, Message, Renderer> {
+        let picture = Container::new((self.0)(number, size.width));
+        let picture = picture
+            .center_x(size.width)
+            .center_y(size.height)
+            .clip(true);
         Element::from(picture).map(|never: Infallible| match never {})
     }
 
-    /// Draws it into this square, for what has no widgets inside.
+    /// Draws it into this place, for what has no widgets inside.
     pub(crate) fn draw(
         &self,
         renderer: &mut Renderer,
@@ -68,7 +76,7 @@ impl<'a, Renderer: iced_core::Renderer + 'a> Pictures<'a, Renderer> {
         (number, place): (u64, Rectangle),
         clip: &Rectangle,
     ) {
-        let mut picture = self.one::<Infallible>(number, place.width);
+        let mut picture = self.sized::<Infallible>(number, place.size());
         let mut tree = Tree::new(&picture);
         let limits = Limits::new(Size::ZERO, place.size());
         let picture = picture.as_widget_mut();

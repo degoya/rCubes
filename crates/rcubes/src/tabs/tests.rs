@@ -748,3 +748,25 @@ fn the_comma_of_the_keypad_closes_no_tab() {
     rig.named(Named::Delete);
     assert_eq!(log(&mut rig).len(), 1);
 }
+
+#[test]
+fn the_areas_of_a_window_are_tabs_with_a_list_where_it_is_narrow() {
+    let mut rig = rig(App {
+        look: Some(look::Tabs::areas()),
+        more: true,
+        cross: false,
+        moves: false,
+        tabs: vec!["Look", "Keys", "Fixed"],
+        chosen: "Look",
+        ..App::default()
+    });
+    let place = tab(&mut rig, "Look").bounds;
+    assert!(place.height >= 44.0, "{place:?}");
+    let keys = on(&mut rig, "Keys");
+    rig.click(keys);
+    assert_eq!(rig.app.chosen, "Keys");
+    rig.app.width = 130.0;
+    rig.frame();
+    assert!(shown(&mut rig).contains("[Keys]"), "the chosen one stays");
+    assert!(nodes(&mut rig, Role::Tab).len() < 3);
+}

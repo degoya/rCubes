@@ -70,6 +70,7 @@ A value is anything with `ToString`, `Clone`, `Eq` and `Hash`. Your program keep
 | Letters | open the list with what they find |
 | Down, Up, Enter, F4 | open the whole list |
 | Up, Down, Page Up, Page Down in the list | go through it |
+| Home, End in the list | go to the first or the last value, while nothing is typed |
 | Enter in the list | switches the value on or off; the list stays open for the next one |
 | Escape | closes the list |
 | Tab | closes the list and goes on in the window |

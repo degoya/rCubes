@@ -18,6 +18,7 @@ use crate::text::shortened;
 mod combos;
 mod entries;
 mod foots;
+mod groups;
 mod led;
 mod lit;
 mod mentions;

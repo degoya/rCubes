@@ -7,6 +7,7 @@ mod bar;
 mod fold;
 #[cfg(test)]
 mod look_tests;
+mod note;
 mod pane;
 mod progress;
 #[cfg(feature = "ring")]
@@ -19,6 +20,7 @@ mod toast;
 pub use bar::{Bar, Notice};
 pub(crate) use fold::folding;
 pub use fold::{badge, collapsible, empty};
+pub use note::{Note, note};
 pub use pane::{Pane, blank};
 pub use progress::{Amount, Progress};
 #[cfg(feature = "ring")]

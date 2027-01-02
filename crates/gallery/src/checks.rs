@@ -120,7 +120,7 @@ fn focused(rig: &mut Rig<App, Message>) -> Vec<(Role, String, [i32; 2])> {
 }
 
 /// The selects that are a field: somebody writes a part of the name.
-const SEARCHED: [&str; 4] = ["Days", "Font", "Time zone", "Command"];
+const SEARCHED: [&str; 5] = ["Days", "Font", "Time zone", "Command", "Picture"];
 
 /// Only where somebody can write do the shortcuts of commands without Ctrl rest. So each control that takes
 /// the keyboard and no text has to say so, or it counts as a text field.

@@ -7,6 +7,8 @@
 //!   a line between parts.
 //! - [`beneath`] puts facts below what they are about, as high as they need to be.
 //! - [`wizard`] leads through a task step by step, and [`steps`] alone shows how far it is.
+//! - [`columns`] puts cards side by side where there is room, and [`lines`] has a line between its parts.
+//! - An [`Entry`] alone is one setting in a line: its name at the left, its control at the right.
 //! - [`Settings`] is a list of entries; drawing, keys and search follow from it.
 //!
 //! ```
@@ -26,6 +28,7 @@
 mod beneath;
 mod buttons;
 mod card;
+mod columns;
 mod dialog;
 mod line;
 mod placed;
@@ -33,12 +36,14 @@ mod settings;
 mod steps;
 #[cfg(test)]
 mod tests;
+mod waits;
 mod wizard;
 
 pub(crate) use beneath::beside;
 pub use beneath::{beneath, beneath_line};
 pub use buttons::Buttons;
 pub use card::{Card, card, fields};
+pub use columns::{Columns, columns, lines};
 pub(crate) use dialog::card_style;
 pub use dialog::{Dialog, dialog, over, question};
 pub use line::Divider;

@@ -11,7 +11,7 @@ use super::toast::Does;
 use super::*;
 use crate::access::{self, Node};
 use crate::focus::{HELD, Marked, Stop, Window};
-use crate::theme::Density;
+use crate::theme::{Colors, Density};
 
 #[derive(Default)]
 struct App {
@@ -587,5 +587,45 @@ mod rings {
             assert_eq!(node.info.label, "Saving");
             assert_eq!(node.info.state.value.as_deref(), Some("40 %"));
         }
+    }
+}
+
+#[test]
+fn a_note_has_all_its_words_and_says_its_kind() {
+    const WORDS: &str =
+        "Locked while something plays. It opens again a short time after the last sound.";
+    fn view(plain: &bool) -> Element<'_, ()> {
+        let one = note(Kind::Warning, "Warning", WORDS);
+        let one = if *plain { one.plain() } else { one };
+        Window::new(column![one, space().height(1)]).into()
+    }
+    fn nodes(rig: &mut Rig<bool, ()>) -> Vec<Node> {
+        rig.result(access::tree()).unwrap_or_default()
+    }
+    rcubes_test::load_font(crate::icon::FONT);
+    let mut rig = Rig::new(false, view, |_, ()| Task::none(), (700.0, 400.0));
+    let all = nodes(&mut rig);
+    let [node] = &all[..] else {
+        panic!("one thing to say: {all:?}");
+    };
+    assert_eq!(node.info.role, access::Role::Status);
+    assert_eq!(node.info.label, WORDS);
+    assert_eq!(node.info.description.as_deref(), Some("Warning"));
+    let wide = node.bounds;
+    rig.resize((160.0, 400.0));
+    let narrow = nodes(&mut rig)[0].bounds;
+    assert!(narrow.height > 2.0 * wide.height, "{wide:?} {narrow:?}");
+    let with_sign = rig.texts().len();
+    rig.app = true;
+    rig.frame();
+    assert_eq!(rig.texts().len(), with_sign - 1, "only the words");
+    let all = [
+        Colors::LIGHT,
+        Colors::DARK,
+        Colors::HIGH_CONTRAST,
+        Colors::HIGH_CONTRAST_LIGHT,
+    ];
+    for colors in all {
+        assert_eq!(rig.misfits(&colors.theme("test")), Vec::<String>::new());
     }
 }

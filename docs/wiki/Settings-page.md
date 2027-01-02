@@ -75,6 +75,7 @@ With `.letters()` each entry has a letter. It is underlined while Alt is held:
 | `Settings::new(groups)` | The page with its groups in their order |
 | `.search(field, nothing)` | A [field](Text-field.md) above the entries. The words `nothing` show when no entry was found. |
 | `.letters()` | Gives each entry without a letter one that no other entry has |
+| `.lines()`, `.cards(least)` | Each entry in one line, and each group as a card, see [Settings in cards](Settings-in-cards.md) |
 | `.density(Density)` | The height of all controls but those in an `Entry::content`, see [Distances and density](Distances-and-density.md) |
 | `Group::new(name, entries)` | Entries that belong together. An empty name is not shown. |
 | `.about(words)` | An explanation in small words, for a `Group` or an `Entry` |
@@ -84,6 +85,7 @@ With `.letters()` each entry has a letter. It is underlined while Alt is held:
 | --- | --- |
 | `Entry::tick(tick)` | A [switch or a checkbox](Checkbox-radio-switch.md) |
 | `Entry::select(select)` | A [list of values](Select.md) |
+| `Entry::combo(combo)` | A [choice with a search](Choice-with-search.md) |
 | `Entry::field(field)` | A [text field](Text-field.md) or a [number field](Number-field.md) |
 | `Entry::button(name, button)` | A [button](Buttons.md) with a name above it |
 | `Entry::content(name, content)` | Anything else below its name, for example radio buttons |

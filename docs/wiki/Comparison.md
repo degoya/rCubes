@@ -9,7 +9,7 @@ Two versions of a text line by line. A line that went has a minus and one that c
 It needs a small package that finds the differences, so it is a feature:
 
 ```toml
-rcubes = { version = "0.11", features = ["compare"] }
+rcubes = { version = "0.12", features = ["compare"] }
 ```
 
 ```rust

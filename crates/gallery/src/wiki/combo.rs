@@ -26,6 +26,44 @@ fn view(app: &App) -> Element<'_, Message> {
         .into()
 }
 
+/// A picture, the group in which it stands, and how large it is.
+type Scene = (&'static str, &'static str, &'static str);
+
+const SCENES: [Scene; 5] = [
+    ("Evening", "Favourites", "4 MB"),
+    ("Morning", "Sky", "3 MB"),
+    ("Evening", "Sky", "4 MB"),
+    ("Lake", "Water", "2 MB"),
+    ("Surf", "Water", "6 MB"),
+];
+
+#[derive(Clone)]
+struct Picture(Scene);
+
+impl PartialEq for Picture {
+    /// It is the same one in both groups.
+    fn eq(&self, other: &Self) -> bool {
+        self.0.0 == other.0.0
+    }
+}
+
+impl std::fmt::Display for Picture {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(self.0.0)
+    }
+}
+
+fn pictures_of<'a>(chosen: &str) -> Element<'a, &'static str> {
+    let all = SCENES.map(Picture).to_vec();
+    let chosen = all.iter().find(|one| one.0.0 == chosen).cloned();
+    Combo::new("Picture", all, chosen, |one| one.0.0)
+        .groups(|one| one.0.1.to_owned())
+        .details(|one| one.0.2.to_owned())
+        .pictures((48.0, 27.0), |one| Some(small_picture(one.0.0)))
+        .empty("Nothing found")
+        .into()
+}
+
 // Below: only for the picture and the test.
 
 use iced::Task;
@@ -51,7 +89,38 @@ fn open(city: Option<&str>) -> Rig<App, Message> {
     rig
 }
 
+/// Colours in the place of a picture from a file.
+fn small_picture<'a>(name: &str) -> Element<'a, std::convert::Infallible> {
+    let [red, green, blue] = match name {
+        "Evening" => [0xc8, 0x6a, 0x5e],
+        "Morning" => [0x8f, 0xbd, 0xe4],
+        "Lake" => [0x3d, 0x78, 0x9c],
+        _ => [0x4a, 0xa3, 0xa8],
+    };
+    // fixed-colour: it is a picture
+    let color = iced::Color::from_rgb8(red, green, blue);
+    iced::widget::container("")
+        .width(iced::Fill)
+        .height(iced::Fill)
+        .style(move |_| iced::widget::container::background(color))
+        .into()
+}
+
 pub fn pictures(shoot: &mut Shoot) {
+    shoot.take("combo-groups", || {
+        let mut rig = Rig::new(
+            "Evening",
+            |chosen: &&'static str| framed(pictures_of(chosen)),
+            |chosen: &mut &'static str, name| {
+                *chosen = name;
+                Task::none()
+            },
+            (300.0, 340.0),
+        );
+        rig.named(Named::Tab);
+        rig.named(Named::ArrowDown);
+        rig
+    });
     shoot.all_looks("combo", || {
         let mut rig = open(None);
         rig.write("be");

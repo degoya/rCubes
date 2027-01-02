@@ -397,6 +397,6 @@ where
             stop = stop.description(more.join("\n"));
         }
         let top = Some(padding.top);
-        around(stop.into(), label, error, help, width, own, top)
+        around(stop.into(), Some(label), error, help, width, own, top)
     }
 }

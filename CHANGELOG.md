@@ -4,6 +4,22 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.12.0] - 2027-01-02
+
+### Added
+
+- `float::Combo`: `groups`, `details` and `pictures` for its list, which asks only for the pictures in sight.
+- `layout::Entry` alone is one line with its name at the left and its control at the right. `Entry::combo` takes a choice with a search, and `Entry::waits` shows that a line waits for something from outside.
+- `layout::Settings::lines` and `Settings::cards`, `Group::icon`, `layout::columns` and `layout::lines`.
+- `layout::Card`: `icon`, `sign` and `folds`, and `look::Card::edge`.
+- `look::Tabs::areas` for the areas in the header of a window.
+- `input::Tick::bare` shows only the mark, where its words stand beside it.
+- `notice::note`, a hint that stays in the page.
+
+### Changed
+
+- In an open `float::Combo` and `float::Several` the keys Home and End go to the first and the last value while nothing is typed.
+
 ## [0.11.0] - 2027-01-01
 
 ### Added

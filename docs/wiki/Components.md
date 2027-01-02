@@ -123,6 +123,7 @@ Every block with a picture. Its name leads to its page, with an example and what
 | **[Form](Form.md)**<br>says what is wrong at the right moment and leads there | [![A form with words below three of its fields](pictures/form-light.png)](Form.md) |
 | **[Wizard and steps](Wizard-and-steps.md)**<br>a task in steps, one page after the other | [![The second of three steps](pictures/wizard-light.png)](Wizard-and-steps.md) |
 | **[Page of settings](Settings-page.md)**<br>a list of settings with a search | [![A page of settings with a search](pictures/settings-page-search-light.png)](Settings-page.md) |
+| **[Settings in cards](Settings-in-cards.md)**<br>lines in cards, areas in the header | [![Two cards with settings, side by side](pictures/settings-cards-light.png)](Settings-in-cards.md) |
 | **[Picture](Picture.md)**<br>fits, or is enlarged and moved about | [![A picture of hills with a zoom below it](pictures/picture-light.png)](Picture.md) |
 | **[Picture with notes](Picture-with-notes.md)**<br>marks, words, covered places, and a part to cut out | [![Hills with a circle round the sun, an arrow, words and a number](pictures/annotate-light.png)](Picture-with-notes.md) |
 | **[Print preview](Print-preview.md)**<br>how a document looks on paper, and what to print of it | [![A letter on a page with the settings beside it](pictures/print-light.png)](Print-preview.md) |

@@ -139,12 +139,25 @@ pub(super) fn below_field<M>(
         return None;
     }
     let (at, last) = (cursor.unwrap_or(0), items.len().saturating_sub(1));
+    // A heading and a line are passed over, on the way first and at the end of the list back.
+    let land = |at: usize, back: bool| {
+        if !matches!(items.get(at), Some(Item::Heading(_) | Item::Line)) {
+            return Some(at).filter(entry);
+        }
+        let mut above = (0..at).rev();
+        let mut below = at..items.len();
+        if back {
+            above.find(entry).or_else(|| below.find(entry))
+        } else {
+            below.find(entry).or_else(|| above.find(entry))
+        }
+    };
     match key {
         Named::Escape => Some(Below::Step(Step::Close)),
         Named::ArrowDown => to(next(items, cursor, false)),
         Named::ArrowUp => to(next(items, cursor, true)),
-        Named::PageDown => to(Some(at.saturating_add(page.max(1)).min(last)).filter(entry)),
-        Named::PageUp => to(Some(at.saturating_sub(page.max(1))).filter(entry)),
+        Named::PageDown => to(land(at.saturating_add(page.max(1)).min(last), false)),
+        Named::PageUp => to(land(at.saturating_sub(page.max(1)), true)),
         Named::Enter => {
             // The key that opened it may still be down.
             let run = cursor.filter(entry).filter(|_| !repeat);
@@ -153,6 +166,20 @@ pub(super) fn below_field<M>(
         }
         _ => None,
     }
+}
+
+/// Home and End in a list below a field in which they have nothing to do.
+pub(super) fn ends<M>(items: &[Item<M>], event: &Event) -> Option<Step> {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        return None;
+    };
+    let back = match key {
+        Key::Named(Named::Home) => false,
+        Key::Named(Named::End) => true,
+        _ => return None,
+    };
+    let to = next(items, None, back).filter(|_| modifiers.is_empty());
+    to.map(|at| Step::Stay(Some(at)))
 }
 
 /// The letter of an entry chooses it. Any other leads to the next entry that begins with it.

@@ -212,7 +212,7 @@ where
             } else {
                 pressed(
                     circle(on, disabled),
-                    sized(Label::new(name.into()), text),
+                    Some(sized(Label::new(name.into()), text)),
                     (density, Length::Shrink),
                     send(&value),
                 )

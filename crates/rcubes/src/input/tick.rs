@@ -52,6 +52,8 @@ pub struct Tick<Message> {
     look: Option<look::Tick>,
     name: Option<String>,
     width: Length,
+    /// Its words stand elsewhere.
+    alone: bool,
 }
 
 /// A box before its words, for what counts once it is confirmed. The program says what `on_toggle`
@@ -70,6 +72,7 @@ pub fn checkbox<Message>(
         look: None,
         name: None,
         width: Length::Shrink,
+        alone: false,
     }
 }
 
@@ -116,6 +119,24 @@ impl<Message> Tick<Message> {
         self
     }
 
+    /// Shows only the mark. Its words are still said to whoever cannot see it, and what stands beside it has to
+    /// show the same, such as the title of a [`card`](crate::layout::card) with the switch in its head.
+    #[must_use]
+    pub fn bare(mut self) -> Self {
+        self.alone = true;
+        self
+    }
+
+    /// Only the mark, because its words stand in the row that it belongs to. Gives them, and what a click on
+    /// them does.
+    pub(crate) fn alone(&mut self) -> (Marked, Option<Message>)
+    where
+        Message: Clone,
+    {
+        self.alone = true;
+        (self.words.clone(), self.on_toggle.clone())
+    }
+
     /// The control as a stop, for what else there is to say, such as an id or a description.
     pub fn stop<'a, R>(self) -> Stop<'a, Message, R>
     where
@@ -127,10 +148,15 @@ impl<Message> Tick<Message> {
         let letter = self.words.letter;
         let name = self.name.unwrap_or_else(|| self.words.text.clone());
         let focus = self.look.as_ref().map(|look| look.focus);
+        let words = if self.alone {
+            Marked::from("")
+        } else {
+            self.words
+        };
         let face = if let Some(look) = self.look {
             painted(
                 look,
-                self.words,
+                words,
                 (self.check, self.is_switch),
                 self.width,
                 &self.on_toggle,
@@ -143,7 +169,7 @@ impl<Message> Tick<Message> {
             };
             pressed(
                 mark,
-                Label::new(self.words),
+                (!self.alone).then(|| Label::new(words)),
                 (self.density, self.width),
                 self.on_toggle.clone(),
             )
@@ -277,7 +303,7 @@ where
 /// A mark and its words, both to be clicked.
 pub(super) fn pressed<'a, Message, R>(
     mark: Element<'a, Message, R>,
-    words: Label,
+    words: Option<Label>,
     (density, width): (Density, Length),
     on_press: Option<Message>,
 ) -> Element<'a, Message, R>
@@ -287,7 +313,7 @@ where
 {
     let words = Row::new()
         .push(mark)
-        .push(words.wrap(Alignment::Default))
+        .push(words.map(|words| words.wrap(Alignment::Default)))
         .spacing(space::SMALL)
         .align_y(iced_core::Alignment::Center);
     let face = Row::new()

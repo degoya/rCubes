@@ -68,6 +68,8 @@ pub struct Field<'a, Message> {
     pub(crate) live: Option<Rc<Live>>,
     /// So much room is left for the arrow of that list.
     pub(crate) arrow: f32,
+    /// Its label stands elsewhere.
+    pub(crate) bare: bool,
     /// Undo and the menu, where it differs from the other fields of the window.
     edits: Told,
 }
@@ -107,6 +109,7 @@ pub fn field<'a, Message>(
         live: None,
         arrow: 0.0,
         edits: Told::default(),
+        bare: false,
     }
 }
 
@@ -345,6 +348,7 @@ where
             live,
             arrow,
             edits,
+            bare,
         } = field;
         let (disabled, wrong) = (on_input.is_none(), wrong || error.is_some());
         let steps = numbers.map(|numbers| {
@@ -540,15 +544,16 @@ where
             .push(beside.map(|button| *button))
             .spacing(apart)
             .align_y(Vertical::Center);
+        let label = (!bare).then_some(label);
         around(whole.into(), label, error, help, width, look.as_ref(), None)
     }
 }
 
 /// Puts the label and what is said about it round a field. One with several lines says how far below its
-/// edge they begin, so that a label beside it stands beside the first one.
+/// edge they begin, so that a label beside it stands beside the first one. Without a label it stands elsewhere.
 pub(crate) fn around<'a, Message, R>(
     whole: Element<'a, Message, R>,
-    label: Marked,
+    label: Option<Marked>,
     error: Option<String>,
     help: Option<String>,
     width: Length,
@@ -565,7 +570,7 @@ where
         words.cut(Cut::Lines(u16::MAX))
     });
     // The field keeps its place in the view when an error comes.
-    let words = Label::new(label).wrap(Alignment::Default);
+    let words = label.map(|label| Label::new(label).wrap(Alignment::Default));
     let below = |first| {
         let column = Column::new().push(first).push(error).push(help);
         column.spacing(space::TINY)
@@ -573,6 +578,9 @@ where
     let Some(look) = look else {
         let whole = Column::new().push(words).push(below(whole));
         return whole.spacing(space::TINY).width(width).into();
+    };
+    let Some(words) = words else {
+        return below(whole).width(width).into();
     };
     let words = words.underlined(look.letters);
     let words = match look.label {

@@ -116,6 +116,7 @@
 - [Form](Form.md)
 - [Wizard and steps](Wizard-and-steps.md)
 - [Page of settings](Settings-page.md)
+- [Settings in cards](Settings-in-cards.md)
 - [Picture](Picture.md)
 - [Picture with notes](Picture-with-notes.md)
 - [Print preview](Print-preview.md)

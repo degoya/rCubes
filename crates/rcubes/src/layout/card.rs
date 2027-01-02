@@ -2,24 +2,41 @@
 
 use iced_core::alignment::Vertical;
 use iced_core::text::Renderer;
-use iced_core::{Font, Length};
-use iced_widget::{Column, Container, Row, Scrollable};
+use iced_core::{Font, Length, Padding, Theme, border};
+use iced_widget::text::Style;
+use iced_widget::{Column, Container, Row, Scrollable, Space, Stack, container};
 
 use crate::Element;
 use crate::access::Role;
+use crate::focus::Stop;
+use crate::icon::{Glyph, Icon};
+use crate::input::{icon_button, plain};
 use crate::look;
 use crate::notice::said;
 use crate::text::{Cut, Size as Step, shortened};
-use crate::theme::space;
+use crate::theme::{Colors, Density, space};
 
 /// A longer title pushes away what the card is about.
 const TITLE_LINES: u16 = 3;
+/// The icon before the title.
+const ICON: f32 = 20.0;
+/// How far the strip of the edge goes on below the card, behind its corners.
+const CORNER: f32 = 16.0;
+
+/// Whether the card is open, and what makes its title a stop and the arrow behind it.
+type Folds<'a, Message, Renderer> = (bool, Box<Foldable<'a, Message, Renderer>>);
+type Foldable<'a, Message, Renderer> =
+    dyn FnOnce(Element<'a, Message, Renderer>, String) -> [Element<'a, Message, Renderer>; 2] + 'a;
 
 /// A part of a page with a ground of its own, made by [`card`] or [`fields`].
 pub struct Card<'a, Message, Renderer = iced_widget::Renderer> {
     content: Element<'a, Message, Renderer>,
     title: Option<String>,
+    /// The title as it shows, where it is more than the words.
+    words: Option<Element<'a, Message, Renderer>>,
+    sign: Option<Element<'a, Message, Renderer>>,
     head: Option<Element<'a, Message, Renderer>>,
+    folds: Option<Folds<'a, Message, Renderer>>,
     actions: Option<Element<'a, Message, Renderer>>,
     size: (Length, Length),
     scrolls: bool,
@@ -32,7 +49,10 @@ pub fn card<'a, Message, R>(content: impl Into<Element<'a, Message, R>>) -> Card
     Card {
         content: content.into(),
         title: None,
+        words: None,
+        sign: None,
         head: None,
+        folds: None,
         actions: None,
         size: (Length::Fill, Length::Shrink),
         scrolls: false,
@@ -54,6 +74,58 @@ impl<'a, Message, R> Card<'a, Message, R> {
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.title = Some(title.into());
+        self
+    }
+
+    /// An icon before the title, in the accent colour. It shows what the title says, so nobody hears of it.
+    #[must_use]
+    pub fn icon(self, icon: impl Into<Glyph>) -> Self
+    where
+        Message: 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
+        let style = |theme: &Theme| Style {
+            color: Some(Colors::of(theme).accent_text().into()),
+        };
+        self.sign(crate::icon::icon(icon, ICON).style(style))
+    }
+
+    /// Shows the title in this way.
+    pub(super) fn words(mut self, words: Element<'a, Message, R>) -> Self {
+        self.words = Some(words);
+        self
+    }
+
+    /// Something else before the title that only shows, such as a letter on a colour. It is no place for a
+    /// button.
+    #[must_use]
+    pub fn sign(mut self, sign: impl Into<Element<'a, Message, R>>) -> Self {
+        self.sign = Some(sign.into());
+        self
+    }
+
+    /// Its title opens and closes it, with a click, Enter or Space. The program keeps whether it is `open` and
+    /// hears of the wish with `on_toggle`. Closed, it has only its title and its [`head`](Self::head), which
+    /// can be used as before and is a stop of its own. It needs a title.
+    #[must_use]
+    pub fn folds(mut self, open: bool, on_toggle: Message) -> Self
+    where
+        Message: Clone + 'a,
+        R: Renderer<Font = Font> + 'a,
+    {
+        let stop = move |words, name| {
+            // no-keyboard: the stop goes round it
+            let words = iced_widget::button(words)
+                .padding([space::TINY, 0.0])
+                .style(plain)
+                .on_press(on_toggle.clone());
+            let words = Stop::button(words, name, Some(on_toggle.clone())).expanded(open);
+            let arrow = if open { Icon::Collapse } else { Icon::Expand };
+            // The title does the same, so Tab passes the arrow over and it needs no name.
+            let arrow = icon_button(arrow, "", Some(on_toggle)).density(Density::Compact);
+            [words.into(), arrow.face()]
+        };
+        self.folds = Some((open, Box::new(stop)));
         self
     }
 
@@ -110,13 +182,16 @@ where
         let Card {
             content,
             title,
+            words: own,
+            sign,
             head,
+            folds,
             actions,
             size: (width, height),
             scrolls,
             look,
         } = card;
-        let words = title.clone().map(|title| {
+        let usual = |title: String| {
             let words = shortened(title.clone())
                 .cut(Cut::Lines(TITLE_LINES))
                 .width(Length::Fill);
@@ -128,12 +203,31 @@ where
                 Some(font) => words.font(font),
                 None => words,
             };
-            said(words, Role::Heading, title, None, None)
-        });
+            if folds.is_some() {
+                // The stop round it says the same.
+                words.into()
+            } else {
+                said(words, Role::Heading, title, None, None)
+            }
+        };
+        let words = own.or_else(|| title.clone().map(usual));
+        let is_open = folds.as_ref().is_none_or(|(open, _)| *open);
         let has_head = words.is_some() || head.is_some();
         let head = has_head.then(|| {
             let words = Container::new(words).width(Length::Fill);
-            let line = Row::new().push(words).push(head);
+            let words: Element<'a, Message, R> = match sign {
+                Some(sign) => {
+                    let words = Row::new().push(sign).push(words);
+                    words.spacing(space::SMALL).align_y(Vertical::Center).into()
+                }
+                None => words.into(),
+            };
+            let Some((_, stop)) = folds else {
+                let line = Row::new().push(words).push(head);
+                return line.spacing(space::SMALL).align_y(Vertical::Center);
+            };
+            let [words, arrow] = stop(words, title.clone().unwrap_or_default());
+            let line = Row::new().push(words).push(head).push(arrow);
             line.spacing(space::SMALL).align_y(Vertical::Center)
         });
         let content = if scrolls {
@@ -147,16 +241,43 @@ where
         } else {
             content
         };
-        let parts = Column::new().push(head).push(content).push(actions);
+        let parts = Column::new()
+            .push(head)
+            .push(is_open.then_some(content))
+            .push(actions.filter(|_| is_open));
         let paint = look.paint;
+        let under = paint.clone();
         let card = Container::new(parts.spacing(look.spacing))
             .padding(look.padding)
             .width(width)
             .height(height)
             .style(move |theme| paint.style(theme, ()));
+        let card: Element<'a, Message, R> = match look.edge {
+            None => card.into(),
+            Some((thick, color)) => {
+                // It lies below the card, whose corners leave it to be seen, and only at the top: nowhere else
+                // may it shine through.
+                let strip = Container::new(Space::new())
+                    .width(Length::Fill)
+                    .height(thick + CORNER)
+                    .style(move |theme| {
+                        let radius = under.style(theme, ()).border.radius;
+                        let corners = border::top_left(radius.top_left).top_right(radius.top_right);
+                        container::background(color.style(theme, ())).border(iced_core::Border {
+                            radius: corners,
+                            ..iced_core::Border::default()
+                        })
+                    });
+                let card = Container::new(card).padding(Padding::ZERO.top(thick));
+                Stack::new()
+                    .push(card.width(width).height(height))
+                    .push_under(strip)
+                    .into()
+            }
+        };
         match title {
             Some(title) => said(card, Role::Region, title, None, None),
-            None => card.into(),
+            None => card,
         }
     }
 }

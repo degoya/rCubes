@@ -14,6 +14,8 @@ pub struct Card {
     pub(crate) spacing: f32,
     pub(crate) title: Option<Pixels>,
     pub(crate) font: Option<Font>,
+    /// How thick, and its colour.
+    pub(crate) edge: Option<(f32, Paint<(), Color>)>,
 }
 
 impl Default for Card {
@@ -40,6 +42,7 @@ impl Card {
             spacing: space::MEDIUM,
             title: None,
             font: None,
+            edge: None,
         }
     }
 
@@ -68,6 +71,14 @@ impl Card {
     #[must_use]
     pub fn font(mut self, font: Font) -> Self {
         self.font = Some(font);
+        self
+    }
+
+    /// An edge of this colour along the top, so thick, which follows the corners, up to a radius of 16. It tells cards of the same kind
+    /// apart, and their titles have to do that, too.
+    #[must_use]
+    pub fn edge(mut self, thick: f32, color: impl Fn(&Theme) -> Color + 'static) -> Self {
+        self.edge = Some((thick, Paint::new(move |theme, ()| color(theme))));
         self
     }
 }

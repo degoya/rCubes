@@ -16,7 +16,7 @@ use iced_core::{
 use iced_widget::scrollable;
 
 use super::item::{Does, round};
-use super::keys::{Below, Step, below_field, next, step};
+use super::keys::{Below, Step, below_field, ends, next, step};
 use super::menu::Field;
 use super::paint::Set;
 use super::place::{self, GAP, Side, beside};
@@ -31,6 +31,7 @@ use crate::look::{self, Bar, BarStatus, ICED_NOTCH, Letters, Paint};
 use crate::search::Query;
 use crate::shortcut::{Chord, caps};
 use crate::text::Size as TextSize;
+use crate::theme::space;
 
 /// Opens a submenu. A sign of the text, because the icons have no arrow of this kind.
 const ARROW: &str = "\u{203a}";
@@ -81,6 +82,12 @@ pub(crate) struct Typed<'b> {
     pub own: bool,
     /// What was typed is marked in the rows.
     pub marks: Option<&'b Query>,
+    /// Nothing is typed, so Home and End are free for the list.
+    pub blank: bool,
+    /// All rows have one height. Without headings they do, and thousands are placed at once.
+    pub even: bool,
+    /// How large the pictures before the words are, where there are any.
+    pub picture: Option<Size>,
     /// The bar that the program has, else there is the mark of a menu.
     pub bar: Option<&'b (Bar, Paint<BarStatus, scrollable::Rail>)>,
 }
@@ -100,18 +107,18 @@ pub(crate) struct Open<'b, Message> {
 pub(super) type Told<Message> = (usize, usize, [Message; 2]);
 
 /// The room that marks and icons take, so that all words begin at one edge.
-fn lead<M>(items: &[Item<M>], icon: f32, ticks: bool) -> f32 {
+fn lead<M>(items: &[Item<M>], icon: f32, picture: f32, ticks: bool) -> f32 {
     let signs = items.iter().map(|item| match item {
         Item::Entry(entry) => {
-            let picture = entry.icon.is_some()
+            let pictured = entry.icon.is_some()
                 || entry.more().swatch.is_some()
                 || entry.more().picture.is_some();
             let tick = ticks && (entry.checked.is_some() || entry.more().acts);
-            u8::from(tick) + u8::from(picture)
+            (if tick { icon } else { 0.0 }) + if pictured { picture } else { 0.0 }
         }
-        _ => 0,
+        _ => 0.0,
     });
-    f32::from(signs.max().unwrap_or(0)) * icon
+    signs.fold(0.0, f32::max)
 }
 
 /// Whether a key takes what the field above leads to.
@@ -191,7 +198,15 @@ impl<Message: Clone> Open<'_, Message> {
 
     fn lead(&self, items: &[Item<Message>]) -> f32 {
         let look = self.shape.look;
-        lead(items, self.icon().0 + look.icon.1, look.ticks)
+        let gap = look.icon.1;
+        let picture = self.picture().width + gap;
+        lead(items, self.icon().0 + gap, picture, look.ticks)
+    }
+
+    /// How large the picture before the words is, or the icon in its place.
+    fn picture(&self) -> Size {
+        let own = self.shape.typed.and_then(|typed| typed.picture);
+        own.unwrap_or_else(|| Size::new(self.icon().0, self.icon().0))
     }
 
     /// How large ticks and icons are.
@@ -324,6 +339,13 @@ impl<Message: Clone> Open<'_, Message> {
         self.shape.look.row.max(words.ceil())
     }
 
+    /// The same with room for its picture, which does not touch the one of the next row.
+    fn pictured(&self, size: Pixels) -> f32 {
+        let own = self.shape.typed.and_then(|typed| typed.picture);
+        let picture = own.map_or(0.0, |own| own.height + space::TINY);
+        self.line(size).max(picture)
+    }
+
     /// How high a row of a level is.
     fn height(&self, at: usize, row: usize, item: &Item<Message>) -> f32 {
         match item {
@@ -337,7 +359,7 @@ impl<Message: Clone> Open<'_, Message> {
             },
             Item::Entry(entry) => {
                 let size = entry.more().font.and_then(|(_, size)| size);
-                self.line(size.unwrap_or(self.state.size)) + self.state.levels[at].reason(row)
+                self.pictured(size.unwrap_or(self.state.size)) + self.state.levels[at].reason(row)
             }
         }
     }
@@ -345,7 +367,7 @@ impl<Message: Clone> Open<'_, Message> {
     /// Where a row begins, from the first one.
     fn top(&self, at: usize, row: usize) -> f32 {
         let rows = self.rows(at);
-        if self.shape.typed.is_some() {
+        if self.shape.typed.is_some_and(|typed| typed.even) {
             // Many, and each as high as the first one.
             let one = rows.first().map_or(0.0, |item| self.height(at, 0, item));
             #[expect(
@@ -444,9 +466,18 @@ impl<Message: Clone> Open<'_, Message> {
         let room = self.inner(at, menu).height;
         let top = self.top(at, row);
         let bottom = self.top(at, row + 1);
-        // The first entry also shows the heading above it.
+        // The first entry also shows the heading above it, and in a list with groups each first one does.
         let first = next(self.rows(at), None, false) == Some(row);
-        let top = if first { 0.0 } else { top };
+        let grouped = self.shape.typed.is_some()
+            && row > 0
+            && matches!(self.rows(at)[row - 1], Item::Heading(_));
+        let top = if first {
+            0.0
+        } else if grouped {
+            self.top(at, row - 1)
+        } else {
+            top
+        };
         let farthest = self.farthest(at, menu);
         let middle = self.state.middle && !first;
         let offset = &mut self.state.levels[at].offset;
@@ -801,8 +832,10 @@ impl<Message: Clone> Open<'_, Message> {
                 clippy::cast_sign_loss,
                 reason = "a small number of rows"
             )]
-            let page = (self.inner(last, menu).height / self.line(self.state.size)) as usize;
-            let step = below_field(self.rows(last), level.cursor, event, page, typed.iced);
+            let page = (self.inner(last, menu).height / self.pictured(self.state.size)) as usize;
+            let (rows, blank) = (self.rows(last), typed.blank && !typed.own && !typed.iced);
+            let step = below_field(rows, level.cursor, event, page, typed.iced);
+            let step = step.or_else(|| ends(rows, event).filter(|_| blank).map(Below::Step));
             if self.state.behind && !typed.own && is_key(event, &[Named::Enter]) {
                 // Nobody has seen yet what this would take. The next Enter does it.
                 shell.capture_event();
@@ -1258,29 +1291,35 @@ where
             let is_entry = |item: &&Item<Message>| matches!(item, Item::Entry(_));
             let count = items.iter().filter(is_entry).count();
             let mut nth = 0;
+            let mut group = None;
             for (row, place) in self.places(at, menu) {
                 let item = &items[row];
                 // Of thousands only those in sight, each with its number.
                 let few = self.shape.typed.is_some();
+                match item {
+                    Item::Entry(_) => nth += 1,
+                    Item::Heading(words) if few => group = Some(words.as_str()),
+                    Item::Line => group = None,
+                    Item::Heading(_) => {}
+                }
                 if few && place.intersection(&self.inner(at, menu)).is_none() {
                     continue;
                 }
                 let words = match item {
                     Item::Entry(entry) => {
-                        nth += 1;
                         let keys = Some(&entry.shortcut).filter(|keys| !keys.is_empty());
                         let why = entry.hindrance();
                         let info = Info {
                             role: self.shape.roles.1,
                             label: entry.label.text.clone(),
                             // The reason says more than the keys, which have a place of their own.
-                            description: match &*entry.more().detail {
-                                "" => why.or(keys.map(String::as_str)).map(str::to_owned),
-                                detail => {
-                                    let more = why.or(keys.map(String::as_str));
-                                    let all = [Some(detail), more].into_iter().flatten();
-                                    Some(all.collect::<Vec<_>>().join("\n"))
-                                }
+                            description: {
+                                let detail = Some(&*entry.more().detail);
+                                let detail = detail.filter(|words| !words.is_empty());
+                                let more = why.or(keys.map(String::as_str));
+                                let all: Vec<_> =
+                                    [group, detail, more].into_iter().flatten().collect();
+                                (!all.is_empty()).then(|| all.join("\n"))
                             },
                             state: access::State {
                                 checked: entry.checked,
@@ -1290,11 +1329,7 @@ where
                                 },
                                 disabled: !entry.is_enabled(),
                                 keys: keys.filter(|_| why.is_some()).cloned(),
-                                position: if seeks {
-                                    Some((nth, count))
-                                } else {
-                                    few.then_some((row + 1, items.len()))
-                                },
+                                position: (seeks || few).then_some((nth, count)),
                                 ..access::State::default()
                             },
                         };

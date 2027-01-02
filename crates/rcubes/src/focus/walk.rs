@@ -43,6 +43,8 @@ pub(super) struct Seen {
     heading: bool,
     /// It stands beside the work, see [`Edge::Aside`].
     pub aside: bool,
+    /// It takes the place of what had the keyboard, see [`Edge::Heir`].
+    pub heir: bool,
     /// The column it stands in, see [`Edge::Docked`].
     pub column: Option<Id>,
     /// Its number among those of the same column, or among all that are in none. So it stays when
@@ -220,6 +222,8 @@ pub(super) struct Survey {
     in_row: usize,
     in_bar: bool,
     in_tools: bool,
+    /// The next stop is that of an [`Edge::Heir`].
+    heir: bool,
     count: usize,
     /// Where the keys are within a stop, and the scrollable around it.
     spot: Option<(Rectangle, Option<usize>, Spot)>,
@@ -257,6 +261,7 @@ impl Survey {
             in_row: 0,
             in_bar: false,
             in_tools: false,
+            heir: false,
             count: 0,
             spot: None,
             records: false,
@@ -334,6 +339,13 @@ impl Survey {
     pub fn focused(&self) -> Option<(&Zone, &Seen)> {
         let with = |zone| Zone::focused(zone).map(|at| (zone, &zone.stops[at]));
         self.zones.iter().find_map(with)
+    }
+
+    /// What takes the place of something that had the keyboard and is gone.
+    pub fn heir(&self) -> Option<(&Zone, &Seen)> {
+        let with = |zone: &Zone| zone.stops.iter().position(|stop| stop.heir);
+        let mut zones = self.zones.iter();
+        zones.find_map(|zone| with(zone).map(|at| (zone, &zone.stops[at])))
     }
 
     /// The stop under a point of the window, in the active zone.
@@ -466,6 +478,7 @@ impl Operation for Survey {
             passes: false,
             heading: false,
             aside: self.aside || self.docked,
+            heir: std::mem::take(&mut self.heir),
             column: self.column.clone().filter(|_| self.docked),
             nth,
             row: None,
@@ -497,6 +510,7 @@ impl Operation for Survey {
                     self.inside.pop();
                 }
                 Edge::Aside(aside) => self.aside = aside,
+                Edge::Heir => self.heir = true,
                 Edge::Docked { .. } => {
                     self.docked = true;
                     // Its border tells the same id.

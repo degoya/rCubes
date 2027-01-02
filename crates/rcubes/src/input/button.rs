@@ -733,7 +733,7 @@ pub(super) fn style(colors: &Colors, kind: Kind, status: Status) -> Style {
 }
 
 /// Words that press like the control beside them, without a look of their own.
-pub(super) fn plain(theme: &Theme, status: Status) -> Style {
+pub(crate) fn plain(theme: &Theme, status: Status) -> Style {
     let colors = Colors::of(theme);
     let role = if status == Status::Disabled {
         Role::TextMuted

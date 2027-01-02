@@ -11,7 +11,7 @@ use iced_core::text::Renderer;
 use iced_core::widget::Id;
 use iced_core::{Font, Length};
 
-use super::combo::{Whole, arrow};
+use super::combo::{Rows, Whole, arrow};
 use super::typing::Typing;
 use crate::Element;
 use crate::access::Role;
@@ -184,6 +184,8 @@ where
         let ticked = Rc::clone(&is_chosen);
         Self::new(Whole {
             fonts: None,
+            rows: Rows::default(),
+            pictures: None,
             content,
             sign: (several.look.signs).then(|| arrow(&several.look.arrow)),
             options,

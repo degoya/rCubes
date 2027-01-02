@@ -87,11 +87,13 @@ fn lines<'a>() -> Element<'a, Message> {
 | `card(content)` | Something on a ground of its own |
 | `fields(name, content)` | The same as a frame round fields that belong together, with their name |
 | `.title(title)` | Its name, above the content |
+| `.icon(icon)`, `.sign(content)` | An icon or something else before the title that only shows |
+| `.folds(open, message)` | The title opens and closes it, see [Settings in cards](Settings-in-cards.md). Your program keeps whether it is open. |
 | `.head(content)` | What stands at the right of the title: a button, a switch, a number |
 | `.actions(content)` | What can be done with it, below the content, mostly a [row of buttons](Row-of-buttons.md) |
 | `.scrolls()` | The content scrolls where the card has too little height. The title and the actions stay. |
 | `.width(length)`, `.height(length)` | Without them it is as wide as its room and as high as what is in it |
-| `.look(look::Card)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
+| `.look(look::Card)` | Your own style and distances, see [Look of your program](Look-of-your-program.md). Its `.edge(thick, colour)` is an edge along the top. |
 
 | `Divider` | What it does |
 | --- | --- |
@@ -103,7 +105,7 @@ fn lines<'a>() -> Element<'a, Message> {
 
 ## Keyboard
 
-Nothing here takes a key. Tab goes through the head, the content and the actions, in this order.
+Only the title of a card that folds takes keys: Enter and Space open and close it. Tab goes through the head, the content and the actions, in this order.
 
 ## Take care
 

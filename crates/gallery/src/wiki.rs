@@ -121,6 +121,7 @@ pages! {
     form "Form",
     steps "Wizard-and-steps",
     settings_page "Settings-page",
+    settings_cards "Settings-in-cards",
     picture "Picture",
     annotate "Picture-with-notes",
     print "Print-preview",

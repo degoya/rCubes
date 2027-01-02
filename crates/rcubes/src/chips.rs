@@ -387,7 +387,7 @@ where
         let whole = hinted(flow);
         around(
             whole,
-            chips.label,
+            Some(chips.label),
             chips.error,
             chips.help,
             chips.width,

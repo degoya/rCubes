@@ -50,7 +50,7 @@ mod zoom;
 
 pub use area::{TextArea, text_area};
 pub use button::{Button, Kind, button, color_button, icon_button};
-pub(crate) use button::{in_rail, ring_inside};
+pub(crate) use button::{in_rail, plain, ring_inside};
 pub use color::{ColorPicker, ColorWords, PickedColor, color_picker, remember_color};
 pub(crate) use dots::dotted_if;
 pub use edit_menu::{EditMenu, EditWords};

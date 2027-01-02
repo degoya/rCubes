@@ -100,6 +100,9 @@ pub(crate) enum Edge {
     /// The same for a bar of many commands, which is one stop for Tab.
     #[cfg(feature = "ribbon")]
     Bar(bool),
+    /// What had the keyboard here is gone, and the stop that follows takes its place. So whatever opened in the
+    /// same step keeps the keyboard, and this gets it back after that.
+    Heir,
     /// The same for a bar of tools, which Home and End know, too.
     Tools(bool),
 }

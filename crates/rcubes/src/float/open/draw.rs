@@ -176,6 +176,12 @@ impl<Message: Clone> Open<'_, Message> {
                         // What was not measured is measured to be shortened.
                         let unknown = (f32::INFINITY, 0.0);
                         let widths = level.widths.get(row).copied().unwrap_or(unknown);
+                        let widths = if level.widths.is_empty() && entry.at_edge().is_some() {
+                            let words = self.set(false, renderer.default_font());
+                            (widths.0, self.behind::<Renderer>(entry, words))
+                        } else {
+                            widths
+                        };
                         let paint = (theme, &style, lit);
                         let columns = (&columns, covered);
                         // The words stay in the middle of their own line.
@@ -329,13 +335,19 @@ impl<Message: Clone> Open<'_, Message> {
             sign(start, look.tick, tick);
         }
         let end = place.x + place.width - covered - look.sides;
+        // In a list as wide as its field the words at the edge leave the others at least half.
+        let edged = self.shape.typed.is_some() && entry.at_edge().is_some();
+        let most = ((end - words) / 2.0).max(0.0);
+        let cut = edged && keys > most;
+        let keys = if cut { most } else { keys };
         let arrow = entry.leads();
         if let Some(icon) = entry.more().sign {
             // Before the arrow, which belongs to the edge.
             let x = if arrow { end - keys } else { end - icon_size.0 };
             sign(x, icon, style.keys);
         }
-        let picture = words - icon_size.0 - look.icon.1;
+        let size_of = self.picture();
+        let picture = words - size_of.width - look.icon.1;
         if let Some(color) = entry.more().swatch {
             let side = icon_size.0 - 2.0;
             let corner = Point::new(picture + 1.0, middle - side / 2.0);
@@ -347,8 +359,8 @@ impl<Message: Clone> Open<'_, Message> {
             };
             renderer.fill_quad(spot, color);
         } else if let Some((number, pictures)) = entry.more().picture.zip(pictures) {
-            let corner = Point::new(picture, middle - icon_size.0 / 2.0);
-            let spot = Rectangle::new(corner, Size::new(icon_size.0, icon_size.0));
+            let corner = Point::new(picture, middle - size_of.height / 2.0);
+            let spot = Rectangle::new(corner, size_of);
             let style = renderer::Style { text_color: ink };
             pictures.draw(renderer, theme, &style, (number, spot), &place);
         } else if let Some(icon) = entry.icon {
@@ -356,7 +368,7 @@ impl<Message: Clone> Open<'_, Message> {
         }
         let behind = if keys <= 0.0 {
             0.0
-        } else if look.keys_column {
+        } else if look.keys_column && columns.keys > 0.0 {
             columns.gap(look)
         } else {
             look.keys + keys
@@ -452,7 +464,12 @@ impl<Message: Clone> Open<'_, Message> {
             if look.drawn_keys && !arrow && entry.at_edge().is_none() {
                 caps::draw(renderer, theme, &shown, set, (at, ink), place);
             } else {
-                paint::write(renderer, shown.into_owned(), set, (at, ink), place);
+                let shown = if cut {
+                    paint::fitted::<Renderer>(&shown, set, keys)
+                } else {
+                    shown.into_owned()
+                };
+                paint::write(renderer, shown, set, (at, ink), place);
             }
         }
     }

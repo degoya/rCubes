@@ -67,6 +67,7 @@ Open, the others stand below, the most important first:
 | `.look(look::MessageBar)` | Draws it as your program does, see below |
 | `Notice::new(kind, kind_words, words)` | One message. `kind_words` say what its icon shows, such as "Warning". Nobody sees them. |
 | `.action(words, message)` | The one button of a `Notice`: what can be done about it |
+| `note(kind, kind_words, words)` | No part of the bar: a hint that stays at its place in the page, with an edge in the colour of its kind. `.plain()` leaves its icon away. |
 | `.icon(icon)` | Another icon for a `Notice` than that of its kind. Then `kind_words` say what this one shows. |
 
 `notice::Kind` is `Info`, `Success`, `Warning` or `Danger`, the least important first. Each has an icon of its own, so nobody needs the colour. `Kind::ALL` has all four, and `.icon()` gives the [icon](Icons.md). It is not the `Kind` of the [buttons](Buttons.md).

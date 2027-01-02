@@ -42,6 +42,52 @@ fn view(app: &App) -> Element<'_, Message> {
 
 A value is anything with `ToString`, `Clone` and `PartialEq`. It is found when each typed word stands in it. Your program only hears of the value that was taken: what is typed and whether the list is open stays in the control.
 
+The list can have groups, pictures and a word at the right edge. Only the pictures of the rows in sight are asked for:
+
+| Light | Dark |
+| --- | --- |
+| ![The list is open. Above the values stand the groups Favourites, Sky and Water, each value has a small picture and its size at the right, in light colours](pictures/combo-groups-light.png) | ![The same in dark colours](pictures/combo-groups-dark.png) |
+
+```rust
+/// A picture, the group in which it stands, and how large it is.
+type Scene = (&'static str, &'static str, &'static str);
+
+const SCENES: [Scene; 5] = [
+    ("Evening", "Favourites", "4 MB"),
+    ("Morning", "Sky", "3 MB"),
+    ("Evening", "Sky", "4 MB"),
+    ("Lake", "Water", "2 MB"),
+    ("Surf", "Water", "6 MB"),
+];
+
+#[derive(Clone)]
+struct Picture(Scene);
+
+impl PartialEq for Picture {
+    /// It is the same one in both groups.
+    fn eq(&self, other: &Self) -> bool {
+        self.0.0 == other.0.0
+    }
+}
+
+impl std::fmt::Display for Picture {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(self.0.0)
+    }
+}
+
+fn pictures_of<'a>(chosen: &str) -> Element<'a, &'static str> {
+    let all = SCENES.map(Picture).to_vec();
+    let chosen = all.iter().find(|one| one.0.0 == chosen).cloned();
+    Combo::new("Picture", all, chosen, |one| one.0.0)
+        .groups(|one| one.0.1.to_owned())
+        .details(|one| one.0.2.to_owned())
+        .pictures((48.0, 27.0), |one| Some(small_picture(one.0.0)))
+        .empty("Nothing found")
+        .into()
+}
+```
+
 ## Settings
 
 | Call | What it does |
@@ -49,6 +95,9 @@ A value is anything with `ToString`, `Clone` and `PartialEq`. It is found when e
 | `Combo::new(label, options, chosen, on_select)` | The label is not shown, it names the control and gives it its letter. Lend thousands of options, as here, and they are not copied. Without options it is disabled. |
 | `.placeholder(words)` | Stands there while nothing is chosen |
 | `.empty(words)` | What the list says when nothing was found. Without it there is no list then. |
+| `.groups(function)` | The name of the group of a value. It stands above the first one, and the typed words are looked for in it, too. Values of a group stand together in the options. |
+| `.details(function)` | A short word at the right edge, which is looked for, too. It takes at most half of the row. |
+| `.pictures(size, function)` | A picture before each value that has one. Keep the pictures in your program, here they are only handed over. |
 | `.look(look::Combo)` | Your own style and distances, see [Look of your program](Look-of-your-program.md) |
 | `.width(Length)` | All there is without a call |
 | `.density(Density)` | The height, also of the entries, see [Distances and density](Distances-and-density.md) |
@@ -71,6 +120,7 @@ In the open list:
 | --- | --- |
 | Up, Down | choose another value, also round the ends |
 | Page Up, Page Down | go on by what is in sight |
+| Home, End | the first or the last value, while nothing is typed |
 | Enter | takes the value |
 | Escape | closes the list and leaves everything as it was |
 | Tab | closes the list and goes on in the window |
@@ -81,4 +131,4 @@ In the open list:
 - What is typed is a search and never a value of its own. For that take a field with [suggestions](Suggestions.md).
 - When nothing is typed yet, the field shows the chosen value. It is not there to be changed letter by letter.
 - It searches all options with each letter, and once more whenever your program builds a new view while the list is open, because they may be others by then. With a hundred thousand options one search takes about 5 to 11 milliseconds.
-- A [page of settings](Settings-page.md) does not take it yet.
+- A [page of settings](Settings-page.md) takes it with `Entry::combo`.

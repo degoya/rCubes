@@ -78,7 +78,7 @@ Without a message they are disabled. Then they have no fill, pale words and a do
 | `Check` | `On`, `Off` or `Mixed`, for a checkbox that stands for several of which only some are on |
 | `radio(label, options, chosen)` | A group below its label. Each option is a value and its words. `None` as `chosen`: nothing is chosen yet. |
 | `.on_choose(message)` | For a `Radio`: what is sent with the new value. Without it the group is disabled. |
-| `.bare()` | For a `Radio`: leaves the label out, because your program shows it elsewhere. A screen reader still says it. |
+| `.bare()` | For a `Radio` or a `Tick`: leaves the words out, because your program shows them elsewhere. A screen reader still says them. |
 | `.beside(spacing)` | For a `Radio`: the options stand beside each other |
 | `.apart()` | For a `Radio`: gives each option on its own, to put them where you want, such as with a field below each. They stay one group for the keyboard. Your program shows the label |
 | `.id(Id)` | For a `Radio`: the name for `focus` of iced |

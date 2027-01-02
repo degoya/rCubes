@@ -5,7 +5,7 @@ Lets Orca on Linux and Narrator or NVDA on Windows read the windows of your prog
 It needs packages of its own, so it is a feature:
 
 ```toml
-rcubes = { version = "0.11", features = ["reader"] }
+rcubes = { version = "0.12", features = ["reader"] }
 ```
 
 What is read is what every block [tells already](Accessibility.md#what-the-blocks-know-already): its role, its name and its state. Your program does two things.

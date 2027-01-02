@@ -48,6 +48,7 @@ mod panels;
 mod path;
 mod people;
 mod pick;
+mod preferences;
 mod print;
 mod properties;
 mod ribbon;
@@ -130,6 +131,7 @@ pub enum Page {
     Words,
     Wizard,
     Settings,
+    Preferences,
     System,
     Looks,
 }
@@ -195,6 +197,7 @@ pub struct State {
     words: words::State,
     wizard: wizard::State,
     settings: settings::State,
+    preferences: preferences::State,
     system: system::State,
     looks: looks::State,
 }
@@ -259,6 +262,7 @@ pub enum Message {
     Words(words::Message),
     Wizard(wizard::Message),
     Settings(settings::Message),
+    Preferences(preferences::Message),
     System(system::Message),
     Looks(looks::Message),
 }
@@ -326,6 +330,7 @@ impl State {
             Message::Form(message) => return self.form.update(message).map(Message::Form),
             Message::Wizard(message) => self.wizard.update(message),
             Message::Looks(message) => self.looks.update(message),
+            Message::Preferences(message) => self.preferences.update(message),
             Message::System(message) => return self.system.update(message).map(Message::System),
             Message::Settings(message) => {
                 return self.settings.update(message).map(Message::Settings);
@@ -336,7 +341,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 63] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -397,6 +402,7 @@ impl Page {
         Self::People,
         Self::Words,
         Self::Settings,
+        Self::Preferences,
         Self::System,
         Self::Looks,
     ];
@@ -644,6 +650,12 @@ impl Page {
                 "Asistente y espera",
             ],
             Self::Settings => ["Settings", "Einstellungen", "Réglages", "Ajustes"],
+            Self::Preferences => [
+                "Settings in cards",
+                "Einstellungen in Karten",
+                "Réglages en cartes",
+                "Ajustes en tarjetas",
+            ],
             Self::System => ["System", "System", "Système", "Sistema"],
             Self::Looks => [
                 "As in rCommander",
@@ -716,6 +728,7 @@ impl Page {
             Self::Form => form::view(app).map(Message::Form),
             Self::Wizard => wizard::view(app).map(Message::Wizard),
             Self::Settings => settings::view(app).map(Message::Settings),
+            Self::Preferences => preferences::view(app).map(Message::Preferences),
             Self::System => system::view(app).map(Message::System),
             Self::Looks => looks::view(app).map(Message::Looks),
         }

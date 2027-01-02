@@ -1,6 +1,7 @@
 //! One of many values, found by typing.
 
 use std::borrow::Cow;
+use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -12,9 +13,10 @@ use iced_core::{
     Clipboard, Event, Font, Layout, Length, Point, Rectangle, Shell, Size, Theme, Vector, Widget,
     layout, mouse, overlay, renderer,
 };
-use iced_widget::text::Style;
+use iced_widget::{Space, text::Style};
 
-use super::open::{Open, Shape, Typed};
+use super::keys::next;
+use super::open::{Open, Pictured, Shape, Typed};
 use super::over::over;
 use super::state::State;
 use super::typing::{Text, Typing, text_in};
@@ -22,7 +24,7 @@ use super::{Entry, Item, is_press};
 use crate::Element;
 use crate::access::Role;
 use crate::focus::{Focused, Live, Marked, Stop};
-use crate::icon::{Icon, icon};
+use crate::icon::{Icon, Pictures, icon};
 use crate::look;
 use crate::search::Query;
 use crate::theme::{Density, space};
@@ -33,9 +35,9 @@ use crate::theme::{Density, space};
 ///
 /// What is typed is no state of the program, so it is kept here with whether the list is open. For
 /// a few values there is the [`Select`](super::Select).
-pub struct Combo<'a, T: Clone, Message> {
-    label: Marked,
-    options: Cow<'a, [T]>,
+pub struct Combo<'a, T: Clone, Message, Renderer = iced_widget::Renderer> {
+    pub(crate) label: Marked,
+    pub(crate) options: Cow<'a, [T]>,
     chosen: Option<T>,
     on_select: Box<dyn Fn(T) -> Message + 'a>,
     placeholder: String,
@@ -46,12 +48,33 @@ pub struct Combo<'a, T: Clone, Message> {
     id: Option<Id>,
     look: look::Combo,
     fonts: Option<Fonts<'a, T>>,
+    rows: Rows<'a, T>,
+    pictures: Option<(Size, Make<'a, T, Renderer>)>,
+}
+
+/// The picture of a value, if it has one.
+type Make<'a, T, Renderer> = Box<dyn Fn(&T) -> Option<Element<'a, Infallible, Renderer>> + 'a>;
+type Words<'a, T> = Box<dyn Fn(&T) -> String + 'a>;
+
+/// What more a row of the list says than its value.
+pub(super) struct Rows<'a, T> {
+    group: Option<Words<'a, T>>,
+    detail: Option<Words<'a, T>>,
+}
+
+impl<T> Default for Rows<'_, T> {
+    fn default() -> Self {
+        Self {
+            group: None,
+            detail: None,
+        }
+    }
 }
 
 /// The font that the words of a value have in the list, if it is not that of the others.
 type Fonts<'a, T> = Box<dyn Fn(&T) -> Option<Font> + 'a>;
 
-impl<'a, T: Clone, Message> Combo<'a, T, Message> {
+impl<'a, T: Clone, Message, Renderer> Combo<'a, T, Message, Renderer> {
     /// The label names it for whoever cannot see it, and its letter reaches it. Without options it
     /// is disabled. A program with thousands of them lends them.
     pub fn new(
@@ -74,6 +97,8 @@ impl<'a, T: Clone, Message> Combo<'a, T, Message> {
             id: None,
             look: look::Combo::usual(Density::default()),
             fonts: None,
+            rows: Rows::default(),
+            pictures: None,
         }
     }
 
@@ -112,6 +137,39 @@ impl<'a, T: Clone, Message> Combo<'a, T, Message> {
         self
     }
 
+    /// The name of the group that a value belongs to. It stands above the first of them, so the options of a
+    /// group stand together. An empty name begins a part without one. What is typed is also looked for in the
+    /// name of the group, and a group in which nothing was found is not there.
+    ///
+    /// A value may stand in two groups, as a favourite for example. Then the type of the options says which
+    /// one it is, and its `PartialEq` decides whether both have the tick.
+    #[must_use]
+    pub fn groups(mut self, group: impl Fn(&T) -> String + 'a) -> Self {
+        self.rows.group = Some(Box::new(group));
+        self
+    }
+
+    /// A short word at the right edge of each value, in a paler colour, such as a number. It stays whole up to half of the row, and
+    /// it is looked for, too.
+    #[must_use]
+    pub fn details(mut self, detail: impl Fn(&T) -> String + 'a) -> Self {
+        self.rows.detail = Some(Box::new(detail));
+        self
+    }
+
+    /// A picture before each value, in a room of this size, mostly an image. The function is asked only for
+    /// the rows in sight, each time that they are drawn: so it finds the picture and does not make it. Where it
+    /// has none the room stays empty. The picture gets no events.
+    #[must_use]
+    pub fn pictures(
+        mut self,
+        size: impl Into<Size>,
+        picture: impl Fn(&T) -> Option<Element<'a, Infallible, Renderer>> + 'a,
+    ) -> Self {
+        self.pictures = Some((size.into(), Box::new(picture)));
+        self
+    }
+
     /// Writes each value in the list in a font of its own.
     pub(crate) fn fonts(mut self, fonts: impl Fn(&T) -> Option<Font> + 'a) -> Self {
         self.fonts = Some(Box::new(fonts));
@@ -147,13 +205,13 @@ impl<'a, T: Clone, Message> Combo<'a, T, Message> {
     }
 }
 
-impl<'a, T, Message, R> From<Combo<'a, T, Message>> for Element<'a, Message, R>
+impl<'a, T, Message, R> From<Combo<'a, T, Message, R>> for Element<'a, Message, R>
 where
     T: ToString + Clone + PartialEq + 'a,
     Message: Clone + 'a,
     R: Renderer<Font = Font> + 'a,
 {
-    fn from(combo: Combo<'a, T, Message>) -> Self {
+    fn from(combo: Combo<'a, T, Message, R>) -> Self {
         let value = combo.chosen.as_ref().map(ToString::to_string);
         let value = value.unwrap_or_default();
         let shows = if value.is_empty() || combo.look.eager {
@@ -192,6 +250,16 @@ where
         let (on_select, chosen) = (combo.on_select, combo.chosen);
         let options = Rc::new(combo.options);
         let of = Rc::clone(&options);
+        let pictures = combo.pictures.map(|(size, make)| {
+            let of = Rc::clone(&options);
+            let pictures = Pictures::new(move |number, _| {
+                let option = usize::try_from(number).ok().and_then(|at| of.get(at));
+                option
+                    .and_then(&make)
+                    .unwrap_or_else(|| Space::new().into())
+            });
+            (size, pictures)
+        });
         Self::new(Whole {
             content,
             sign: combo.look.signs.then(|| arrow(&combo.look.arrow)),
@@ -204,6 +272,8 @@ where
             empty: combo.empty,
             look: combo.look,
             fonts: combo.fonts,
+            rows: combo.rows,
+            pictures,
         })
     }
 }
@@ -237,6 +307,8 @@ pub(super) struct Whole<'a, T: Clone, Message, R> {
     pub empty: String,
     pub look: look::Combo,
     pub fonts: Option<Fonts<'a, T>>,
+    pub rows: Rows<'a, T>,
+    pub pictures: Option<(Size, Pictures<'a, R>)>,
 }
 
 #[derive(Default)]
@@ -298,13 +370,24 @@ where
     }
 
     fn find(&self, query: Option<&Query>) -> Vec<Item<usize>> {
-        let options = self.options.iter().enumerate();
-        let found = options.filter_map(|(at, option)| {
+        let mut items: Vec<Item<usize>> = Vec::new();
+        let mut last = String::new();
+        for (at, option) in self.options.iter().enumerate() {
             let words = option.to_string();
-            if let Some(query) = query
-                && !query.finds([words.as_str()])
-            {
-                return None;
+            let group = self.rows.group.as_ref().map(|group| group(option));
+            let detail = self.rows.detail.as_ref().map(|detail| detail(option));
+            let texts = [Some(&words), group.as_ref(), detail.as_ref()];
+            let texts = texts.into_iter().flatten().map(String::as_str);
+            if query.is_some_and(|query| !query.finds(texts)) {
+                continue;
+            }
+            if let Some(group) = group.filter(|group| *group != last) {
+                if group.is_empty() {
+                    items.push(Item::Line);
+                } else {
+                    items.push(Item::Heading(group.clone()));
+                }
+                last = group;
             }
             let chosen = (self.is_chosen)(option);
             let mut entry = Entry::value(words, chosen, at);
@@ -316,9 +399,14 @@ where
             if let Some(font) = self.fonts.as_ref().and_then(|font| font(option)) {
                 entry = entry.font(font, None);
             }
-            Some(entry.into())
-        });
-        let mut items: Vec<Item<usize>> = found.collect();
+            if let Some(detail) = detail {
+                entry = entry.detail(detail).detail_right();
+            }
+            if self.pictures.is_some() {
+                entry = entry.picture(at as u64);
+            }
+            items.push(entry.into());
+        }
         if items.is_empty() && !self.empty.is_empty() {
             items.push(Item::Heading(self.empty.clone()));
         }
@@ -335,13 +423,14 @@ where
             let entry = item.entry();
             entry.is_some_and(|entry| entry.checked == Some(true))
         };
+        let first = next(&kept.items, None, false).unwrap_or(0);
         let start = if self.look.keeps {
-            let last = kept.list.left.filter(|_| !fresh).unwrap_or(0);
+            let last = kept.list.left.filter(|_| !fresh).unwrap_or(first);
             last.min(kept.items.len().saturating_sub(1))
         } else if typed.is_empty() {
-            kept.items.iter().position(chosen).unwrap_or(0)
+            kept.items.iter().position(chosen).unwrap_or(first)
         } else {
-            0
+            first
         };
         let there = kept
             .items
@@ -388,11 +477,11 @@ pub(super) fn opens(event: &Event) -> bool {
     }
 }
 
-impl<T, Message, R> Widget<Message, Theme, R> for Whole<'_, T, Message, R>
+impl<'a, T, Message, R> Widget<Message, Theme, R> for Whole<'a, T, Message, R>
 where
     T: ToString + Clone + PartialEq,
     Message: Clone,
-    R: Renderer<Font = Font>,
+    R: Renderer<Font = Font> + 'a,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<Kept>()
@@ -433,21 +522,39 @@ where
                     item.entry().map(|entry| &entry.label.text)
                 }
                 let cursor = kept.list.levels[0].cursor;
-                let here = cursor.and_then(|at| kept.items.get(at).and_then(words).cloned());
+                /// The heading above it.
+                fn group(items: &[Item<usize>], at: usize) -> Option<&String> {
+                    let above = items[..at].iter().rev();
+                    let mut above = above.skip_while(|item| item.entry().is_some());
+                    match above.next() {
+                        Some(Item::Heading(words)) => Some(words),
+                        _ => None,
+                    }
+                }
+                let here = cursor.and_then(|at| {
+                    let words = kept.items.get(at).and_then(words).cloned();
+                    words.map(|words| (words, group(&kept.items, at).cloned()))
+                });
                 let was_empty = kept.items.iter().all(|item| item.entry().is_none());
                 kept.query = self.query(&typed);
                 kept.items = self.find(kept.query.as_ref());
                 kept.list.follow(&kept.items);
                 // The cursor stays on its option, wherever that is now.
-                let mut found = kept.items.iter();
-                let now = here
-                    .as_ref()
-                    .and_then(|here| found.position(|item| words(item) == Some(here)));
-                let first = kept
-                    .items
-                    .first()
-                    .is_some_and(|item| item.entry().is_some());
-                let now = now.or((first && (was_empty || here.is_some())).then_some(0));
+                // Two groups may have one of the same name.
+                let now = here.as_ref().and_then(|(here, home)| {
+                    let is_it = |at: &usize| {
+                        let item = kept.items.get(*at);
+                        item.and_then(words) == Some(here)
+                    };
+                    let at_home = |at: &usize| group(&kept.items, *at) == home.as_ref();
+                    let stays = cursor.filter(|at| is_it(at) && at_home(at));
+                    let all = || (0..kept.items.len()).filter(is_it);
+                    stays
+                        .or_else(|| all().find(at_home))
+                        .or_else(|| all().next())
+                });
+                let first = next(&kept.items, None, false);
+                let now = now.or(first.filter(|_| was_empty || here.is_some()));
                 let level = &mut kept.list.levels[0];
                 if now != cursor {
                     (level.cursor, level.fresh) = (now, true);
@@ -660,11 +767,12 @@ where
         let (field, info) = self.content.parts();
         let (field, place) = (field.as_widget_mut(), layout.child(0));
         let tree = &mut children[0].children[0];
+        let blank = text_in(tree).typed.is_empty();
         let menu = field.overlay(tree, place, renderer, viewport, moved);
         if !list.open || items.is_empty() {
             return menu;
         }
-        let list: overlay::Element<'b, usize, Theme, R> = overlay::Element::new(Box::new(Open {
+        let open = Open {
             face: layout.bounds() + moved,
             items,
             state: list,
@@ -686,11 +794,24 @@ where
                     fixed: self.look.fixed,
                     bar: self.look.bar.as_ref(),
                     marks: query.as_ref().filter(|_| self.look.signs),
+                    blank,
+                    even: self.rows.group.is_none(),
+                    picture: self.pictures.as_ref().map(|(size, _)| *size),
                 }),
                 again: false,
                 roles: (Role::List, Role::ListItem),
             },
-        }));
+        };
+        let list: overlay::Element<'b, usize, Theme, R> = match &self.pictures {
+            None => overlay::Element::new(Box::new(open)),
+            Some((_, pictures)) => overlay::Element::new(Box::new(Pictured {
+                open,
+                pictures: Some(pictures),
+                on_type: None,
+                on_lit: None,
+                control: None,
+            })),
+        };
         over(Some(list.map(&*self.select)), menu, layout.bounds() + moved)
     }
 }

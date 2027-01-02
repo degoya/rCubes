@@ -421,6 +421,8 @@ impl State {
         let mut before = self.had(focused, caret);
         before = before.or(pressed);
         before = before.or_else(|| gone.clone());
+        let heir = survey.heir().filter(|_| focused.is_none());
+        before = before.or_else(|| heir.map(|(zone, seen)| Place::of(zone, seen)));
         for key in areas {
             if self.open.iter().any(|open| open.key == key) {
                 continue;
@@ -453,6 +455,11 @@ impl State {
             if focused.is_some() {
                 self.follow(focused);
                 return false;
+            }
+            if let Some((_, seen)) = heir.filter(|(zone, _)| zone.key == active.key) {
+                self.follow(heir);
+                walk::hand(Some(seen.at), false, run);
+                return true;
             }
             let work = self.work.take().filter(|place| place.area == active.key);
             let to = if let Some(gone) = gone.filter(|place| place.area == active.key) {
