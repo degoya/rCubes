@@ -1132,7 +1132,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "iced",
  "png",
@@ -2784,7 +2784,7 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "rcubes"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -2799,6 +2799,7 @@ dependencies = [
  "mundy",
  "open",
  "rcubes-test",
+ "serde_json",
  "similar",
  "unicode-segmentation",
  "zbus",
@@ -2806,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "rcubes-test"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "iced_core",
  "iced_futures",
@@ -3018,6 +3019,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "serde_json"
+version = "1.0.157"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+dependencies = [
+ "itoa",
+ "memchr",
+ "serde",
+ "serde_core",
+ "zmij",
 ]
 
 [[package]]
@@ -4615,6 +4629,12 @@ name = "zlib-rs"
 version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
+
+[[package]]
+name = "zmij"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zune-core"

@@ -4,6 +4,14 @@ What changes for users, newest first.
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-02
+
+### Added
+
+- The feature `themes`, which needs the package `serde_json`. `theme::Saved` reads and writes a theme as a file that several programs share, and keeps the colours that a program does not know.
+- `theme::Slot` and `theme::Missing` say what a colour is that a theme does not set, and `theme::Filled::weak` which colours are hard to read.
+- `themes::Themes`: a list of the themes with duplicate, edit, delete, import and export, and an editor in which each change shows at once.
+
 ## [0.12.0] - 2027-01-02
 
 ### Added

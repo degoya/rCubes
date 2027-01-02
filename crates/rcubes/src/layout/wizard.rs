@@ -389,6 +389,28 @@ struct Turned<'a, Message, Renderer> {
     page: bool,
 }
 
+/// Content of which another page takes the place of the one before. The keyboard goes into the new one.
+#[cfg(feature = "themes")]
+pub(crate) fn pages<'a, Message, R>(
+    who: u64,
+    step: u64,
+    content: Element<'a, Message, R>,
+) -> Element<'a, Message, R>
+where
+    Message: 'a,
+    R: iced_core::Renderer + 'a,
+{
+    let turned = |content, page| {
+        Element::new(Turned {
+            content,
+            who,
+            step,
+            page,
+        })
+    };
+    turned(turned(content, true), false)
+}
+
 /// The step that it showed, and when it became another one.
 struct Shown {
     step: (u64, u64),

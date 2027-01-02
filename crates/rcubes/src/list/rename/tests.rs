@@ -443,10 +443,18 @@ fn two_slow_clicks_begin_to_rename_and_nothing_else_does() {
         choose(&mut slow, 4);
         pause();
         slow.frame();
-        assert_eq!(renames(&slow), [], "{kind:?}: one click only chooses");
+        assert_eq!(
+            renames(&slow),
+            Vec::<u32>::new(),
+            "{kind:?}: one click only chooses"
+        );
         click(&mut slow, 4);
         slow.frame();
-        assert_eq!(renames(&slow), [], "{kind:?}: a second one might follow");
+        assert_eq!(
+            renames(&slow),
+            Vec::<u32>::new(),
+            "{kind:?}: a second one might follow"
+        );
         pause();
         slow.frame();
         slow.frame();
@@ -460,7 +468,7 @@ fn two_slow_clicks_begin_to_rename_and_nothing_else_does() {
     click(&mut double, 4);
     pause();
     double.frame();
-    assert_eq!(renames(&double), [], "a double click opens");
+    assert_eq!(renames(&double), Vec::<u32>::new(), "a double click opens");
     assert!(matches!(double.app.heard.last(), Some(Event::Open(_))));
 
     let mut quick = rig(Kind::List);
@@ -469,7 +477,11 @@ fn two_slow_clicks_begin_to_rename_and_nothing_else_does() {
     click(&mut quick, 4);
     pause();
     quick.frame();
-    assert_eq!(renames(&quick), [], "too soon after the first");
+    assert_eq!(
+        renames(&quick),
+        Vec::<u32>::new(),
+        "too soon after the first"
+    );
 
     let mut other = rig(Kind::List);
     choose(&mut other, 4);
@@ -477,7 +489,7 @@ fn two_slow_clicks_begin_to_rename_and_nothing_else_does() {
     choose(&mut other, 5);
     pause();
     other.frame();
-    assert_eq!(renames(&other), [], "another row");
+    assert_eq!(renames(&other), Vec::<u32>::new(), "another row");
 
     let mut dragged = rig(Kind::List);
     choose(&mut dragged, 4);
@@ -488,7 +500,7 @@ fn two_slow_clicks_begin_to_rename_and_nothing_else_does() {
     dragged.let_go(Button::Left);
     pause();
     dragged.frame();
-    assert_eq!(renames(&dragged), [], "dragged");
+    assert_eq!(renames(&dragged), Vec::<u32>::new(), "dragged");
 
     let mut key = rig(Kind::List);
     choose(&mut key, 4);
@@ -497,7 +509,7 @@ fn two_slow_clicks_begin_to_rename_and_nothing_else_does() {
     key.named(Named::ArrowDown);
     pause();
     key.frame();
-    assert_eq!(renames(&key), [], "a key came between");
+    assert_eq!(renames(&key), Vec::<u32>::new(), "a key came between");
 
     let mut away = rig(Kind::List);
     choose(&mut away, 4);
@@ -506,7 +518,11 @@ fn two_slow_clicks_begin_to_rename_and_nothing_else_does() {
     click(&mut away, 4);
     pause();
     away.frame();
-    assert_eq!(renames(&away), [], "the click only came back to the list");
+    assert_eq!(
+        renames(&away),
+        Vec::<u32>::new(),
+        "the click only came back to the list"
+    );
 }
 
 #[test]

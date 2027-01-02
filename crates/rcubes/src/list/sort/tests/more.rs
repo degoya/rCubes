@@ -285,7 +285,7 @@ fn a_list_without_rows_shows_the_line_on_wish() {
         let rows = (0..size.height as usize).filter(|y| near(y * size.width as usize + 40));
         rows.collect::<Vec<_>>()
     };
-    assert_eq!(blue(false, 0), []);
+    assert_eq!(blue(false, 0), Vec::<usize>::new());
     let line = blue(true, 0);
     assert!(!line.is_empty() && line.iter().all(|y| *y < 6), "{line:?}");
     assert_eq!(blue(false, 1), blue(true, 1));

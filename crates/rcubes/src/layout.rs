@@ -51,4 +51,6 @@ pub(crate) use placed::follow;
 pub(crate) use placed::{Lay, Placed};
 pub use settings::{Entry, Group, Settings};
 pub use steps::{Step, Steps, steps};
+#[cfg(feature = "themes")]
+pub(crate) use wizard::pages;
 pub use wizard::{Wizard, wizard};

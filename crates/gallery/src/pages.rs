@@ -60,6 +60,7 @@ mod settings;
 mod signs;
 pub mod system;
 mod text;
+mod themes;
 mod time;
 mod timeline;
 mod title;
@@ -132,6 +133,7 @@ pub enum Page {
     Wizard,
     Settings,
     Preferences,
+    Themes,
     System,
     Looks,
 }
@@ -198,6 +200,7 @@ pub struct State {
     wizard: wizard::State,
     settings: settings::State,
     preferences: preferences::State,
+    themes: themes::State,
     system: system::State,
     looks: looks::State,
 }
@@ -263,6 +266,7 @@ pub enum Message {
     Wizard(wizard::Message),
     Settings(settings::Message),
     Preferences(preferences::Message),
+    Themes(themes::Message),
     System(system::Message),
     Looks(looks::Message),
 }
@@ -331,6 +335,7 @@ impl State {
             Message::Wizard(message) => self.wizard.update(message),
             Message::Looks(message) => self.looks.update(message),
             Message::Preferences(message) => self.preferences.update(message),
+            Message::Themes(message) => self.themes.update(message),
             Message::System(message) => return self.system.update(message).map(Message::System),
             Message::Settings(message) => {
                 return self.settings.update(message).map(Message::Settings);
@@ -341,7 +346,7 @@ impl State {
 }
 
 impl Page {
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::Colours,
         Self::Text,
         Self::Focus,
@@ -403,6 +408,7 @@ impl Page {
         Self::Words,
         Self::Settings,
         Self::Preferences,
+        Self::Themes,
         Self::System,
         Self::Looks,
     ];
@@ -650,6 +656,7 @@ impl Page {
                 "Asistente y espera",
             ],
             Self::Settings => ["Settings", "Einstellungen", "Réglages", "Ajustes"],
+            Self::Themes => ["Themes", "Themes", "Thèmes", "Temas"],
             Self::Preferences => [
                 "Settings in cards",
                 "Einstellungen in Karten",
@@ -729,6 +736,7 @@ impl Page {
             Self::Wizard => wizard::view(app).map(Message::Wizard),
             Self::Settings => settings::view(app).map(Message::Settings),
             Self::Preferences => preferences::view(app).map(Message::Preferences),
+            Self::Themes => themes::view(app).map(Message::Themes),
             Self::System => system::view(app).map(Message::System),
             Self::Looks => looks::view(app).map(Message::Looks),
         }
@@ -742,6 +750,7 @@ impl Page {
             Self::Wizard => wizard::over(app).map(|open| open.map(Message::Wizard)),
             Self::Cards => cards::over(app).map(|open| open.map(Message::Cards)),
             Self::Names => names::over(app).map(|open| open.map(Message::Names)),
+            Self::Themes => themes::over(app).map(|open| open.map(Message::Themes)),
             Self::Find => find::over(app).map(|open| open.map(Message::Find)),
             _ => None,
         }

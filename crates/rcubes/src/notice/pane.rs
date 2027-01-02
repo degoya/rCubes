@@ -508,7 +508,7 @@ mod tests {
             runs.map(<[bool]>::len).collect::<Vec<_>>()
         };
         assert_eq!(pictures(200.0), [32; 3]);
-        assert_eq!(pictures(60.0), []);
+        assert_eq!(pictures(60.0), Vec::<usize>::new());
         assert_eq!(pictures(900.0), [32; 6]);
     }
 

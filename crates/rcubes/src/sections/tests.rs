@@ -1231,7 +1231,7 @@ fn facts_that_fit_have_no_bar() {
         let mut rig = Rig::new(*count, many, |_, ()| Task::none(), (300.0, 900.0));
         has_bar(&mut rig)
     });
-    assert_eq!(wrong.collect::<Vec<_>>(), []);
+    assert_eq!(wrong.collect::<Vec<_>>(), Vec::<usize>::new());
     let mut rig = Rig::new(12, many, |_, ()| Task::none(), (300.0, 400.0));
     assert!(has_bar(&mut rig));
 }

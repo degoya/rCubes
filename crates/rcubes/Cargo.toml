@@ -49,6 +49,8 @@ ribbon = []
 # What somebody has set in the system: less motion, high contrast, the accent colour. It needs one package
 # more, which brings others with it: D-Bus on Linux, the interfaces of the system on Windows and macOS.
 system = ["dep:mundy"]
+# Themes as files, which several programs share. It needs a package for JSON.
+themes = ["dep:serde_json"]
 # The timeline. It keeps what it has painted, and only the canvas can do that.
 timeline = ["iced_widget/canvas"]
 # The waveform. A running one only moves what is painted, and only the canvas can do that.
@@ -68,6 +70,7 @@ html5gum = { workspace = true, optional = true }
 krilla = { workspace = true, optional = true }
 mundy = { workspace = true, optional = true }
 open = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 similar = { workspace = true, optional = true }
 unicode-segmentation.workspace = true
 

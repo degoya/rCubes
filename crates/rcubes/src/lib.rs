@@ -97,6 +97,8 @@ pub mod table;
 pub mod tabs;
 pub mod text;
 pub mod theme;
+#[cfg(feature = "themes")]
+pub mod themes;
 pub mod tiles;
 pub mod time;
 #[cfg(feature = "timeline")]

@@ -11,7 +11,7 @@ A picture on which somebody marks places, writes, numbers and covers, and from w
 It needs the pictures and the canvas of iced, so it is a feature:
 
 ```toml
-rcubes = { version = "0.12", features = ["annotate"] }
+rcubes = { version = "0.13", features = ["annotate"] }
 ```
 
 ```rust
